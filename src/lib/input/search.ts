@@ -1,4 +1,5 @@
 import { Composer, InlineKeyboard, type Context } from "grammy";
+import { replyToOrigin } from "../telegram/origin.ts";
 import { clearButtons } from "../telegram/buttons.ts";
 import { bold, escape, HTML, problem } from "../text/format.ts";
 import { MAX_FOUND, loadBook, shelf, type ShelfBook } from "../shelf/shelf.ts";
@@ -37,6 +38,7 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
         `❓ ${bold(`«${escape(shelfLabel(found[0]!))}»: this one?`)}`,
         {
           ...HTML,
+          ...replyToOrigin(),
           reply_markup: keyboard,
         },
       );
@@ -48,7 +50,7 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
     );
     await ctx.reply(
       `❓ ${bold("Which one?")}\nIf it isn't here, refine the title.`,
-      { ...HTML, reply_markup: list },
+      { ...HTML, ...replyToOrigin(), reply_markup: list },
     );
   });
 

@@ -2,6 +2,7 @@ import { autoRetry } from "@grammyjs/auto-retry";
 import { Bot, InlineKeyboard, InputFile, type Context } from "grammy";
 import { cardFor, routeText, type Card } from "./card.ts";
 import { ownerId } from "./lib/telegram/owner.ts";
+import { originOf, replyToOrigin, withOrigin } from "./lib/telegram/origin.ts";
 import { FEATURES } from "./features/index.ts";
 import { label, menuCommands } from "./commands.ts";
 import { library, privateOnly } from "./features/library/index.ts";
@@ -17,6 +18,7 @@ export function createBot(token: string, missing: ReadonlySet<Tool>): Bot {
   // Waits out rate limits and network drops, but gives up after a few tries so a job can't hang forever.
   bot.api.config.use(autoRetry({ maxDelaySeconds: 300, maxRetryAttempts: 5 }));
 
+  bot.use((ctx, next) => withOrigin(originOf(ctx), next));
   bot.use(async (ctx, next) => {
     if (ctx.from?.id === ownerId()) await next();
   });
@@ -82,7 +84,11 @@ async function show(ctx: Context, input: Input, missing: ReadonlySet<Tool>) {
 async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
   if (reply.kind === "ask") return reply.ask(ctx);
   if (reply.kind === "card") {
-    const options = { ...HTML, reply_markup: reply.keyboard };
+    const options = {
+      ...HTML,
+      ...replyToOrigin(),
+      reply_markup: reply.keyboard,
+    };
     if (reply.photo) {
       try {
         return await ctx.replyWithPhoto(new InputFile(reply.photo), {
@@ -97,7 +103,7 @@ async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
   }
   return ctx.reply(
     `⚠️ ${bold("Nothing I can do with this yet")}\nPick an action:`,
-    { ...HTML, reply_markup: menu(missing) },
+    { ...HTML, ...replyToOrigin(), reply_markup: menu(missing) },
   );
 }
 
