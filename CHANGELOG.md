@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 (2026-11-28)
+
+### Features
+
+- the publish status shows one line per kind and the changed books (41e2af1)
+- the audio caption lists its sections with their times (1ce0531)
+
 ## 0.16.0 (2026-11-28)
 
 ### Features
