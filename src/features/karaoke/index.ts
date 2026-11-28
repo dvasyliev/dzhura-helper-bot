@@ -12,7 +12,11 @@ import {
 } from "../../lib/text/format.ts";
 import { busyHtml, busyWith, startJob } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
-import { syncKaraoke, VERSION_NAMES } from "../../lib/library/karaoke.ts";
+import {
+  setMaking,
+  showVersion,
+  syncKaraoke,
+} from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { leftText } from "../../lib/text/eta.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
@@ -178,7 +182,7 @@ composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
   );
 });
 
-// A library placeholder's «Make it» button, pressed in the group; the job reports in the private chat.
+// A library card's «Make» button, pressed in the group; the job reports in the private chat.
 composer.callbackQuery(
   /^karaoke:make:([\w-]{11}):(music|vocals)$/,
   async (ctx) => {
@@ -194,6 +198,33 @@ composer.callbackQuery(
     );
   },
 );
+
+// A card's button of a version made but not on YouTube: the video slot under the card shows it.
+composer.callbackQuery(
+  /^karaoke:show:([\w-]{11}):(music|vocals)$/,
+  async (ctx) => {
+    await ctx.answerCallbackQuery();
+    if (await showVersion(ctx.match[1]!, ctx.match[2] as Version))
+      await syncKaraoke(ctx.api);
+  },
+);
+
+// A card's button of a version a job is making now.
+composer.callbackQuery("karaoke:busy", (ctx) =>
+  ctx.answerCallbackQuery("Being made"),
+);
+
+/** Marks the job's versions as being made, or no longer, and shows it on the song's card. */
+async function markMaking(
+  ctx: Context,
+  job: KaraokeJob,
+  on: boolean,
+): Promise<void> {
+  for (const version of job.versions) setMaking(job.id, version, on);
+  await syncKaraoke(ctx.api).catch((error) => {
+    console.error(`Karaoke: syncing the card of ${job.id} failed:`, error);
+  });
+}
 
 export const karaoke: Feature = {
   id: "karaoke",
@@ -226,6 +257,14 @@ async function start(
   });
   const name = await named(job);
   const work = async () => {
+    await markMaking(ctx, job, true);
+    try {
+      await run();
+    } finally {
+      await markMaking(ctx, job, false);
+    }
+  };
+  const run = async () => {
     const started = Date.now();
     // Steps take very different times, so the time left is the estimate less the time gone.
     const left = () => Math.max(0, expected - (Date.now() - started) / 60_000);
@@ -328,7 +367,7 @@ async function follow(
       }
       const spent = `\n\n${spentText({ ms: Date.now() - started })}`;
       const inLibrary = (await syncKaraoke(ctx.api))?.link(
-        `${path.basename(path.dirname(event.video))}/${versionOf(name)}`,
+        `${path.basename(path.dirname(event.video))}/song`,
       );
       if (inLibrary)
         await ctx.api.sendMessage(
@@ -340,11 +379,6 @@ async function follow(
       else await sendVideo(ctx, chatId, event);
     }
   }
-}
-
-/** The version a karaoke file is: «X (Karaoke)» → music, «X (Vocals)» → vocals. */
-function versionOf(name: string): Version {
-  return name.endsWith(`(${VERSION_NAMES.vocals})`) ? "vocals" : "music";
 }
 
 /** How to log in, then the code alone, so it is easy to copy. */

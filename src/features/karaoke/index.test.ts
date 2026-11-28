@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { syncKaraoke } from "../../lib/library/karaoke.ts";
+import {
+  setMaking,
+  showVersion,
+  syncKaraoke,
+} from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
@@ -16,6 +20,8 @@ vi.mock("./youtube.ts", () => ({
 vi.mock("../../lib/library/karaoke.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/library/karaoke.ts")>()),
   syncKaraoke: vi.fn(async () => undefined),
+  showVersion: vi.fn(async () => true),
+  setMaking: vi.fn(),
 }));
 vi.mock("../../lib/jobs/jobs.ts", () => ({
   busyWith: vi.fn(),
@@ -105,6 +111,45 @@ describe("karaoke make-it button", () => {
     expect(api.answerCallbackQuery).toHaveBeenCalled();
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
   });
+
+  it("marks the version as being made while the job runs, and syncs the card", async () => {
+    vi.mocked(setMaking).mockClear();
+    vi.mocked(syncKaraoke).mockClear();
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");
+    await vi.waitFor(() =>
+      expect(setMaking).toHaveBeenLastCalledWith(
+        "dQw4w9WgXcQ",
+        "vocals",
+        false,
+      ),
+    );
+    expect(setMaking).toHaveBeenCalledWith("dQw4w9WgXcQ", "vocals", true);
+    expect(syncKaraoke).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("karaoke card buttons", () => {
+  it("a made version's button shows it in the video slot", async () => {
+    vi.mocked(syncKaraoke).mockClear();
+    const api = fakeApi();
+    await pressButton(
+      karaoke.composer!,
+      api,
+      "karaoke:show:dQw4w9WgXcQ:vocals",
+    );
+    expect(showVersion).toHaveBeenCalledWith("dQw4w9WgXcQ", "vocals");
+    expect(syncKaraoke).toHaveBeenCalled();
+    expect(api.answerCallbackQuery).toHaveBeenCalled();
+  });
+
+  it("a version being made answers that it is being made", async () => {
+    const api = fakeApi();
+    await pressButton(karaoke.composer!, api, "karaoke:busy");
+    expect(api.answerCallbackQuery.mock.calls[0]).toContainEqual({
+      text: "Being made",
+    });
+  });
 });
 
 describe("karaoke done message", () => {
@@ -119,10 +164,8 @@ describe("karaoke done message", () => {
         height: 1,
       };
     });
-    vi.mocked(syncKaraoke).mockResolvedValueOnce({
-      changed: [],
-      link: () => "https://t.me/c/1/2/3",
-    });
+    const link = vi.fn(() => "https://t.me/c/1/2/3");
+    vi.mocked(syncKaraoke).mockResolvedValue({ changed: [], link });
     const api = fakeApi();
     await pressMake(api, "karaoke:make:dQw4w9WgXcQ:music");
     await vi.waitFor(() =>
@@ -134,6 +177,8 @@ describe("karaoke done message", () => {
         { parse_mode: "HTML" },
       ),
     );
+    expect(link).toHaveBeenCalledWith("Song/song");
+    vi.mocked(syncKaraoke).mockResolvedValue(undefined);
   });
 });
 

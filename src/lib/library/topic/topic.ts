@@ -73,7 +73,11 @@ function topicGone(error: unknown): boolean {
 export function keyboard(item: Item): InlineKeyboard | undefined {
   return item.buttons?.length
     ? InlineKeyboard.from([
-        item.buttons.map((b) => InlineKeyboard.text(b.text, b.data)),
+        item.buttons.map((b) =>
+          "url" in b
+            ? InlineKeyboard.url(b.text, b.url)
+            : InlineKeyboard.text(b.text, b.data),
+        ),
       ])
     : undefined;
 }

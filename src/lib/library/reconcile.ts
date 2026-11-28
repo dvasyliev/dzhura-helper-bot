@@ -1,3 +1,10 @@
+/** A button under a message: one that sends `data` back to the bot, or one that opens `url`. */
+export type Button =
+  { text: string; data: string } | { text: string; url: string };
+
+/** What a button does, for the message's version. */
+const action = (b: Button): string => ("url" in b ? b.url : b.data);
+
 /** A file message the library wants posted. */
 export type FileItem = {
   key: string;
@@ -18,7 +25,7 @@ export type FileItem = {
   /** Pinned when sent. */
   pin?: boolean;
   /** One row of buttons under the file. */
-  buttons?: { text: string; data: string }[];
+  buttons?: Button[];
 };
 
 /** A text message the library wants posted. */
@@ -28,7 +35,7 @@ export type TextItem = {
   /** Telegram HTML. */
   text: string;
   /** One row of buttons under the text. */
-  buttons?: { text: string; data: string }[];
+  buttons?: Button[];
   /** A picture's URL, shown large above the text as its link preview. */
   preview?: string;
   pin?: boolean;
@@ -50,9 +57,9 @@ export type Posted = {
 /** A string that changes when the message content must be edited. */
 export function version(item: Item): string {
   if (item.kind === "text")
-    return `${item.text}\n${item.buttons?.map((b) => b.data).join(" ") ?? ""}${item.preview ? `\n${item.preview}` : ""}`;
+    return `${item.text}\n${item.buttons?.map(action).join(" ") ?? ""}${item.preview ? `\n${item.preview}` : ""}`;
   const buttons = item.buttons?.length
-    ? `\n${item.buttons.map((b) => b.data).join(" ")}`
+    ? `\n${item.buttons.map(action).join(" ")}`
     : "";
   return `${fileVersion(item)}${item.caption ?? ""}${buttons}`;
 }
