@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  setMaking,
-  showVersion,
-  syncKaraoke,
-} from "../../lib/library/karaoke.ts";
+import { setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
@@ -20,7 +16,6 @@ vi.mock("./youtube.ts", () => ({
 vi.mock("../../lib/library/karaoke.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/library/karaoke.ts")>()),
   syncKaraoke: vi.fn(async () => undefined),
-  showVersion: vi.fn(async () => true),
   setMaking: vi.fn(),
 }));
 vi.mock("../../lib/jobs/jobs.ts", () => ({
@@ -130,19 +125,6 @@ describe("karaoke make-it button", () => {
 });
 
 describe("karaoke card buttons", () => {
-  it("a made version's button shows it in the video slot", async () => {
-    vi.mocked(syncKaraoke).mockClear();
-    const api = fakeApi();
-    await pressButton(
-      karaoke.composer!,
-      api,
-      "karaoke:show:dQw4w9WgXcQ:vocals",
-    );
-    expect(showVersion).toHaveBeenCalledWith("dQw4w9WgXcQ", "vocals");
-    expect(syncKaraoke).toHaveBeenCalled();
-    expect(api.answerCallbackQuery).toHaveBeenCalled();
-  });
-
   it("a version being made answers that it is being made", async () => {
     const api = fakeApi();
     await pressButton(karaoke.composer!, api, "karaoke:busy");

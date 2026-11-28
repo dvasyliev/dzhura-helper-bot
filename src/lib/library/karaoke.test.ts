@@ -7,7 +7,6 @@ import {
   karaokeItems,
   makeButton,
   setMaking,
-  showVersion,
   songs,
   syncKaraoke,
   type Song,
@@ -97,49 +96,18 @@ describe("karaokeItems", () => {
     });
   });
 
-  it("a version made but not on YouTube goes in the video slot under the card, its button shows it there", () => {
+  it("a version made but not on YouTube posts no video: its button makes it again", () => {
     const items = karaokeItems(
-      [
-        song("Song", {
-          music: file("Song (Karaoke).mp4"),
-          vocals: file("Song (Vocals).mp4"),
-        }),
-      ],
+      [song("Song", { music: file("Song (Karaoke).mp4") })],
       [],
       {},
     );
-    expect(items.map((i) => i.key)).toEqual([
-      "contents",
-      "Song/song",
-      "Song/video",
-    ]);
+    expect(items.map((i) => i.key)).toEqual(["contents", "Song/song"]);
     expect(items[1]).toMatchObject({
       buttons: [
-        { text: "🎵 Karaoke", data: "karaoke:show:id-Song:music" },
-        { text: "🎤 Vocals", data: "karaoke:show:id-Song:vocals" },
+        { text: "🎵 Make Karaoke", data: "karaoke:make:id-Song:music" },
+        { text: "🎤 Make Vocals", data: "karaoke:make:id-Song:vocals" },
       ],
-    });
-    expect(items[2]).toMatchObject({
-      key: "Song/video",
-      kind: "video",
-      file: "Song (Karaoke).mp4",
-      caption: "🎤 <b>Song (Karaoke)</b>",
-      video: meta,
-    });
-  });
-
-  it("the slot shows the version picked last", () => {
-    const picked = {
-      ...song("Song", {
-        music: file("Song (Karaoke).mp4"),
-        vocals: file("Song (Vocals).mp4"),
-      }),
-      shown: "vocals" as const,
-    };
-    const items = karaokeItems([picked], [], {});
-    expect(items[2]).toMatchObject({
-      file: "Song (Vocals).mp4",
-      caption: "🎤 <b>Song (Vocals)</b>",
     });
   });
 
@@ -215,13 +183,13 @@ describe("songs", () => {
     const [found] = await songs(dir);
     expect(found).toMatchObject({ folder: "S (abc)", name: "S" });
     expect(found!.files.vocals?.file).toBe(join(dir, "S (abc)/S (Vocals).mp4"));
-    const items = karaokeItems([found!], [], {});
-    expect(items.map((i) => i.key)).toEqual([
-      "contents",
-      "S (abc)/song",
-      "S (abc)/video",
-    ]);
-    expect(items[2]).toMatchObject({ caption: "🎤 <b>S (Vocals)</b>" });
+    const items = karaokeItems([found!], [], { "S (Vocals)": "v" });
+    expect(items[1]).toMatchObject({
+      buttons: [
+        expect.anything(),
+        { text: "🎤 Vocals", url: "https://youtu.be/v" },
+      ],
+    });
   });
 
   it("skips a song whose meta.json lacks what the video needs", async () => {
@@ -254,18 +222,6 @@ async function songDirs(youtube: Record<string, string>) {
   return dirs;
 }
 
-describe("showVersion", () => {
-  it("saves the picked version, which songs reads back", async () => {
-    const dirs = await songDirs({});
-    expect(await showVersion("abcdefghijk", "vocals", dirs.karaoke)).toBe(true);
-    const [found] = await songs(dirs.karaoke);
-    expect(found?.shown).toBe("vocals");
-    expect(await showVersion("nonexistent", "vocals", dirs.karaoke)).toBe(
-      false,
-    );
-  });
-});
-
 describe("syncKaraoke", () => {
   it("posts each song as one card in the karaoke topic and links it in the contents", async () => {
     const dirs = await songDirs({ "S (Karaoke)": "yt1" });
@@ -286,7 +242,8 @@ describe("syncKaraoke", () => {
     expect(api.createForumTopic).toHaveBeenCalledWith(-100, "Karaoke", {
       icon_custom_emoji_id: "5382003830487523366",
     });
-    expect(synced?.changed).toEqual(["contents", "S/song", "S/video"]);
+    expect(synced?.changed).toEqual(["contents", "S/song"]);
+    expect(api.sendVideo).not.toHaveBeenCalled();
     // A second pass links the posted card in the contents.
     expect(api.editMessageText).toHaveBeenCalledWith(
       -100,
@@ -296,7 +253,7 @@ describe("syncKaraoke", () => {
     );
   });
 
-  it("moves an old version message into the video slot and deletes the others", async () => {
+  it("deletes the old version and video messages, keeping the card", async () => {
     const dirs = await songDirs({ "S (Vocals)": "yt2" });
     const posted = (
       key: string,
@@ -319,6 +276,7 @@ describe("syncKaraoke", () => {
               posted("S/song", 2, "text"),
               posted("S/music", 3, "video"),
               posted("S/vocals", 4, "text"),
+              posted("S/video", 5, "video"),
             ],
             tooBig: {},
           },
@@ -342,8 +300,9 @@ describe("syncKaraoke", () => {
 
     await syncKaraoke(api as unknown as Api, dirs);
 
-    expect(api.deleteMessage).toHaveBeenCalledWith(-100, 4);
-    expect(api.deleteMessage).not.toHaveBeenCalledWith(-100, 3);
+    expect(
+      api.deleteMessage.mock.calls.map((c) => (c as unknown[])[1]),
+    ).toEqual([3, 4, 5]);
     expect(api.sendMessage).not.toHaveBeenCalled();
     expect(api.sendVideo).not.toHaveBeenCalled();
   });

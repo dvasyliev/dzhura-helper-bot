@@ -12,11 +12,7 @@ import {
 } from "../../lib/text/format.ts";
 import { busyHtml, busyWith, startJob } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
-import {
-  setMaking,
-  showVersion,
-  syncKaraoke,
-} from "../../lib/library/karaoke.ts";
+import { setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { leftText } from "../../lib/text/eta.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
@@ -196,16 +192,6 @@ composer.callbackQuery(
       },
       ownerId(),
     );
-  },
-);
-
-// A card's button of a version made but not on YouTube: the video slot under the card shows it.
-composer.callbackQuery(
-  /^karaoke:show:([\w-]{11}):(music|vocals)$/,
-  async (ctx) => {
-    await ctx.answerCallbackQuery();
-    if (await showVersion(ctx.match[1]!, ctx.match[2] as Version))
-      await syncKaraoke(ctx.api);
   },
 );
 

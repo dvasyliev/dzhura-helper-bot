@@ -1,4 +1,4 @@
-import { readdir, writeFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { Api } from "grammy";
 import { z } from "zod";
@@ -30,8 +30,6 @@ export type Song = {
   files: Partial<
     Record<Version, { file: string; size: number; mtime: number }>
   >;
-  /** The version the video slot shows, as its button last picked it. */
-  shown?: Version;
 };
 
 /** The name each version has in the file name and the YouTube title. */
@@ -44,10 +42,6 @@ const VERSIONS = Object.keys(VERSION_NAMES) as Version[];
 
 /** Each version's icon on its button and in the contents. */
 const VERSION_ICONS: Record<Version, string> = { music: "🎵", vocals: "🎤" };
-
-/** shown.json in a song folder: the version the video slot shows. */
-const SHOWN_JSON = "shown.json";
-const SHOWN = z.object({ version: z.enum(["music", "vocals"]) });
 
 /** Where the songs, the YouTube uploads and the library state live; tests point them at a temp dir. */
 type Dirs = { karaoke: string; youtube: string; state: string };
@@ -96,35 +90,9 @@ export async function songs(dir: string = DIRS.karaoke): Promise<Song[]> {
     }
     if (Object.keys(files).length === 0) continue;
     const { id, ...video } = meta;
-    const shown = await readJsonOrUndefined(
-      path.join(dir, folder, SHOWN_JSON),
-      SHOWN,
-    );
-    result.push({
-      folder,
-      name,
-      id,
-      meta: video,
-      files,
-      ...(shown ? { shown: shown.version } : {}),
-    });
+    result.push({ folder, name, id, meta: video, files });
   }
   return result.sort((a, b) => (a.folder < b.folder ? -1 : 1));
-}
-
-/** Makes the video slot of the song with YouTube id `id` show `version`; false if no such song. */
-export async function showVersion(
-  id: string,
-  version: Version,
-  dir: string = DIRS.karaoke,
-): Promise<boolean> {
-  const song = (await songs(dir)).find((s) => s.id === id);
-  if (!song) return false;
-  await writeFile(
-    path.join(dir, song.folder, SHOWN_JSON),
-    JSON.stringify({ version }),
-  );
-  return true;
 }
 
 /** `<id>:<version>` of the versions a job is making now; in memory, so a restart clears them. */
@@ -154,20 +122,7 @@ const newest = (song: Song): number =>
 const versionTitle = (song: Song, version: Version): string =>
   `${song.name} (${VERSION_NAMES[version]})`;
 
-/** The versions made but not on YouTube; the video slot shows one of them. */
-const local = (song: Song, youtube: Record<string, string>): Version[] =>
-  VERSIONS.filter((v) => song.files[v] && !youtube[versionTitle(song, v)]);
-
-/** The version the song's video slot shows: the one picked last, else the first made; none without a slot. */
-function slotVersion(
-  song: Song,
-  youtube: Record<string, string>,
-): Version | undefined {
-  const versions = local(song, youtube);
-  return song.shown && versions.includes(song.shown) ? song.shown : versions[0];
-}
-
-/** A version's button on the card: being made, open on YouTube, show in the slot, or make it. */
+/** A version's button on the card: being made, open on YouTube, or make it (a video not on YouTube is not posted). */
 function versionButton(
   song: Song,
   version: Version,
@@ -178,8 +133,6 @@ function versionButton(
   if (making.has(`${song.id}:${version}`))
     return { text: `⏳ ${VERSION_NAMES[version]}…`, data: "karaoke:busy" };
   if (uploaded) return { text: label, url: `https://youtu.be/${uploaded}` };
-  if (song.files[version])
-    return { text: label, data: `karaoke:show:${song.id}:${version}` };
   return makeButton(song.id, version);
 }
 
@@ -201,8 +154,7 @@ function contents(
 
 /**
  * The contents, then per song its card (`<folder>/song`: name and original clip under its cover, a button per
- * version) and, when a version is made but not on YouTube, the video slot (`<folder>/video`): posted songs keep
- * their place, new ones go at the end, oldest first.
+ * version); no video is posted. Posted songs keep their place, new ones go at the end, oldest first.
  */
 export function karaokeItems(
   all: Song[],
@@ -218,63 +170,25 @@ export function karaokeItems(
     const [pa, pb] = [place(a), place(b)];
     return pa === pb ? newest(a) - newest(b) : pa < pb ? -1 : 1;
   });
-  const songItems = ordered.flatMap((song): Item[] => {
-    const card: Item = {
-      key: `${song.folder}/song`,
-      kind: "text",
-      text: `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}`,
-      preview: coverUrl(song.id),
-      buttons: VERSIONS.map((v) => versionButton(song, v, youtube)),
-    };
-    const shown = slotVersion(song, youtube);
-    const made = shown && song.files[shown];
-    if (!shown || !made) return [card];
-    return [
-      card,
-      {
-        key: `${song.folder}/video`,
-        kind: "video",
-        ...made,
-        caption: `🎤 ${bold(escape(versionTitle(song, shown)))}`,
-        video: song.meta,
-      },
-    ];
-  });
-  return [contents(ordered, link), ...songItems];
+  const cards = ordered.map((song): Item => ({
+    key: `${song.folder}/song`,
+    kind: "text",
+    text: `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}`,
+    preview: coverUrl(song.id),
+    buttons: VERSIONS.map((v) => versionButton(song, v, youtube)),
+  }));
+  return [contents(ordered, link), ...cards];
 }
 
-/**
- * Each song had a message per version; now it has its card and at most one video slot. The old message of the
- * slot's version, if it is a video, becomes the slot, and the others go, so every other message keeps its place.
- */
-async function migrateVersions(
-  api: Api,
-  state: LibraryState,
-  all: Song[],
-  youtube: Record<string, string>,
-): Promise<void> {
+/** Each song had a message per version, then a video slot; now only its card: those messages go. */
+async function dropVideos(api: Api, state: LibraryState): Promise<void> {
   const topic = state.topics[KARAOKE_TOPIC];
   if (!topic || state.chatId === undefined) return;
   const chatId = state.chatId;
   const kept = [];
   for (const message of topic.messages) {
-    const slash = message.key.lastIndexOf("/");
-    const [folder, part] = [
-      message.key.slice(0, slash),
-      message.key.slice(slash + 1),
-    ];
-    if (!VERSIONS.includes(part as Version)) {
-      kept.push(message);
-      continue;
-    }
-    const song = all.find((s) => s.folder === folder);
-    if (
-      song &&
-      message.kind === "video" &&
-      slotVersion(song, youtube) === part &&
-      !topic.messages.some((m) => m.key === `${folder}/video`)
-    ) {
-      message.key = `${folder}/video`;
+    const part = message.key.slice(message.key.lastIndexOf("/") + 1);
+    if (!["music", "vocals", "video"].includes(part)) {
       kept.push(message);
       continue;
     }
@@ -299,7 +213,7 @@ export async function syncKaraoke(
     async (state) => {
       const all = await songs(dirs.karaoke);
       const youtube = uploads(dirs.youtube);
-      await migrateVersions(api, state, all, youtube);
+      await dropVideos(api, state);
       const sync = (link?: (key: string) => string | undefined) =>
         syncTopic(
           api,
