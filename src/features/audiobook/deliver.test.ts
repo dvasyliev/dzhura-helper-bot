@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { syncBook } from "../../lib/library/books.ts";
 import type { Synced } from "../../lib/library/topic/topic.ts";
 import { voiceBook } from "./deliver.ts";
+import { StoppedError, withJob } from "../../lib/jobs/stop.ts";
 import {
   voiceChapters,
   type Voice,
@@ -58,6 +59,8 @@ function fakeApi() {
     sendMessage: vi.fn(async () => ({})),
     sendDocument: vi.fn(async () => ({})),
     editMessageText: vi.fn(async () => ({})),
+    editMessageReplyMarkup: vi.fn(async () => ({})),
+    deleteMessage: vi.fn(async () => true),
   };
 }
 
@@ -96,6 +99,57 @@ beforeEach(() => {
 });
 
 describe("voiceBook", () => {
+  it("in a job, the status message carries «⏹ Stop» until the voicing ends", async () => {
+    const api = fakeApi();
+    events(chapterEvents);
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    api.sendMessage.mockResolvedValueOnce({ message_id: 9 });
+    const signal = new AbortController().signal;
+    await withJob({ id: 4, signal }, () =>
+      voiceBook(api as unknown as Api, 5, book, voice, todo, "new", {
+        done: 0,
+        total: 2,
+      }),
+    );
+    const stop = {
+      inline_keyboard: [[{ text: "⏹ Stop", callback_data: "job:stop:4" }]],
+    };
+    expect(api.sendMessage).toHaveBeenCalledWith(
+      5,
+      expect.stringContaining("0/2 chapters"),
+      expect.objectContaining({ reply_markup: stop }),
+    );
+    expect(api.editMessageText).toHaveBeenCalledWith(
+      5,
+      9,
+      expect.anything(),
+      expect.objectContaining({ reply_markup: stop }),
+    );
+    expect(api.editMessageReplyMarkup).toHaveBeenCalledWith(5, 9);
+  });
+
+  it("in a stopped job, deletes the status message", async () => {
+    const api = fakeApi();
+    const stop = new AbortController();
+    vi.mocked(voiceChapters).mockImplementation(async function* () {
+      yield { chapter: 0, files: ["/a/001 One.mp3"] };
+      stop.abort(new StoppedError());
+      throw new StoppedError();
+    });
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    api.sendMessage.mockResolvedValueOnce({ message_id: 9 });
+    await expect(
+      withJob({ id: 4, signal: stop.signal }, () =>
+        voiceBook(api as unknown as Api, 5, book, voice, todo, "new", {
+          done: 0,
+          total: 2,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(StoppedError);
+    expect(api.deleteMessage).toHaveBeenCalledWith(5, 9);
+    expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
+  });
+
   it("sends each chapter once it is voiced; Done once", async () => {
     const chapters = many(12);
     const api = fakeApi();

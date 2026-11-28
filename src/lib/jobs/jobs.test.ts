@@ -1,7 +1,15 @@
 import type { Api } from "grammy";
 import { describe, expect, it, vi } from "vitest";
 import { origin, withOrigin } from "../telegram/origin.ts";
-import { cancelJob, queueKeyboard, queueText, startJob } from "./jobs.ts";
+import {
+  cancelJob,
+  queueKeyboard,
+  queueText,
+  startJob,
+  stopJob,
+  stopKeyboard,
+} from "./jobs.ts";
+import { jobSignal, StoppedError } from "./stop.ts";
 
 vi.mock("../telegram/owner.ts", () => ({ ownerId: () => 7 }));
 
@@ -160,6 +168,76 @@ describe("startJob", () => {
     await vi.waitFor(idle);
     expect(seen).toEqual([started, started]);
   });
+
+  it("goes on to the next job when a job throws before its first await", async () => {
+    const { bot } = fakeApi();
+    const onError = vi.fn(async () => {});
+    const next = vi.fn(async () => {});
+    startJob(
+      bot,
+      "sync throw",
+      () => {
+        throw new Error("at once");
+      },
+      onError,
+    );
+    startJob(bot, "next", next, vi.fn());
+    await vi.waitFor(idle);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledOnce();
+  });
+});
+
+describe("stopJob", () => {
+  it("aborts the running job: no onError, «Stopped» replies to its origin, and the next job starts", async () => {
+    const { api, bot } = fakeApi();
+    const onError = vi.fn(async () => {});
+    const next = vi.fn(async () => {});
+    let id: number | undefined;
+    withOrigin({ chatId: 7, messageId: 5 }, () =>
+      startJob(
+        bot,
+        "voicing <b>",
+        () =>
+          new Promise<void>((_, reject) => {
+            const button = stopKeyboard()!.inline_keyboard[0]![0]!;
+            expect(button.text).toBe("⏹ Stop");
+            const data = "callback_data" in button ? button.callback_data : "";
+            expect(data).toMatch(/^job:stop:\d+$/);
+            id = Number(data.replace("job:stop:", ""));
+            jobSignal()!.addEventListener("abort", () =>
+              reject(new StoppedError()),
+            );
+          }),
+        onError,
+      ),
+    );
+    startJob(bot, "next", next, vi.fn());
+    expect(stopJob(id! + 1)).toBe(false);
+    expect(stopJob(id!)).toBe(true);
+    await vi.waitFor(idle);
+    expect(onError).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
+    expect(api.sendMessage).toHaveBeenCalledWith(
+      7,
+      "⏹ Stopped: voicing &lt;b&gt;",
+      expect.objectContaining({
+        parse_mode: "HTML",
+        reply_parameters: {
+          chat_id: 7,
+          message_id: 5,
+          allow_sending_without_reply: true,
+        },
+      }),
+    );
+    expect(stopJob(id!)).toBe(false);
+  });
+});
+
+describe("stopKeyboard", () => {
+  it("is undefined outside a job", () => {
+    expect(stopKeyboard()).toBeUndefined();
+  });
 });
 
 describe("cancelJob", () => {
@@ -229,7 +307,7 @@ describe("cancelJob", () => {
     await vi.waitFor(idle);
   });
 
-  it("keeps the queue going when a queue message can't be edited", async () => {
+  it("keeps the queue going when a queue message can't be deleted", async () => {
     const { api, bot } = fakeApi();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     api.deleteMessage.mockRejectedValueOnce(new Error("message gone"));

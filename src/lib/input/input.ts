@@ -8,7 +8,7 @@ import { parseEpub, type Book } from "../book/epub.ts";
 import { youtubeId } from "../video/link.ts";
 import { bold, HTML, problem } from "../text/format.ts";
 import { failureText, statusText } from "../text/status.ts";
-import { startJob } from "../jobs/jobs.ts";
+import { jobSignal, startJob, stopKeyboard } from "../jobs/jobs.ts";
 import { replyToOrigin } from "../telegram/origin.ts";
 
 /** What the owner sent, recognised once; features offer their actions for it. */
@@ -113,12 +113,33 @@ async function startPdf(
   const chatId = ctx.chat!.id;
   const read = async () => {
     // From the job, so a queued PDF says it is being read only when it is.
-    await notify(
-      ctx.api,
-      chatId,
-      `${statusText("processing", "Reading PDF", name)}\nThis takes a minute or two.`,
-    );
-    const book = await readPdf(data, name);
+    const line = await ctx.api
+      .sendMessage(
+        chatId,
+        `${statusText("processing", "Reading PDF", name)}\nThis takes a minute or two.`,
+        { ...HTML, reply_markup: stopKeyboard() },
+      )
+      .catch((error: unknown) =>
+        console.error("Sending «Reading PDF» failed:", error),
+      );
+    let book: Awaited<ReturnType<typeof readPdf>>;
+    try {
+      book = await readPdf(data, name);
+    } finally {
+      // Stopped: the line goes; read or failed: it stays, without the Stop button.
+      if (line && jobSignal()?.aborted)
+        await ctx.api
+          .deleteMessage(chatId, line.message_id)
+          .catch((error: unknown) =>
+            console.error("Deleting «Reading PDF» failed:", error),
+          );
+      else if (line)
+        await ctx.api
+          .editMessageReplyMarkup(chatId, line.message_id)
+          .catch((error: unknown) =>
+            console.error("Removing the Stop button failed:", error),
+          );
+    }
     if (book === "scan") return notify(ctx.api, chatId, SCAN, replyToOrigin());
     if (!book.chapters.length)
       return notify(ctx.api, chatId, NO_CHAPTER, replyToOrigin());

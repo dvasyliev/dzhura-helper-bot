@@ -25,6 +25,7 @@ vi.mock("../../lib/jobs/jobs.ts", () => ({
   startJob: vi.fn((_api: unknown, _name: string, job: () => Promise<void>) => {
     void job();
   }),
+  stopKeyboard: () => undefined,
 }));
 vi.mock("./pipeline.ts", () => ({
   isSeparated: vi.fn(() => false),

@@ -22,6 +22,7 @@ import { voicingMinutes } from "./text.ts";
 import { voiceChapters, type Voice } from "../../lib/tts/voice.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
+import { jobSignal, stopKeyboard } from "../../lib/jobs/jobs.ts";
 
 /**
  * Voices `todo` in reading order; each chapter goes out once it is voiced, so listening can start. With a library group "going out" syncs the
@@ -84,42 +85,46 @@ export async function voiceBook(
     else if (!linked) linked = await sendDone(api, chatId, synced, book, voice);
   };
   try {
-    for await (const event of voiceChapters(job)) {
-      if ("report" in event) {
-        if (event.words)
-          await sendReport(
-            api,
-            chatId,
-            event.report,
-            event.words,
-            paths.dictionary,
-          );
-        continue;
+    try {
+      for await (const event of voiceChapters(job)) {
+        if ("report" in event) {
+          if (event.words)
+            await sendReport(
+              api,
+              chatId,
+              event.report,
+              event.words,
+              paths.dictionary,
+            );
+          continue;
+        }
+        const chapter = todo.find((c) => c.index === event.chapter)!;
+        if (event.error)
+          throw new Error(`chapter «${chapter.name}»: ${event.error}`);
+        await status?.next(chapter.text.length);
+        waiting.push({ chapter, files: event.files ?? [] });
+        // A failed send does not stop the voicing: the next one syncs what this one missed, the last one says why.
+        await send().catch((error: unknown) =>
+          console.error("Sending a voiced chapter:", error),
+        );
       }
-      const chapter = todo.find((c) => c.index === event.chapter)!;
-      if (event.error)
-        throw new Error(`chapter «${chapter.name}»: ${event.error}`);
-      await status?.next(chapter.text.length);
-      waiting.push({ chapter, files: event.files ?? [] });
-      // A failed send does not stop the voicing: the next one syncs what this one missed, the last one says why.
-      await send().catch((error: unknown) =>
-        console.error("Sending a voiced chapter:", error),
+    } catch (error) {
+      // The chapter's error is the one to report; a failed send after it must not replace it.
+      await send().catch((sendError) =>
+        console.error("Sending the chapters before a failed one:", sendError),
       );
+      throw error;
     }
-  } catch (error) {
-    // The chapter's error is the one to report; a failed send after it must not replace it.
-    await send().catch((sendError) =>
-      console.error("Sending the chapters before a failed one:", sendError),
-    );
-    throw error;
+    await send();
+  } finally {
+    await status?.done();
   }
-  await send();
 }
 
 /**
- * The «🎧 Voicing «Book» / 3 of 25 chapters · ≈40 min left» message; `next` counts one more chapter of `chars`
- * characters. The time left is by the measured speed until a chapter is done, then by the pace of this run.
- * Undefined when the message can't be sent.
+ * The «🎧 Voicing «Book» / 3 of 25 chapters · ≈40 min left» message, with the job's «⏹ Stop» button; `next` counts
+ * one more chapter of `chars` characters, `done` deletes it when the job was stopped, else removes the button. The time left is by the measured speed until a
+ * chapter is done, then by the pace of this run. Undefined when the message can't be sent.
  */
 async function statusMessage(
   api: Api,
@@ -140,7 +145,9 @@ async function statusMessage(
     const left = charsLeft ? ` · ${leftText(minutes)}` : "";
     return `${statusText("processing", audiobookName(voice), book.title)}\n${counter(done, total, "chapters")}${left}`;
   };
-  const sent = await api.sendMessage(chatId, text(), HTML).catch((error) => {
+  const extra = () => ({ ...HTML, reply_markup: stopKeyboard() });
+  const stoppable = stopKeyboard() !== undefined;
+  const sent = await api.sendMessage(chatId, text(), extra()).catch((error) => {
     console.error("sendMessage failed:", error);
     return undefined;
   });
@@ -151,8 +158,23 @@ async function statusMessage(
       charsDone += chars;
       charsLeft -= chars;
       await api
-        .editMessageText(chatId, sent.message_id, text(), HTML)
+        .editMessageText(chatId, sent.message_id, text(), extra())
         .catch((error) => console.error("editMessageText failed:", error));
+    },
+    done: async () => {
+      if (!stoppable) return;
+      if (jobSignal()?.aborted)
+        await api
+          .deleteMessage(chatId, sent.message_id)
+          .catch((error) =>
+            console.error("Deleting the stopped status failed:", error),
+          );
+      else
+        await api
+          .editMessageReplyMarkup(chatId, sent.message_id)
+          .catch((error) =>
+            console.error("Removing the Stop button failed:", error),
+          );
     },
   };
 }

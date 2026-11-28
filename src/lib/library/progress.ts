@@ -84,24 +84,25 @@ export function publishStatus(rows: Rows, end?: "done" | "stopped"): string {
 
 /**
  * One status message kept up to date: the first text is sent, later ones edit it at most every `intervalMs` (Telegram
- * limits edits), and a `final` one always. A failed edit is skipped: the next one catches up.
+ * limits edits), and a `final` one always; `send` and `edit` learn whether the text is final (to drop its buttons). A
+ * failed edit is skipped: the next one catches up.
  */
 export function liveStatus(
-  send: (text: string) => Promise<number | undefined>,
-  edit: (messageId: number, text: string) => Promise<unknown>,
+  send: (text: string, final: boolean) => Promise<number | undefined>,
+  edit: (messageId: number, text: string, final: boolean) => Promise<unknown>,
   { intervalMs = 3000, now = Date.now } = {},
 ): (text: string, final?: boolean) => Promise<void> {
   let messageId: number | undefined;
   let last = 0;
   return async (text, final = false) => {
     if (messageId === undefined) {
-      messageId = await send(text);
+      messageId = await send(text, final);
       last = now();
       return;
     }
     if (!final && now() - last < intervalMs) return;
     last = now();
-    await edit(messageId, text).catch((error: unknown) =>
+    await edit(messageId, text, final).catch((error: unknown) =>
       console.error("Publish status edit failed:", error),
     );
   };

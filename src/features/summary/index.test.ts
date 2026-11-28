@@ -24,6 +24,8 @@ vi.mock("../../lib/library/summary.ts", async (original) => {
 });
 vi.mock("../../lib/jobs/jobs.ts", () => ({
   startJob: vi.fn(),
+  jobSignal: () => undefined,
+  stopKeyboard: () => undefined,
 }));
 vi.mock("../../lib/video/info.ts", async (original) => ({
   ...(await original<typeof import("../../lib/video/info.ts")>()),

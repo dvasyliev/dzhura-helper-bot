@@ -7,6 +7,7 @@ import { readJsonOrUndefined } from "../fs/json.ts";
 import { tryLoadBook } from "../shelf/shelf.ts";
 import { BOOKS_DIR, originalFolder } from "../shelf/names.ts";
 import { runClaude } from "../claude/claude.ts";
+import { StoppedError } from "../jobs/stop.ts";
 import { epubCover } from "./cover.ts";
 import type { Book } from "./epub.ts";
 import {
@@ -77,7 +78,7 @@ export async function readInfo(
   };
 }
 
-/** Runs `part`; a failure is logged and leaves that part out. */
+/** Runs `part`; a failure is logged and leaves that part out. A stop is thrown on, so nothing half-made is saved. */
 async function attempt<T>(
   name: string,
   part: () => Promise<T | undefined>,
@@ -85,6 +86,7 @@ async function attempt<T>(
   try {
     return await part();
   } catch (error) {
+    if (error instanceof StoppedError) throw error;
     console.error(
       `Book info: ${name} failed:`,
       error instanceof Error ? error.message : error,

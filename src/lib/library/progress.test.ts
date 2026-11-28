@@ -91,10 +91,10 @@ describe("liveStatus", () => {
     await show("c");
     now = 4000;
     await show("d", true);
-    expect(send).toHaveBeenCalledWith("a");
+    expect(send).toHaveBeenCalledWith("a", false);
     expect(edit.mock.calls).toEqual([
-      [9, "c"],
-      [9, "d"],
+      [9, "c", false],
+      [9, "d", true],
     ]);
   });
 

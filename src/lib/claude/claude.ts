@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import pRetry from "p-retry";
 import { z } from "zod";
+import { jobSignal, StoppedError } from "../jobs/stop.ts";
 
 /** Thrown when Claude's usage limit is reached; `resetAt` is when to try again. */
 export class LimitError extends Error {
@@ -84,7 +85,10 @@ export function limitReset(output: Output, now: Date): Date | undefined {
 /** Longest wait for one reply; a longer one is taken as hung. */
 const TIMEOUT_MS = 20 * 60_000;
 
-/** One `claude -p` run; a claude that does not answer within `timeoutMs` is killed and the run rejects. */
+/**
+ * One `claude -p` run; a claude that does not answer within `timeoutMs` is killed and the run rejects, and so does a
+ * claude whose job is stopped, with `StoppedError`.
+ */
 function attempt(
   promptFile: string,
   input: string,
@@ -94,6 +98,7 @@ function attempt(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const { ANTHROPIC_API_KEY: _key, ...env } = process.env;
+    const signal = jobSignal();
     const child = spawn(
       "claude",
       [
@@ -112,7 +117,8 @@ function attempt(
         "--setting-sources",
         "",
       ],
-      { env, stdio: ["pipe", "pipe", "pipe"] },
+      // A stopped job kills claude and emits an AbortError, rejected below as StoppedError.
+      { env, stdio: ["pipe", "pipe", "pipe"], signal, killSignal: "SIGKILL" },
     );
     const timer = setTimeout(() => {
       reject(
@@ -126,12 +132,13 @@ function attempt(
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
     child.on("error", (error) => {
       clearTimeout(timer);
-      reject(error);
+      reject(signal?.aborted ? new StoppedError() : error);
     });
     // A missing or early-exiting claude breaks the pipe; the error/close handlers reject.
     child.stdin.on("error", () => {});
     child.on("close", (code) => {
       clearTimeout(timer);
+      if (signal?.aborted) return reject(new StoppedError());
       let output: Output;
       try {
         output = OUTPUT.parse(JSON.parse(stdout));
@@ -157,7 +164,8 @@ function attempt(
 /**
  * Runs `claude -p` with a system prompt file and `input` on stdin; returns the reply text and hands its usage and model
  * to `onUsage`; `model` defaults to sonnet. A failed run (exit, timeout, bad output) is tried once more after a short
- * random wait, each try with its own `timeoutMs`; a usage limit is never retried: the caller waits for its reset.
+ * random wait, each try with its own `timeoutMs`; a usage limit is never retried: the caller waits for its reset, nor
+ * a stopped job.
  */
 export function runClaude(
   promptFile: string,
@@ -173,6 +181,7 @@ export function runClaude(
     retries: 1,
     minTimeout: retryMs,
     randomize: true,
-    shouldRetry: ({ error }) => !(error instanceof LimitError),
+    shouldRetry: ({ error }) =>
+      !(error instanceof LimitError || error instanceof StoppedError),
   });
 }

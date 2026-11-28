@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { z } from "zod";
+import { jobSignal, StoppedError } from "../jobs/stop.ts";
 
 /** A script silent this long is taken as hung: voicing prints after each chapter, karaoke after each step. */
 const IDLE_MS = 60 * 60_000;
@@ -13,7 +14,8 @@ const KILL_GRACE_MS = 10_000;
  * with `{` but is not JSON, or does not fit `schema`, throws an error naming the script; other lines are noise.
  * Throws when the script exits with an error. A `background` job (voicing, karaoke) runs at macOS's «utility»
  * priority, so it yields the CPU and GPU to the person at the computer instead of freezing it. A script that prints
- * nothing for `idleMs` is stopped and the run throws, so a hung step does not block the job queue.
+ * nothing for `idleMs` is stopped and the run throws, so a hung step does not block the job queue. When the job it
+ * runs in is stopped, the script is killed and the run throws `StoppedError`.
  */
 export async function* runPython<S extends z.ZodType>(
   module: string,
@@ -25,6 +27,8 @@ export async function* runPython<S extends z.ZodType>(
   }: { schema: S; background?: boolean; idleMs?: number },
 ): AsyncGenerator<z.output<S>> {
   const name = module.split(".").at(-1);
+  const signal = jobSignal();
+  if (signal?.aborted) throw new StoppedError();
   const uv = ["uv", "run", "--quiet", "python", "-m", module];
   const [command, ...args] = background
     ? ["taskpolicy", "-c", "utility", ...uv]
@@ -55,25 +59,38 @@ export async function* runPython<S extends z.ZodType>(
       lines.close(); // ends the loop below even if a grandchild keeps the pipe open
     }, idleMs);
   };
-  watch();
+  let aborted = false;
+  const abort = () => {
+    aborted = true;
+    kill();
+    lines.close(); // ends the loop below, also while the caller is busy with a line
+  };
+  signal?.addEventListener("abort", abort);
   try {
-    for await (const line of lines) {
-      clearTimeout(timer); // the time the caller spends on a line is not the script's silence
-      if (line.startsWith("{")) yield parseLine(name, line, schema);
-      watch();
+    watch();
+    try {
+      for await (const line of lines) {
+        clearTimeout(timer); // the time the caller spends on a line is not the script's silence
+        if (aborted) break;
+        if (line.startsWith("{")) yield parseLine(name, line, schema);
+        watch();
+      }
+      finished = true;
+    } finally {
+      clearTimeout(timer);
+      // Stopped early (bad line, schema failure, the caller quit): do not leave the script running.
+      if (!finished) kill();
     }
-    finished = true;
+    const code = await exited;
+    if (aborted) throw new StoppedError();
+    if (stopped)
+      throw new Error(
+        `${name} was stopped: no output for ${Math.round(idleMs / 1000)} s`,
+      );
+    if (code !== 0) throw new Error(`${name} exited with code ${code}`);
   } finally {
-    clearTimeout(timer);
-    // Stopped early (bad line, schema failure, the caller quit): do not leave the script running.
-    if (!finished) kill();
+    signal?.removeEventListener("abort", abort);
   }
-  const code = await exited;
-  if (stopped)
-    throw new Error(
-      `${name} was stopped: no output for ${Math.round(idleMs / 1000)} s`,
-    );
-  if (code !== 0) throw new Error(`${name} exited with code ${code}`);
 }
 
 /** One line a script printed, read through `schema`; the error names the script and what is wrong. */

@@ -19,6 +19,7 @@ import { loadState, saveState } from "../../lib/library/state.ts";
 import { syncKaraoke } from "../../lib/library/karaoke.ts";
 import { syncSummaries } from "../../lib/library/summary.ts";
 import type { Synced } from "../../lib/library/topic/topic.ts";
+import { StoppedError, withJob } from "../../lib/jobs/stop.ts";
 
 vi.mock("../../lib/telegram/owner.ts", () => ({ ownerId: () => 7 }));
 vi.mock("../../lib/library/books.ts", () => ({
@@ -116,6 +117,23 @@ describe("publish", () => {
       ].join("\n"),
       true,
     );
+  });
+
+  it("stops between topics when its job is stopped, leaving the status final", async () => {
+    vi.mocked(bookFolders).mockResolvedValue([]);
+    const stop = new AbortController();
+    vi.mocked(syncSummaries).mockImplementation(async () => {
+      stop.abort(new StoppedError());
+      return done;
+    });
+    vi.mocked(syncKaraoke).mockClear();
+    const show = vi.fn(async (_text: string, _final?: boolean) => undefined);
+    await expect(
+      withJob({ id: 1, signal: stop.signal }, () => publish(api, show)),
+    ).rejects.toBeInstanceOf(StoppedError);
+    expect(syncKaraoke).not.toHaveBeenCalled();
+    expect(show.mock.calls.at(-1)![1]).toBe(true);
+    expect(show.mock.calls.at(-1)![0]).toContain("☑️ Summaries · no changes");
   });
 
   it("counts a song or a video once, whatever files changed", async () => {

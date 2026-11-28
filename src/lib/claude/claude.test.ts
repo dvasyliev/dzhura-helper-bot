@@ -9,6 +9,7 @@ import {
   runClaude,
   usageOf,
 } from "./claude.ts";
+import { StoppedError, withJob } from "../jobs/stop.ts";
 
 const now = new Date(2026, 10, 25, 10, 0, 0);
 const MIN30 = 30 * 60 * 1000;
@@ -155,6 +156,20 @@ describe("runClaude", () => {
       runClaude("p.md", "hi", undefined, { retryMs: 1 }),
     ).rejects.toThrow(/claude exited with 1/);
     expect(await runs()).toBe(2);
+  });
+
+  it("kills claude and throws StoppedError, without a retry, when its job is stopped", async () => {
+    const runs = await fakeClaude("exec sleep 30", ok);
+    const controller = new AbortController();
+    const started = Date.now();
+    const reply = withJob({ id: 1, signal: controller.signal }, () =>
+      runClaude("p.md", "hi", undefined, { retryMs: 1 }),
+    );
+    await vi.waitFor(async () => expect(await runs()).toBe(1));
+    controller.abort();
+    await expect(reply).rejects.toBeInstanceOf(StoppedError);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(await runs()).toBe(1);
   });
 
   it("does not retry a usage limit", async () => {

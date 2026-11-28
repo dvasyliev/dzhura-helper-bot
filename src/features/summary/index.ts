@@ -6,7 +6,7 @@ import { statOrUndefined } from "../../lib/fs/absent.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, problem } from "../../lib/text/format.ts";
 import { statusText } from "../../lib/text/status.ts";
-import { startJob } from "../../lib/jobs/jobs.ts";
+import { jobSignal, startJob } from "../../lib/jobs/jobs.ts";
 import { z } from "zod";
 import { runPython } from "../../lib/python/python.ts";
 import { notify } from "../../lib/telegram/notify.ts";
@@ -217,7 +217,7 @@ async function prepare(
   };
 }
 
-/** Runs `work` as a job (now or after the jobs queued before it), telling the owner when it fails. */
+/** Runs `work` as a job (now or after the jobs queued before it), telling the owner when it fails; `undo` also on a stop. */
 async function run(
   api: Api,
   work: () => Promise<void>,
@@ -236,7 +236,12 @@ async function run(
       replyToOrigin(),
     );
   };
-  startJob(api, "video summary", work, failed);
+  const job = () =>
+    work().catch(async (error: unknown) => {
+      if (jobSignal()?.aborted) await undo(); // the queue says it stopped
+      throw error;
+    });
+  startJob(api, "video summary", job, failed);
 }
 
 /** Describes video `id` (its card), unless it is described already: then the card is delivered again. */

@@ -10,7 +10,7 @@ import {
   problem,
   quote,
 } from "../../lib/text/format.ts";
-import { startJob } from "../../lib/jobs/jobs.ts";
+import { startJob, stopKeyboard } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
 import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
@@ -275,7 +275,7 @@ async function start(
     const status = await ctx.api.sendMessage(
       chatId,
       stepText("download", left(), name),
-      HTML,
+      { ...HTML, reply_markup: stopKeyboard() },
     );
     const working = () =>
       void ctx.api.sendChatAction(chatId, "record_video").catch(() => {}); // only the «recording» hint; the job does not need it
@@ -321,7 +321,10 @@ async function follow(
 ) {
   const status = async (step: keyof typeof STEPS) => {
     await ctx.api
-      .editMessageText(chatId, statusId, stepText(step, left(), label), HTML)
+      .editMessageText(chatId, statusId, stepText(step, left(), label), {
+        ...HTML,
+        reply_markup: stopKeyboard(),
+      })
       .catch(() => {}); // a missed status edit is shown by the next step
     await markMaking(ctx, job, step);
   };

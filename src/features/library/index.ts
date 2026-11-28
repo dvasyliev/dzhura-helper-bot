@@ -1,7 +1,7 @@
 import { Composer, type Api, type Context, type NextFunction } from "grammy";
 import type { Chat, ChatMember } from "grammy/types";
 import { ownerId } from "../../lib/telegram/owner.ts";
-import { startJob } from "../../lib/jobs/jobs.ts";
+import { jobSignal, startJob, stopKeyboard } from "../../lib/jobs/jobs.ts";
 import { bold, escape, HTML, problem } from "../../lib/text/format.ts";
 import { tryLoadBook } from "../../lib/shelf/shelf.ts";
 import { bookInfo } from "../../lib/book/info.ts";
@@ -112,19 +112,27 @@ export async function publish(
     ]),
   ];
   await show(publishStatus(rows));
-  for (const [row, step, count] of steps) {
-    row.state = "running";
-    await show(publishStatus(rows));
-    const synced = await step((done, total) => {
-      row.sent = [done, total];
-      void show(publishStatus(rows));
-    });
-    if (!synced) return show(publishStatus(rows, "stopped"), true);
-    Object.assign(row, {
-      state: "done",
-      changed: count(synced.changed),
-      link: synced.topic,
-    });
+  try {
+    for (const [row, step, count] of steps) {
+      // The syncs run no child process for a stop to kill, so a stop takes effect between topics.
+      jobSignal()?.throwIfAborted();
+      row.state = "running";
+      await show(publishStatus(rows));
+      const synced = await step((done, total) => {
+        row.sent = [done, total];
+        void show(publishStatus(rows));
+      });
+      if (!synced) return show(publishStatus(rows, "stopped"), true);
+      Object.assign(row, {
+        state: "done",
+        changed: count(synced.changed),
+        link: synced.topic,
+      });
+    }
+  } catch (error) {
+    // Failed or stopped: the status stays as it ended, without the Stop button.
+    await show(publishStatus(rows), true);
+    throw error;
   }
   await show(publishStatus(rows, "done"), true);
 }
@@ -169,6 +177,12 @@ library.on("my_chat_member", async (ctx) => {
   if (note) await ctx.api.sendMessage(ownerId(), note, HTML);
 });
 
+/** The /publish status's send options: the job's «⏹ Stop» button until the final text. */
+const buttons = (final: boolean) => ({
+  ...HTML,
+  reply_markup: final ? undefined : stopKeyboard(),
+});
+
 library.command("publish", async (ctx) => {
   if (ctx.chat.type !== "private") return;
   if ((await loadState()).chatId === undefined)
@@ -183,9 +197,15 @@ library.command("publish", async (ctx) => {
       publish(
         ctx.api,
         liveStatus(
-          async (text) => (await ctx.reply(text, HTML)).message_id,
-          (messageId, text) =>
-            ctx.api.editMessageText(ctx.chat.id, messageId, text, HTML),
+          async (text, final) =>
+            (await ctx.reply(text, buttons(final))).message_id,
+          (messageId, text, final) =>
+            ctx.api.editMessageText(
+              ctx.chat.id,
+              messageId,
+              text,
+              buttons(final),
+            ),
         ),
       ),
     async (error) => {

@@ -1,8 +1,8 @@
 /**
  * Heavy jobs (voicing a book, karaoke and so on) load the Mac, so only one runs at a time; the rest wait in a
  * queue in memory (a restart empties it). A waiting job has a «🕒 In queue» message with a Cancel button, edited
- * as its place changes and deleted when it starts. The job is not awaited by the caller, so the bot keeps
- * answering while it runs.
+ * as its place changes and deleted when it starts. The running job can be stopped (see `stop.ts`). The job is not
+ * awaited by the caller, so the bot keeps answering while it runs.
  */
 import { InlineKeyboard, type Api } from "grammy";
 import {
@@ -13,6 +13,9 @@ import {
 } from "../telegram/origin.ts";
 import { ownerId } from "../telegram/owner.ts";
 import { bold, escape, HTML } from "../text/format.ts";
+import { currentJobId, StoppedError, withJob } from "./stop.ts";
+
+export { jobSignal } from "./stop.ts";
 
 type Job = {
   id: number;
@@ -26,6 +29,8 @@ type Job = {
   messageId?: number;
   /** Sends and edits of the «In queue» message, one after another. */
   updates: Promise<void>;
+  /** Stops the job once it runs. */
+  stop: AbortController;
 };
 
 let nextId = 1;
@@ -92,12 +97,28 @@ function runNext(): void {
     job.api.deleteMessage(chatId, messageId),
   );
   movePlaces(0);
-  void withOrigin(job.origin, job.run)
-    .catch((error: unknown) => withOrigin(job.origin, () => job.onError(error)))
+  const { signal } = job.stop;
+  void withOrigin(job.origin, () =>
+    withJob({ id: job.id, signal }, async () => job.run()),
+  )
+    .catch((error: unknown) =>
+      withOrigin(job.origin, () =>
+        // Whatever a stopped job throws comes from the stop, not a failure to report.
+        signal.aborted ? sayStopped(job) : job.onError(error),
+      ),
+    )
     .catch((error: unknown) =>
       console.error(`Jobs: the error handler of «${job.name}» failed:`, error),
     )
     .finally(runNext);
+}
+
+/** «⏹ Stopped: <job>» as a reply to the job's origin. */
+async function sayStopped(job: Job): Promise<void> {
+  await job.api.sendMessage(ownerId(), `⏹ Stopped: ${escape(job.name)}`, {
+    ...HTML,
+    ...replyToOrigin(),
+  });
 }
 
 /**
@@ -120,6 +141,7 @@ export function startJob(
     onError,
     onCancel,
     updates: Promise.resolve(),
+    stop: new AbortController(),
   };
   waiting.push(queued);
   if (!running) return runNext();
@@ -162,6 +184,24 @@ export function cancelJob(id: number): boolean {
       ),
     );
   return true;
+}
+
+/**
+ * Stops running job `id`: its runners kill their child processes and throw `StoppedError`; it does not call its
+ * `onError`. False when it is not running (waiting, done or unknown).
+ */
+export function stopJob(id: number): boolean {
+  if (running?.id !== id) return false;
+  running.stop.abort(new StoppedError());
+  return true;
+}
+
+/** «⏹ Stop» for the job this code runs in, for its progress line; undefined outside a job. */
+export function stopKeyboard(): InlineKeyboard | undefined {
+  const id = currentJobId();
+  return id === undefined
+    ? undefined
+    : new InlineKeyboard().text("⏹ Stop", `job:stop:${id}`);
 }
 
 /** «🔄 <running job>» and «🕒 1. <waiting job>» lines (HTML) for /queue, or «The queue is empty». */
