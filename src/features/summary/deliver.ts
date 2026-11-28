@@ -72,7 +72,7 @@ export async function deliver(
           api,
           chatId,
           `⚠️ ${bold("Couldn't send the summary")}\n${problem(error)}`,
-          replyToOrigin(),
+          replyToOrigin(chatId),
         ),
       );
 }

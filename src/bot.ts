@@ -68,7 +68,7 @@ export function createBot(token: string, missing: ReadonlySet<Tool>): Bot {
   bot.on("message", (ctx) =>
     ctx.reply(
       `⚠️ ${bold("I don't know what to do with this")}\nPick an action:`,
-      { ...HTML, ...replyToOrigin(), reply_markup: menu(missing) },
+      { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: menu(missing) },
     ),
   );
 
@@ -88,7 +88,7 @@ async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
   if (reply.kind === "card") {
     const options = {
       ...HTML,
-      ...replyToOrigin(),
+      ...replyToOrigin(ctx.chat!.id),
       reply_markup: reply.keyboard,
     };
     if (reply.photo) {
@@ -105,7 +105,7 @@ async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
   }
   return ctx.reply(
     `⚠️ ${bold("Nothing I can do with this yet")}\nPick an action:`,
-    { ...HTML, ...replyToOrigin(), reply_markup: menu(missing) },
+    { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: menu(missing) },
   );
 }
 

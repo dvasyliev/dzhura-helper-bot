@@ -229,7 +229,7 @@ async function sendAudio(
       api,
       chatId,
       `⚠️ ${bold(`Couldn't send «${escape(title)}»`)}\nThe files are in ${code(escape(audioDir))}\n${problem(error)}`,
-      replyToOrigin(),
+      replyToOrigin(chatId),
     );
   }
 }

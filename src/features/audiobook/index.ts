@@ -65,7 +65,11 @@ composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
     picking.choosing = { book, voice };
     return ctx.reply(
       `❓ ${bold("How many chapters to voice?")}\n${TYPE_RANGE}`,
-      { ...HTML, reply_markup: await amountKeyboard(book, voice) },
+      {
+        ...HTML,
+        ...replyToOrigin(ctx.chat!.id),
+        reply_markup: await amountKeyboard(book, voice),
+      },
     );
   }
   current = { book, voice };
@@ -97,7 +101,7 @@ composer.hears(/^[\d\s,–-]+$/, async (ctx, next) => {
   if (!asked.length)
     return ctx.reply(
       `⚠️ ${bold(`Chapters go from 1 to ${all.length}`)}\nFor example 10-20.`,
-      { ...HTML, ...replyToOrigin() },
+      { ...HTML, ...replyToOrigin(ctx.chat!.id) },
     );
   const left = new Set((await remaining(book, voice)).map((c) => c.index));
   const todo = asked.filter((c) => left.has(c.index));
@@ -153,7 +157,7 @@ composer.command("regen", async (ctx) => {
       ctx.api,
       chatId,
       failureText(audiobookName(voice), error, book.title),
-      replyToOrigin(),
+      replyToOrigin(chatId),
     ),
   );
 });
@@ -163,7 +167,10 @@ composer.callbackQuery(/^book:(.+)$/, (ctx) =>
   pressedBook(ctx, found[Number(ctx.match[1])], (book) => {
     const language = languageOf(book);
     if (language !== "uk" && language !== "en")
-      return ctx.reply(ONLY_LANGUAGES, { ...HTML, ...replyToOrigin() });
+      return ctx.reply(ONLY_LANGUAGES, {
+        ...HTML,
+        ...replyToOrigin(ctx.chat!.id),
+      });
     return offer(ctx, book, language);
   }),
 );
@@ -199,7 +206,7 @@ composer.callbackQuery(/^voice-book:([0-9a-f]+)$/, async (ctx) => {
   const book = folder ? await tryLoadBook(folder) : undefined;
   const language = book && languageOf(book);
   if (!book || (language !== "uk" && language !== "en"))
-    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin() });
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
   await clearButtons(ctx);
   await offer(ctx, book, language);
 });
@@ -243,7 +250,11 @@ async function start(
       .sendMessage(
         chatId,
         `❓ ${bold("Voice more?")}\n\n${quote([counter(total - left, total, "chapters")])}\n\n${TYPE_RANGE}`,
-        { ...HTML, reply_markup: await amountKeyboard(book, voice) },
+        {
+          ...HTML,
+          ...replyToOrigin(chatId),
+          reply_markup: await amountKeyboard(book, voice),
+        },
       )
       .catch((error) => console.error("sendMessage failed:", error));
   };
@@ -252,7 +263,7 @@ async function start(
       ctx.api,
       chatId,
       `${failureText(audiobookName(voice), error, book.title)}\n\nTo continue from here, send the book again or type its title.`,
-      replyToOrigin(),
+      replyToOrigin(chatId),
     );
   startJob(ctx.api, `voicing «${book.title}»`, voiceTodo, stopped);
   // The choice is made; the job offers the rest of the book again when it ends.

@@ -15,7 +15,7 @@ const KILL_GRACE_MS = 10_000;
  * Throws when the script exits with an error. A `background` job (voicing, karaoke) runs at macOS's «utility»
  * priority, so it yields the CPU and GPU to the person at the computer instead of freezing it. A script that prints
  * nothing for `idleMs` is stopped and the run throws, so a hung step does not block the job queue. When the job it
- * runs in is stopped, the script is killed and the run throws `StoppedError`.
+ * runs in is stopped while the script runs, the script is killed and the run throws `StoppedError`.
  */
 export async function* runPython<S extends z.ZodType>(
   module: string,
@@ -34,9 +34,13 @@ export async function* runPython<S extends z.ZodType>(
     ? ["taskpolicy", "-c", "utility", ...uv]
     : uv;
   const child = spawn(command!, args, { stdio: ["pipe", "pipe", "inherit"] });
+  let closed = false;
   const exited = new Promise<number | null>((resolve, reject) => {
     child.on("error", reject);
-    child.on("close", resolve);
+    child.on("close", (code: number | null) => {
+      closed = true;
+      resolve(code);
+    });
   });
   // A spawn error (uv missing) rejects before the loop below awaits `exited`: mark it handled now, so it does not
   // crash the bot, and still throw it from the await at the end.
@@ -61,6 +65,8 @@ export async function* runPython<S extends z.ZodType>(
   };
   let aborted = false;
   const abort = () => {
+    // The script already ended (the job is in its last step, an upload): it ran to the end, it was not stopped.
+    if (closed) return;
     aborted = true;
     kill();
     lines.close(); // ends the loop below, also while the caller is busy with a line

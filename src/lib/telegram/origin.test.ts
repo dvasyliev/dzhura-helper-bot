@@ -43,20 +43,26 @@ describe("originOf", () => {
 describe("replyToOrigin", () => {
   it("is empty outside an update", () => {
     expect(origin()).toBeUndefined();
-    expect(replyToOrigin()).toEqual({});
+    expect(replyToOrigin(5)).toEqual({});
   });
 
   it("replies to the origin of the running update", () => {
     const run = { chatId: 5, messageId: 3 };
     withOrigin(run, () => {
       expect(origin()).toEqual(run);
-      expect(replyToOrigin()).toEqual({
+      expect(replyToOrigin(5)).toEqual({
         reply_parameters: {
           message_id: 3,
           chat_id: 5,
           allow_sending_without_reply: true,
         },
       });
+    });
+  });
+
+  it("is empty for a message sent to another chat than the origin's", () => {
+    withOrigin({ chatId: -1001, messageId: 3 }, () => {
+      expect(replyToOrigin(5)).toEqual({});
     });
   });
 });

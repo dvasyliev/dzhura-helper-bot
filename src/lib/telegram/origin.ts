@@ -29,10 +29,15 @@ export function origin(): Origin | undefined {
   return storage.getStore();
 }
 
-/** Send options that make a message a reply to the origin; none outside an update. */
-export function replyToOrigin(): { reply_parameters?: ReplyParameters } {
+/**
+ * Send options that make a message sent to `chatId` a reply to the origin; none outside an update or when the
+ * origin is in another chat (a button pressed in the library group, answered in the private chat).
+ */
+export function replyToOrigin(chatId: number): {
+  reply_parameters?: ReplyParameters;
+} {
   const current = origin();
-  if (!current) return {};
+  if (current?.chatId !== chatId) return {};
   return {
     reply_parameters: {
       message_id: current.messageId,

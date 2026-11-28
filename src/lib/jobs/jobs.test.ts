@@ -186,6 +186,23 @@ describe("startJob", () => {
     expect(onError).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledOnce();
   });
+
+  it("does not reply to an origin in another chat (a library card's button)", async () => {
+    const { api, bot } = fakeApi();
+    const first = gate();
+    startJob(bot, "first", first.run, vi.fn());
+    withOrigin({ chatId: -1001, messageId: 9 }, () =>
+      startJob(bot, "from the card", async () => {}, vi.fn()),
+    );
+    await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledOnce());
+    expect(api.sendMessage).toHaveBeenCalledWith(
+      7,
+      "🕒 <b>In queue · 1st</b>\nfrom the card",
+      expect.not.objectContaining({ reply_parameters: expect.anything() }),
+    );
+    first.finish();
+    await vi.waitFor(idle);
+  });
 });
 
 describe("stopJob", () => {
@@ -231,6 +248,33 @@ describe("stopJob", () => {
       }),
     );
     expect(stopJob(id!)).toBe(false);
+  });
+
+  it("sends nothing more for a job that ends normally after its stop (it was done)", async () => {
+    const { api, bot } = fakeApi();
+    const onError = vi.fn(async () => {});
+    const job = gate();
+    let id: number | undefined;
+    startJob(
+      bot,
+      "last step",
+      () => {
+        const button = stopKeyboard()!.inline_keyboard[0]![0]!;
+        id = Number(
+          ("callback_data" in button ? button.callback_data : "").replace(
+            "job:stop:",
+            "",
+          ),
+        );
+        return job.run();
+      },
+      onError,
+    );
+    expect(stopJob(id!)).toBe(true);
+    job.finish();
+    await vi.waitFor(idle);
+    expect(onError).not.toHaveBeenCalled();
+    expect(api.sendMessage).not.toHaveBeenCalled();
   });
 });
 

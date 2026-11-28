@@ -52,7 +52,7 @@ export async function receiveBook(
   if ((doc.file_size ?? 0) > MAX_DOWNLOAD_BYTES) {
     await ctx.reply(
       `⚠️ ${bold("The file is over 20 MB")}\nTelegram doesn't let bots download it.`,
-      { ...HTML, ...replyToOrigin() },
+      { ...HTML, ...replyToOrigin(ctx.chat!.id) },
     );
     return true;
   }
@@ -62,7 +62,10 @@ export async function receiveBook(
     else {
       const book = await parseEpub(data, name);
       if (!book.chapters.length)
-        await ctx.reply(NO_CHAPTER, { ...HTML, ...replyToOrigin() });
+        await ctx.reply(NO_CHAPTER, {
+          ...HTML,
+          ...replyToOrigin(ctx.chat!.id),
+        });
       else {
         const dir = bookDir(bookName(book));
         await mkdir(dir, { recursive: true });
@@ -74,7 +77,7 @@ export async function receiveBook(
   } catch (error) {
     await ctx.reply(`⚠️ ${bold("Error")}\n${problem(error)}`, {
       ...HTML,
-      ...replyToOrigin(),
+      ...replyToOrigin(ctx.chat!.id),
     });
   }
   return true;
@@ -140,9 +143,10 @@ async function startPdf(
             console.error("Removing the Stop button failed:", error),
           );
     }
-    if (book === "scan") return notify(ctx.api, chatId, SCAN, replyToOrigin());
+    if (book === "scan")
+      return notify(ctx.api, chatId, SCAN, replyToOrigin(chatId));
     if (!book.chapters.length)
-      return notify(ctx.api, chatId, NO_CHAPTER, replyToOrigin());
+      return notify(ctx.api, chatId, NO_CHAPTER, replyToOrigin(chatId));
     await show(bookInput(book));
   };
   const stopped = (error: unknown) =>
@@ -150,7 +154,7 @@ async function startPdf(
       ctx.api,
       chatId,
       failureText("Reading PDF", error, name),
-      replyToOrigin(),
+      replyToOrigin(chatId),
     );
   startJob(ctx.api, `reading «${name}»`, read, stopped);
 }

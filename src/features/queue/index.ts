@@ -21,7 +21,7 @@ export const queue = new Composer<Context>();
 queue.command("queue", (ctx) =>
   ctx.reply(queueText(), {
     ...HTML,
-    ...replyToOrigin(),
+    ...replyToOrigin(ctx.chat!.id),
     reply_markup: queueKeyboard(),
   }),
 );

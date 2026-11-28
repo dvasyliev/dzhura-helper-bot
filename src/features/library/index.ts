@@ -211,7 +211,7 @@ library.command("publish", async (ctx) => {
     async (error) => {
       await ctx.reply(`⚠️ ${bold("Publishing failed")}\n${problem(error)}`, {
         ...HTML,
-        ...replyToOrigin(),
+        ...replyToOrigin(ctx.chat!.id),
       });
     },
   );

@@ -233,7 +233,7 @@ async function run(
       error instanceof LimitError
         ? `⚠️ ${bold("Hit the Claude usage limit")}\nTry again after ${error.resetAt.toTimeString().slice(0, 5)}.`
         : `${statusText("failed", failing.what, failing.title)}\n${problem(error)}`,
-      replyToOrigin(),
+      replyToOrigin(chatId),
     );
   };
   const job = () =>

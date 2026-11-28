@@ -100,7 +100,7 @@ async function begin(
   await ctx.answerCallbackQuery();
   const source = folder ? await load(folder) : undefined;
   if (!folder || !source)
-    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin() });
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
   if (running) return ctx.reply(busyHtml(running), HTML);
   running = source.title;
   const chatId = ctx.chat!.id;
@@ -110,7 +110,7 @@ async function begin(
         ctx.api,
         chatId,
         `${failureText(BOOK_TRANSLATION, error, source.title)}\n\nContinue from the menu.`,
-        replyToOrigin(),
+        replyToOrigin(chatId),
       ),
     )
     .finally(() => (running = undefined));
@@ -178,7 +178,7 @@ async function run(ctx: Context, chatId: number, folder: string, source: Book) {
       ctx.api,
       chatId,
       `⚠️ ${bold("The EPUB needs pandoc")} (${code("brew install pandoc")})\nThe book is added to the library anyway.`,
-      replyToOrigin(),
+      replyToOrigin(chatId),
     );
   else
     await sendEpub(

@@ -121,7 +121,7 @@ function runNext(): void {
 async function sayStopped(job: Job): Promise<void> {
   await job.api.sendMessage(ownerId(), `⏹ Stopped: ${escape(job.name)}`, {
     ...HTML,
-    ...replyToOrigin(),
+    ...replyToOrigin(ownerId()),
   });
 }
 
@@ -152,7 +152,7 @@ export function startJob(
   const text = queuedText(queued, waiting.length);
   const extra = {
     ...HTML,
-    ...replyToOrigin(),
+    ...replyToOrigin(ownerId()),
     reply_markup: cancelKeyboard(queued),
   };
   queued.updates = api.sendMessage(ownerId(), text, extra).then(

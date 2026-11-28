@@ -5,6 +5,7 @@ import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
 import { videoInfo } from "../../lib/video/info.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
+import { withOrigin } from "../../lib/telegram/origin.ts";
 
 vi.mock("../../lib/telegram/owner.ts", () => ({ ownerId: () => 7 }));
 vi.mock("./youtube.ts", () => ({
@@ -239,6 +240,75 @@ describe("karaoke lyrics not found", () => {
         "⚠️ <b>The lyrics service (LRCLIB) is unreachable</b>",
         expect.objectContaining({ parse_mode: "HTML" }),
       ),
+    );
+  });
+});
+
+describe("karaoke lyrics of a song after another song started", () => {
+  const SONG_A = "aaaaaaaaaaa";
+  const SONG_B = "bbbbbbbbbbb";
+
+  /** Song A asks for lyrics and ends, then song B (from the queue) runs. */
+  async function askThenRunAnother() {
+    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
+      yield { needLyrics: "not_found", transcript: "la la" };
+    });
+    const api = fakeApi();
+    await pressMake(api, `karaoke:make:${SONG_A}:music`);
+    await vi.waitFor(() =>
+      expect(api.sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.stringContaining("Couldn't find the lyrics"),
+        expect.anything(),
+      ),
+    );
+    await pressMake(api, `karaoke:make:${SONG_B}:music`);
+    await vi.waitFor(() =>
+      expect(runKaraoke).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: SONG_B }),
+      ),
+    );
+    return api;
+  }
+
+  it("«I'll send the lyrics» of song A still asks for them", async () => {
+    await askThenRunAnother();
+    const api = fakeApi();
+    await pressButton(karaoke.composer!, api, `karaoke:mytext:${SONG_A}`);
+    expect(api.answerCallbackQuery.mock.calls[0]).not.toContainEqual({
+      text: "This button is from an earlier song. Send the link again.",
+    });
+    expect(api.sendMessage.mock.calls[0]?.[1]).toContain("Send the lyrics");
+  });
+
+  it("«Use the recognised lyrics» of song A re-runs song A", async () => {
+    await askThenRunAnother();
+    await pressButton(
+      karaoke.composer!,
+      fakeApi(),
+      `karaoke:transcript:${SONG_A}`,
+    );
+    await vi.waitFor(() =>
+      expect(runKaraoke).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: SONG_A, useTranscript: true }),
+      ),
+    );
+  });
+});
+
+describe("karaoke failure of a card's job", () => {
+  it("goes to the private chat without a reply to the card in the group", async () => {
+    vi.mocked(startJob).mockImplementationOnce(() => {});
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:music");
+    const onError = vi.mocked(startJob).mock.lastCall![3];
+    await withOrigin({ chatId: -1001, messageId: 9 }, () =>
+      onError(new Error("boom")),
+    );
+    expect(api.sendMessage).toHaveBeenLastCalledWith(
+      7,
+      expect.stringContaining("boom"),
+      expect.not.objectContaining({ reply_parameters: expect.anything() }),
     );
   });
 });

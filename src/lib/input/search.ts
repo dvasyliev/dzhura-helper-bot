@@ -28,7 +28,7 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
     if (!found.length)
       return ctx.reply(
         `⚠️ ${bold("No such book yet")}\nSend the EPUB or PDF.`,
-        { ...HTML, ...replyToOrigin() },
+        { ...HTML, ...replyToOrigin(ctx.chat!.id) },
       );
     if (found.length === 1) {
       const keyboard = new InlineKeyboard()
@@ -38,7 +38,7 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
         `❓ ${bold(`«${escape(shelfLabel(found[0]!))}»: this one?`)}`,
         {
           ...HTML,
-          ...replyToOrigin(),
+          ...replyToOrigin(ctx.chat!.id),
           reply_markup: keyboard,
         },
       );
@@ -50,7 +50,7 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
     );
     await ctx.reply(
       `❓ ${bold("Which one?")}\nIf it isn't here, refine the title.`,
-      { ...HTML, ...replyToOrigin(), reply_markup: list },
+      { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: list },
     );
   });
 
@@ -81,13 +81,13 @@ export async function pressedBook(
     if (!book)
       return ctx.reply(
         `⚠️ ${bold(`The folder «${escape(folder)}» has no EPUB or book.md`)}\nSend the book again.`,
-        { ...HTML, ...replyToOrigin() },
+        { ...HTML, ...replyToOrigin(ctx.chat!.id) },
       );
     await use(book, folder);
   } catch (error) {
     await ctx.reply(`⚠️ ${bold("Error")}\n${problem(error)}`, {
       ...HTML,
-      ...replyToOrigin(),
+      ...replyToOrigin(ctx.chat!.id),
     });
   }
 }

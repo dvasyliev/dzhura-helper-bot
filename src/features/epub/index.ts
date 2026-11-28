@@ -55,7 +55,7 @@ composer.callbackQuery(/^epub:([0-9a-f]+)$/, async (ctx) => {
   const dir = folder && path.join(BOOKS_DIR, folder);
   const files = dir ? await readdirOrEmpty(dir) : [];
   if (!folder || !dir || !book || !files.includes(BOOK_MD))
-    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin() });
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
   const file = path.join(dir, BOOK_EPUB);
   const started = Date.now();
   try {
@@ -66,12 +66,12 @@ composer.callbackQuery(/^epub:([0-9a-f]+)$/, async (ctx) => {
     if (!made)
       return ctx.reply(
         `⚠️ ${bold("The EPUB needs pandoc")} (${code("brew install pandoc")})`,
-        { ...HTML, ...replyToOrigin() },
+        { ...HTML, ...replyToOrigin(ctx.chat!.id) },
       );
   } catch (error) {
     return ctx.reply(failureText("Book EPUB", error, book.title), {
       ...HTML,
-      ...replyToOrigin(),
+      ...replyToOrigin(ctx.chat!.id),
     });
   }
   await sendEpub(

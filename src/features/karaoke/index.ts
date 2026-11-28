@@ -103,9 +103,12 @@ async function named(job: KaraokeJob): Promise<Named> {
 type Clip = { url: string; id: string };
 /** The link waiting for «music only or with vocals». */
 let pending: Clip | undefined;
-/** The last job, re-run with the owner's or the recognized lyrics. */
-let last: (Clip & { versions: Version[] }) | undefined;
-/** What Whisper heard in the last song without lyrics. */
+/**
+ * The last song that asked for lyrics, re-run with the owner's or the recognized lyrics. Set when it asks, not when a
+ * job starts: a job from the queue may start right after it and must not take its lyrics.
+ */
+let awaiting: (Clip & { versions: Version[] }) | undefined;
+/** What Whisper heard in that song. */
 let heard = "";
 /** Parts of a pasted text waiting for the rest. */
 let paste: { parts: string[]; timer: NodeJS.Timeout } | undefined;
@@ -114,8 +117,8 @@ const composer = new Composer<Context>();
 
 composer.on("message:text", async (ctx, next) => {
   const text = ctx.message.text;
-  if (!last || !(text.includes("\n") || paste)) return next();
-  const song = last;
+  if (!awaiting || !(text.includes("\n") || paste)) return next();
+  const song = awaiting;
   if (paste) clearTimeout(paste.timer);
   const parts = [...(paste?.parts ?? []), text];
   paste = {
@@ -144,7 +147,7 @@ async function askVersion(ctx: Context, id: string) {
     .text("🎵🎤 Both", "karaoke:both");
   return ctx.reply(
     `❓ ${bold("Which version?")}\n\n${quote([estimate({ separated: await isSeparated(id), youtube: !!channel })])}`,
-    { ...HTML, ...replyToOrigin(), reply_markup: keyboard },
+    { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: keyboard },
   );
 }
 
@@ -161,7 +164,8 @@ composer.callbackQuery(/^karaoke:(music|vocals|both)$/, async (ctx) => {
 });
 
 composer.callbackQuery(/^karaoke:mytext:(.+)$/, async (ctx) => {
-  if (last?.id !== ctx.match[1]) return ctx.answerCallbackQuery(ANOTHER_SONG);
+  if (awaiting?.id !== ctx.match[1])
+    return ctx.answerCallbackQuery(ANOTHER_SONG);
   await ctx.answerCallbackQuery();
   await clearButtons(ctx);
   await ctx.reply(
@@ -171,10 +175,10 @@ composer.callbackQuery(/^karaoke:mytext:(.+)$/, async (ctx) => {
 });
 
 composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
-  if (!last || last.id !== ctx.match[1])
+  if (!awaiting || awaiting.id !== ctx.match[1])
     return ctx.answerCallbackQuery(ANOTHER_SONG);
   const text = heard;
-  await start(ctx, { ...last, useTranscript: true });
+  await start(ctx, { ...awaiting, useTranscript: true });
   const intro = `🎤 ${bold("The recognised lyrics")}\nFix them and send them back, and I'll redo the video.`;
   const shown = escape(text);
   if (shown.length <= MAX_MESSAGE_CHARS)
@@ -259,8 +263,6 @@ async function start(
   });
   const name = await named(job);
   const work = async () => {
-    // Set when the job starts, not when it is queued: the lyrics buttons of the running job check it.
-    last = { url: job.url, id: job.id, versions: job.versions };
     await markMaking(ctx, job, "download");
     try {
       await run();
@@ -293,7 +295,7 @@ async function start(
       .sendMessage(
         chatId,
         failureText(name.what, friendly(error), name.title),
-        { ...HTML, ...replyToOrigin() },
+        { ...HTML, ...replyToOrigin(chatId) },
       )
       .then(() => {}, console.error);
   startJob(ctx.api, "karaoke", work, stopped, onCancel);
@@ -332,13 +334,14 @@ async function follow(
     if ("step" in event) {
       await status(event.step);
     } else if ("needLyrics" in event) {
+      awaiting = { url: job.url, id: job.id, versions: job.versions };
       heard = event.transcript;
       const keyboard = new InlineKeyboard()
         .text("✍️ I'll send the lyrics", `karaoke:mytext:${job.id}`)
         .text("🤖 Use the recognised lyrics", `karaoke:transcript:${job.id}`);
       await ctx.api.sendMessage(chatId, NO_LYRICS[event.needLyrics], {
         ...HTML,
-        ...replyToOrigin(),
+        ...replyToOrigin(chatId),
         reply_markup: keyboard,
       });
     } else if ("error" in event) {
@@ -364,7 +367,7 @@ async function follow(
           await ctx.api.sendMessage(
             chatId,
             `⚠️ ${bold("Didn't upload to YouTube")}\n${problem(friendly(error))}`,
-            { ...HTML, ...replyToOrigin() },
+            { ...HTML, ...replyToOrigin(chatId) },
           );
         }
       }
@@ -424,7 +427,7 @@ async function sendVideo(
     await ctx.api.sendMessage(
       chatId,
       `⚠️ ${bold("Couldn't send the video")}\n${problem(friendly(error))}\nFile: ${codeHtml(escape(video))}`,
-      { ...HTML, ...replyToOrigin() },
+      { ...HTML, ...replyToOrigin(chatId) },
     );
   }
 }

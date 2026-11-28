@@ -38,7 +38,7 @@ export async function sendEpub(
         api,
         chatId,
         `⚠️ ${bold("Couldn't send the EPUB")}\nIt is ${code(escape(epub))}\n${problem(error)}`,
-        replyToOrigin(),
+        replyToOrigin(chatId),
       ),
     );
 }
