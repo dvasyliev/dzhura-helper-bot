@@ -1,9 +1,11 @@
 """Writes what a YouTube video says to transcript.txt: from subtitles made by people, or from Whisper when it has none.
 
-YouTube's automatic subtitles are not used: Whisper hears better and keeps the punctuation.
+YouTube's automatic subtitles are used only for a video over LONG_SECONDS: Whisper hears better and keeps the
+punctuation, but on hours of audio it takes many minutes, and the summary does well without commas.
 
 Reads a JSON job from stdin: {"id": YouTube video id, "dir": folder to work in}.
-Prints {"step": "whisper"} before listening with Whisper, then {"source": "subtitles" | "whisper"}.
+Prints {"step": "whisper"} before listening with Whisper, {"progress": percent} while it listens, then
+{"source": "subtitles" | "automatic" | "whisper"}.
 transcript.txt has one line per ~30 seconds: «[m:ss] text».
 """
 
@@ -13,6 +15,7 @@ import os
 import sys
 from typing import Any, cast
 
+import tqdm
 import yt_dlp
 from pydantic import BaseModel
 
@@ -20,6 +23,7 @@ from dzhura_helper_bot.shared.youtube import YOUTUBE_OPTIONS
 
 WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 LINE_SECONDS = 30
+LONG_SECONDS = 3600
 
 
 class Job(BaseModel):
@@ -73,10 +77,45 @@ def choose_subtitles(language: str | None, manual: dict[str, Any]) -> str | None
     return next(iter(manual), None)
 
 
-def from_subtitles(url: str, work: str) -> list[str] | None:
+def choose_automatic(language: str | None, automatic: dict[str, Any]) -> str | None:
+    """The automatic track in the video's language: «uk-orig» (what YouTube heard) first, then «uk». The other tracks
+    are machine translations of it."""
+    if not language:
+        return None
+    base = language.split("-")[0]
+    return next((lang for lang in (f"{base}-orig", base) if lang in automatic), None)
+
+
+class Progress(tqdm.tqdm):  # pyright: ignore[reportMissingTypeArgument]
+    """Whisper's progress bar, printed as {"progress": percent} once per whole percent instead of drawn."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **{**kwargs, "disable": False, "file": open(os.devnull, "w")})  # noqa: SIM115
+        self.shown = 0
+
+    def update(self, n: float | None = 1) -> bool | None:
+        result = super().update(n)
+        percent = int(self.n * 100 / self.total) if self.total else 0
+        if percent > self.shown:
+            self.shown = percent
+            print(json.dumps({"progress": percent}), flush=True)
+        return result
+
+    def close(self) -> None:
+        file = self.fp
+        super().close()
+        file.close()
+
+
+def from_subtitles(url: str, work: str) -> tuple[list[str], str] | None:
+    """The transcript and where it came from («subtitles» or «automatic»), or None when Whisper has to listen."""
     with yt_dlp.YoutubeDL({**YOUTUBE_OPTIONS}) as ydl:
         meta = ydl.extract_info(url, download=False) or {}
+    source = "subtitles"
     lang = choose_subtitles(meta.get("language"), meta.get("subtitles") or {})
+    if not lang and (meta.get("duration") or 0) > LONG_SECONDS:
+        source = "automatic"
+        lang = choose_automatic(meta.get("language"), meta.get("automatic_captions") or {})
     if not lang:
         return None
     # The typeshed stub types skip_download as str; yt-dlp takes a bool.
@@ -85,7 +124,8 @@ def from_subtitles(url: str, work: str) -> list[str] | None:
             **YOUTUBE_OPTIONS,
             "noprogress": True,
             "skip_download": True,
-            "writesubtitles": True,
+            "writesubtitles": source == "subtitles",
+            "writeautomaticsub": source == "automatic",
             "subtitleslangs": [lang],
             "subtitlesformat": "json3",
             "outtmpl": os.path.join(work, "subtitles"),
@@ -96,7 +136,8 @@ def from_subtitles(url: str, work: str) -> list[str] | None:
     if not files:
         return None
     with open(files[0], encoding="utf-8") as f:
-        return group_lines(json3_lines(json.load(f))) or None
+        lines = group_lines(json3_lines(json.load(f)))
+    return (lines, source) if lines else None
 
 
 def from_whisper(url: str, work: str) -> list[str]:
@@ -112,8 +153,12 @@ def from_whisper(url: str, work: str) -> list[str]:
     ) as ydl:
         ydl.download([url])
     audio = glob.glob(os.path.join(work, "audio.*"))[0]
+    tqdm.tqdm = Progress  # mlx_whisper draws its bar with tqdm.tqdm, shown only with verbose=False
     try:
-        result = mlx_whisper.transcribe(audio, path_or_hf_repo=WHISPER_MODEL, verbose=None)
+        # Without the previous text as a prompt, Whisper does not get stuck repeating one phrase on long audio.
+        result = mlx_whisper.transcribe(
+            audio, path_or_hf_repo=WHISPER_MODEL, verbose=False, condition_on_previous_text=False
+        )
     finally:
         os.remove(audio)
     segments = cast(list[dict[str, Any]], result["segments"])
@@ -125,9 +170,10 @@ def main() -> None:
     work = job.dir
     os.makedirs(work, exist_ok=True)
     url = f"https://www.youtube.com/watch?v={job.id}"
-    lines = from_subtitles(url, work)
-    source = "subtitles"
-    if lines is None:
+    found = from_subtitles(url, work)
+    if found:
+        lines, source = found
+    else:
         print(json.dumps({"step": "whisper"}), flush=True)
         lines = from_whisper(url, work)
         source = "whisper"

@@ -47,9 +47,11 @@ import { status, type Line } from "./status.ts";
 import { levelMarkdown, writeLevel, type Level } from "./summarize.ts";
 
 const TRANSCRIPT = "transcript.txt";
-/** What dzhura_helper_bot.summary.transcript prints: «whisper» before it listens, then where the text came from. */
+/** What dzhura_helper_bot.summary.transcript prints: «whisper» before it listens, how far it has listened, then where
+ * the text came from. */
 const TRANSCRIPT_EVENT = z.union([
   z.object({ step: z.literal("whisper") }),
+  z.object({ progress: z.number() }),
   z.object({ source: z.string() }),
 ]);
 
@@ -201,6 +203,11 @@ async function prepare(
     ))
       if ("step" in event)
         await line.step("Transcript", "No subtitles, listening to the video…");
+      else if ("progress" in event)
+        await line.step(
+          "Transcript",
+          `No subtitles, listening to the video… ${event.progress}%`,
+        );
   return {
     dir,
     info,

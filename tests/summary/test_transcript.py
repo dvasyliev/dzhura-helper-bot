@@ -1,4 +1,15 @@
-from dzhura_helper_bot.summary.transcript import choose_subtitles, group_lines, json3_lines, stamp
+import json
+
+import pytest
+
+from dzhura_helper_bot.summary.transcript import (
+    Progress,
+    choose_automatic,
+    choose_subtitles,
+    group_lines,
+    json3_lines,
+    stamp,
+)
 
 
 def test_json3_lines_joins_segments_and_skips_blank_events() -> None:
@@ -30,3 +41,20 @@ def test_choose_subtitles_prefers_the_video_language() -> None:
     assert choose_subtitles("en", {"de": []}) == "de"
     assert choose_subtitles(None, {"de": []}) == "de"
     assert choose_subtitles("en", {}) is None
+
+
+def test_choose_automatic_takes_the_original_track_of_the_video_language() -> None:
+    assert choose_automatic("uk", {"en": [], "uk": [], "uk-orig": []}) == "uk-orig"
+    assert choose_automatic("uk-UA", {"en": [], "uk": []}) == "uk"
+    assert choose_automatic("uk", {"en": [], "de": []}) is None
+    assert choose_automatic(None, {"uk-orig": []}) is None
+
+
+def test_progress_prints_each_whole_percent_once(capsys: pytest.CaptureFixture[str]) -> None:
+    with Progress(total=200) as bar:
+        bar.update(1)
+        bar.update(1)
+        bar.update(98)
+        bar.update(100)
+    printed = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert printed == [{"progress": 1}, {"progress": 50}, {"progress": 100}]
