@@ -6,6 +6,7 @@ import { originOf, replyToOrigin, withOrigin } from "./lib/telegram/origin.ts";
 import { FEATURES } from "./features/index.ts";
 import { label, menuCommands } from "./commands.ts";
 import { library, privateOnly } from "./features/library/index.ts";
+import { queue } from "./features/queue/index.ts";
 import type { Feature } from "./lib/feature/types.ts";
 import { bold, code, escape, HTML } from "./lib/text/format.ts";
 import { receiveBook, type Input } from "./lib/input/input.ts";
@@ -24,6 +25,7 @@ export function createBot(token: string, missing: ReadonlySet<Tool>): Bot {
   });
   bot.use(privateOnly);
   bot.use(library);
+  bot.use(queue);
 
   // The «Menu» button next to the input field lists these commands.
   void bot.api

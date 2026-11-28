@@ -15,6 +15,7 @@ describe("menuCommands", () => {
       "karaoke",
       "summary",
       "publish",
+      "queue",
     ]);
   });
 

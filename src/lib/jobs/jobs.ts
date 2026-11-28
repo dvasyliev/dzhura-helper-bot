@@ -17,6 +17,10 @@ import { currentJobId, StoppedError, withJob } from "./stop.ts";
 
 export { jobSignal } from "./stop.ts";
 
+/** Callback data of the Cancel and Stop buttons; the number is the job's id. */
+export const CANCEL_DATA = /^job:cancel:(\d+)$/;
+export const STOP_DATA = /^job:stop:(\d+)$/;
+
 type Job = {
   id: number;
   name: string;
@@ -159,6 +163,11 @@ export function startJob(
         error,
       ),
   );
+}
+
+/** True when `messageId` is the «In queue» message of a waiting job (not a /queue list). */
+export function isQueueMessage(messageId: number): boolean {
+  return waiting.some((job) => job.messageId === messageId);
 }
 
 /** Drops waiting job `id` and says so in its message; false when it is not waiting (running, done or unknown). */

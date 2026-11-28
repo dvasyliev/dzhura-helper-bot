@@ -1,5 +1,6 @@
 import type { BotCommand } from "grammy/types";
 import { PUBLISH_COMMAND } from "./features/library/index.ts";
+import { QUEUE_COMMAND } from "./features/queue/index.ts";
 import type { Feature } from "./lib/feature/types.ts";
 import { missingFor, type Tool } from "./lib/tools/tools.ts";
 
@@ -26,5 +27,6 @@ export function menuCommands(
       ...(f.commands ?? []),
     ]),
     PUBLISH_COMMAND,
+    QUEUE_COMMAND,
   ];
 }
