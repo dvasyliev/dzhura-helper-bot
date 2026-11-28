@@ -26,6 +26,9 @@ if ! $force; then
   fi
 fi
 
+# Run the checks on the Node version the project asks for.
+. "$(dirname "$0")/node-version.sh"
+
 # Skip the checks if the code did not change or already passed in this exact state.
 watch=(. ":(exclude)*.md")
 state=$({

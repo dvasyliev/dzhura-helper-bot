@@ -20,19 +20,16 @@ if [ -f pyproject.toml ] && [ ! -d .venv ]; then
 fi
 $installed && echo "- Dependencies: installed."
 
-# Warn if the node on PATH is not the version the project asks for (.nvmrc, else .node-version).
-# Only a plain version (24, v24.18, 24.18.1) is compared, whole parts at a time; aliases and ranges are skipped.
-for f in .nvmrc .node-version; do
-  [ -f "$f" ] || continue
-  want=$(head -n 1 "$f" | tr -d '\r ')
-  if printf '%s' "$want" | grep -Eq '^v?[0-9]+(\.[0-9]+){0,2}$' && have=$(node --version 2>/dev/null) && [ -n "$have" ]; then
-    want=${want#v}
-    case "${have#v}." in "$want."*) ;; *)
-      echo "- WARNING: node on PATH is $have, the project asks for $want ($f). Hooks and checks run on $have."
-    esac
-  fi
-  break
-done
+# The hooks run their checks on the Node version the project asks for; say which, or warn when it is not installed.
+node_path=$(node --version 2>/dev/null)
+. "$(dirname "$0")/node-version.sh"
+if [ -n "$node_switched" ]; then
+  echo "- Node: the hooks and checks run on $(node --version) from $node_switched; node on PATH is $node_path, so run tools in Bash as PATH=\"$node_switched:\$PATH\" <command>."
+elif [ -n "$node_wanted" ] && [ -n "$node_path" ]; then
+  case "${node_path#v}." in "$node_wanted."*) ;; *)
+    echo "- WARNING: node on PATH is $node_path, the project asks for $node_wanted, which nvm or fnm does not have. Hooks and checks run on $node_path."
+  esac
+fi
 
 # Warn if a dev server already runs, so Claude does not start a second one.
 if [ -n "$port" ]; then

@@ -21,6 +21,9 @@ if [[ "$path" == "$worktrees"* ]]; then
 fi
 ext=${path##*.}
 
+# Run the checks on the Node version the project asks for.
+. "$CLAUDE_PROJECT_DIR/.claude/hooks/node-version.sh"
+
 # Run each file check from .claude/harness.json that covers this extension.
 # A blocking check (lint) makes Claude fix the errors right away; the others (format) run silently.
 # One JSON record per line, so a command keeps its backslashes and newlines.
