@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.0 (2026-11-28)
+
+### Features
+
+- long videos use automatic subtitles and show Whisper progress (f8f7268)
+- the card button only uploads a video made before (6f3e4ec)
+- sync the karaoke and summary topics when the bot starts (c35b0e6)
+- the version button shows the job step while it is made (de01de6)
+- no videos in the group, only the cards (1d8b94f)
+- one card per song, its buttons open or make each version (1261715)
+
+### Fixes
+
+- the bot says at start which YouTube settings are missing (2fa0792)
+- the make button shows its progress at once and every step (d674ee2)
+
+### Other
+
+- hooks run the checks on the Node version of .nvmrc (0c31469)
+
 ## 0.15.2 (2026-11-27)
 
 ### Fixes
