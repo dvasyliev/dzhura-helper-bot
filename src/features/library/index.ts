@@ -1,7 +1,7 @@
 import { Composer, type Api, type Context, type NextFunction } from "grammy";
 import type { Chat, ChatMember } from "grammy/types";
 import { ownerId } from "../../lib/telegram/owner.ts";
-import { busyHtml, startJob } from "../../lib/jobs/jobs.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
 import { bold, escape, HTML, problem } from "../../lib/text/format.ts";
 import { tryLoadBook } from "../../lib/shelf/shelf.ts";
 import { bookInfo } from "../../lib/book/info.ts";
@@ -176,7 +176,8 @@ library.command("publish", async (ctx) => {
       `📚 ${bold("Set up the library group first")}\nPuts every book and song into the library group. Create a group, turn on Topics, and add me as admin with «Manage topics», «Delete messages» and «Pin messages». Then send /publish again.`,
       HTML,
     );
-  const started = startJob(
+  startJob(
+    ctx.api,
     "publishing the library",
     () =>
       publish(
@@ -194,5 +195,4 @@ library.command("publish", async (ctx) => {
       });
     },
   );
-  if (!started) await ctx.reply(busyHtml(), HTML);
 });

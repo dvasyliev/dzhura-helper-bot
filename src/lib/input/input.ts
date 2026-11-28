@@ -8,7 +8,7 @@ import { parseEpub, type Book } from "../book/epub.ts";
 import { youtubeId } from "../video/link.ts";
 import { bold, HTML, problem } from "../text/format.ts";
 import { failureText, statusText } from "../text/status.ts";
-import { busyHtml, busyWith, startJob } from "../jobs/jobs.ts";
+import { startJob } from "../jobs/jobs.ts";
 import { replyToOrigin } from "../telegram/origin.ts";
 
 /** What the owner sent, recognised once; features offer their actions for it. */
@@ -54,10 +54,6 @@ export async function receiveBook(
       `⚠️ ${bold("The file is over 20 MB")}\nTelegram doesn't let bots download it.`,
       { ...HTML, ...replyToOrigin() },
     );
-    return true;
-  }
-  if (type === "pdf" && busyWith()) {
-    await ctx.reply(busyHtml(), HTML);
     return true;
   }
   try {
@@ -116,6 +112,12 @@ async function startPdf(
 ) {
   const chatId = ctx.chat!.id;
   const read = async () => {
+    // From the job, so a queued PDF says it is being read only when it is.
+    await notify(
+      ctx.api,
+      chatId,
+      `${statusText("processing", "Reading PDF", name)}\nThis takes a minute or two.`,
+    );
     const book = await readPdf(data, name);
     if (book === "scan") return notify(ctx.api, chatId, SCAN, replyToOrigin());
     if (!book.chapters.length)
@@ -129,10 +131,5 @@ async function startPdf(
       failureText("Reading PDF", error, name),
       replyToOrigin(),
     );
-  if (!startJob(`reading «${name}»`, read, stopped))
-    return ctx.reply(busyHtml(), HTML);
-  await ctx.reply(
-    `${statusText("processing", "Reading PDF", name)}\nThis takes a minute or two.`,
-    HTML,
-  );
+  startJob(ctx.api, `reading «${name}»`, read, stopped);
 }

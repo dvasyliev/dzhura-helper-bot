@@ -10,7 +10,7 @@ import {
   problem,
   quote,
 } from "../../lib/text/format.ts";
-import { busyHtml, busyWith, startJob } from "../../lib/jobs/jobs.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
 import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
@@ -174,7 +174,7 @@ composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
   if (!last || last.id !== ctx.match[1])
     return ctx.answerCallbackQuery(ANOTHER_SONG);
   const text = heard;
-  if (!(await start(ctx, { ...last, useTranscript: true }))) return;
+  await start(ctx, { ...last, useTranscript: true });
   const intro = `🎤 ${bold("The recognised lyrics")}\nFix them and send them back, and I'll redo the video.`;
   const shown = escape(text);
   if (shown.length <= MAX_MESSAGE_CHARS)
@@ -200,10 +200,9 @@ composer.callbackQuery(
       // The card offers «Make» also for a video made but not on YouTube: then it is only uploaded.
       reuse: true,
     };
-    // The card shows the first step at once; looking the song up before the job starts takes a few seconds.
+    // The card shows the first step at once (also while the job waits in the queue); looking the song up before the job starts takes a few seconds.
     await markMaking(ctx, job, "download");
-    if (!(await start(ctx, job, ownerId())))
-      await markMaking(ctx, job, undefined);
+    await start(ctx, job, ownerId(), () => markMaking(ctx, job, undefined));
   },
 );
 
@@ -243,12 +242,16 @@ export const karaoke: Feature = {
   },
 };
 
-/** Runs the job in the background in `chatId`, editing one status message, and sends the result or asks for lyrics. False if busy. */
+/**
+ * Runs the job in the background in `chatId` (now or after the jobs queued before it), editing one status
+ * message, and sends the result or asks for lyrics; `onCancel` runs if it is cancelled while waiting.
+ */
 async function start(
   ctx: Context,
   job: KaraokeJob,
   chatId = ctx.chat!.id,
-): Promise<boolean> {
+  onCancel?: () => Promise<void>,
+): Promise<void> {
   const expected = expectedMinutes({
     separated: await isSeparated(job.id),
     youtube: !!channel,
@@ -256,6 +259,8 @@ async function start(
   });
   const name = await named(job);
   const work = async () => {
+    // Set when the job starts, not when it is queued: the lyrics buttons of the running job check it.
+    last = { url: job.url, id: job.id, versions: job.versions };
     await markMaking(ctx, job, "download");
     try {
       await run();
@@ -291,24 +296,17 @@ async function start(
         { ...HTML, ...replyToOrigin() },
       )
       .then(() => {}, console.error);
-  if (!startJob("karaoke", work, stopped)) {
-    await (ctx.callbackQuery
-      ? ctx.answerCallbackQuery(`Please wait, ${busyWith()} is in progress.`)
-      : ctx.reply(busyHtml(), HTML));
-    return false;
-  }
-  last = { url: job.url, id: job.id, versions: job.versions };
+  startJob(ctx.api, "karaoke", work, stopped, onCancel);
   pending = undefined;
   if (ctx.callbackQuery && chatId !== ctx.chat?.id) {
     // Pressed in the library group: the progress goes to the private chat.
     await ctx.answerCallbackQuery(
-      "Started, the progress is in the private chat.",
+      "Accepted, the progress is in the private chat.",
     );
   } else if (ctx.callbackQuery) {
     await ctx.answerCallbackQuery();
     await clearButtons(ctx);
   }
-  return true;
 }
 
 /** Edits the status message per step and sends each karaoke or the lyrics buttons. */

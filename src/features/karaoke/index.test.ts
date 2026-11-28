@@ -4,6 +4,7 @@ import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
 import { videoInfo } from "../../lib/video/info.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
 
 vi.mock("../../lib/telegram/owner.ts", () => ({ ownerId: () => 7 }));
 vi.mock("./youtube.ts", () => ({
@@ -21,10 +22,8 @@ vi.mock("../../lib/library/karaoke.ts", async (importOriginal) => ({
   isMaking: vi.fn(() => false),
 }));
 vi.mock("../../lib/jobs/jobs.ts", () => ({
-  busyWith: vi.fn(),
-  startJob: vi.fn((_name: string, job: () => Promise<void>) => {
+  startJob: vi.fn((_api: unknown, _name: string, job: () => Promise<void>) => {
     void job();
-    return true;
   }),
 }));
 vi.mock("./pipeline.ts", () => ({
@@ -133,6 +132,26 @@ describe("karaoke make-it button", () => {
       "1/7",
       "1/7",
       "2/7",
+      undefined,
+    ]);
+  });
+});
+
+describe("karaoke queued make-it job", () => {
+  it("clears the version's mark on the card when it is cancelled while waiting", async () => {
+    vi.mocked(startJob).mockImplementationOnce(() => {});
+    vi.mocked(setMaking).mockClear();
+    await pressMake(fakeApi(), "karaoke:make:dQw4w9WgXcQ:vocals");
+    const onCancel = vi.mocked(startJob).mock.lastCall?.[4];
+    expect(vi.mocked(setMaking).mock.lastCall).toEqual([
+      "dQw4w9WgXcQ",
+      "vocals",
+      "1/7",
+    ]);
+    await onCancel?.();
+    expect(vi.mocked(setMaking).mock.lastCall).toEqual([
+      "dQw4w9WgXcQ",
+      "vocals",
       undefined,
     ]);
   });

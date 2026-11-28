@@ -6,7 +6,7 @@ import { statOrUndefined } from "../../lib/fs/absent.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, problem } from "../../lib/text/format.ts";
 import { statusText } from "../../lib/text/status.ts";
-import { busyHtml, startJob } from "../../lib/jobs/jobs.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
 import { z } from "zod";
 import { runPython } from "../../lib/python/python.ts";
 import { notify } from "../../lib/telegram/notify.ts";
@@ -217,7 +217,7 @@ async function prepare(
   };
 }
 
-/** Runs `work` as the one job, telling the owner when it fails or another job is running. */
+/** Runs `work` as a job (now or after the jobs queued before it), telling the owner when it fails. */
 async function run(
   api: Api,
   work: () => Promise<void>,
@@ -236,8 +236,7 @@ async function run(
       replyToOrigin(),
     );
   };
-  if (!startJob("video summary", work, failed))
-    await notify(api, chatId, busyHtml());
+  startJob(api, "video summary", work, failed);
 }
 
 /** Describes video `id` (its card), unless it is described already: then the card is delivered again. */

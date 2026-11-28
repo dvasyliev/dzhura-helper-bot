@@ -1,6 +1,6 @@
 import { Composer, InlineKeyboard, type Context } from "grammy";
 import { bold, code, escape, HTML, quote } from "../../lib/text/format.ts";
-import { busyHtml, busyWith, startJob } from "../../lib/jobs/jobs.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
 import { pressedBook } from "../../lib/input/search.ts";
 import { findFolder, folderKey } from "../../lib/book/folder-key.ts";
 import type { Feature } from "../../lib/feature/types.ts";
@@ -148,17 +148,14 @@ composer.command("regen", async (ctx) => {
       )}\n\n${spentText({ ms: Date.now() - started })}`,
     );
   };
-  if (
-    !startJob(`re-voicing «${book.title}»`, regen, (error) =>
-      notify(
-        ctx.api,
-        chatId,
-        failureText(audiobookName(voice), error, book.title),
-        replyToOrigin(),
-      ),
-    )
-  )
-    return ctx.reply(busyHtml(), HTML);
+  startJob(ctx.api, `re-voicing «${book.title}»`, regen, (error) =>
+    notify(
+      ctx.api,
+      chatId,
+      failureText(audiobookName(voice), error, book.title),
+      replyToOrigin(),
+    ),
+  );
 });
 
 // A book from the «Not finished» list of the menu.
@@ -207,7 +204,7 @@ composer.callbackQuery(/^voice-book:([0-9a-f]+)$/, async (ctx) => {
   await offer(ctx, book, language);
 });
 
-/** Voices `todo` in the background, then offers the rest of the book if any is left. */
+/** Voices `todo` in the background (now or after the jobs queued before it), then offers the rest of the book if any is left. */
 async function start(
   ctx: Context,
   book: ShelfBook,
@@ -221,6 +218,8 @@ async function start(
       ? `from «${escape(todo[0].name)}» to «${escape(todo.at(-1)!.name)}»`
       : `«${escape(todo[0].name)}»`;
   const voiceTodo = async () => {
+    // Set when the job starts, not when it is queued: /regen re-voices the book being voiced.
+    current = { book, voice };
     // From the job, so it comes before the status message voiceBook sends.
     await notify(
       ctx.api,
@@ -255,14 +254,10 @@ async function start(
       `${failureText(audiobookName(voice), error, book.title)}\n\nTo continue from here, send the book again or type its title.`,
       replyToOrigin(),
     );
-  if (!startJob(`voicing «${book.title}»`, voiceTodo, stopped)) {
-    return ctx.callbackQuery
-      ? ctx.answerCallbackQuery(`Please wait, ${busyWith()} is in progress.`)
-      : ctx.reply(busyHtml(), HTML);
-  }
+  startJob(ctx.api, `voicing «${book.title}»`, voiceTodo, stopped);
+  // The choice is made; the job offers the rest of the book again when it ends.
   picking.pending = undefined;
   picking.choosing = undefined;
-  current = { book, voice };
   if (ctx.callbackQuery) {
     await ctx.answerCallbackQuery();
     await clearButtons(ctx);
