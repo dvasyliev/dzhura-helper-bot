@@ -95,13 +95,17 @@ export async function songs(dir: string = DIRS.karaoke): Promise<Song[]> {
   return result.sort((a, b) => (a.folder < b.folder ? -1 : 1));
 }
 
-/** `<id>:<version>` of the versions a job is making now; in memory, so a restart clears them. */
-const making = new Set<string>();
+/** `<id>:<version>` of each version a job is making now, with its progress («3/7»); in memory, so a restart clears them. */
+const making = new Map<string, string>();
 
-/** Marks a version of the song with YouTube id `id` as being made, or no longer. */
-export function setMaking(id: string, version: Version, on: boolean): void {
-  if (on) making.add(`${id}:${version}`);
-  else making.delete(`${id}:${version}`);
+/** Shows `progress` on the button of a version of the song with YouTube id `id` while it is made; undefined: made no longer. */
+export function setMaking(
+  id: string,
+  version: Version,
+  progress: string | undefined,
+): void {
+  if (progress === undefined) making.delete(`${id}:${version}`);
+  else making.set(`${id}:${version}`, progress);
 }
 
 /** The button that makes a missing version of the song with YouTube id `id`. */
@@ -130,8 +134,12 @@ function versionButton(
 ): Button {
   const label = `${VERSION_ICONS[version]} ${VERSION_NAMES[version]}`;
   const uploaded = youtube[versionTitle(song, version)];
-  if (making.has(`${song.id}:${version}`))
-    return { text: `⏳ ${VERSION_NAMES[version]}…`, data: "karaoke:busy" };
+  const progress = making.get(`${song.id}:${version}`);
+  if (progress !== undefined)
+    return {
+      text: `⏳ ${VERSION_NAMES[version]} ${progress}`,
+      data: "karaoke:busy",
+    };
   if (uploaded) return { text: label, url: `https://youtu.be/${uploaded}` };
   return makeButton(song.id, version);
 }

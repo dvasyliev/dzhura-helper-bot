@@ -107,20 +107,25 @@ describe("karaoke make-it button", () => {
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
   });
 
-  it("marks the version as being made while the job runs, and syncs the card", async () => {
+  it("shows the job's step on the version's button while it runs, and clears it at the end", async () => {
     vi.mocked(setMaking).mockClear();
-    vi.mocked(syncKaraoke).mockClear();
+    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
+      yield { step: "separate" };
+    });
     const api = fakeApi();
     await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");
     await vi.waitFor(() =>
       expect(setMaking).toHaveBeenLastCalledWith(
         "dQw4w9WgXcQ",
         "vocals",
-        false,
+        undefined,
       ),
     );
-    expect(setMaking).toHaveBeenCalledWith("dQw4w9WgXcQ", "vocals", true);
-    expect(syncKaraoke).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(setMaking).mock.calls.map((c) => c[2])).toEqual([
+      "1/7",
+      "2/7",
+      undefined,
+    ]);
   });
 });
 

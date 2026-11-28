@@ -80,18 +80,18 @@ describe("karaokeItems", () => {
     });
   });
 
-  it("a version being made shows ⏳ on its button", () => {
-    setMaking("id-Song", "vocals", true);
+  it("a version being made shows ⏳ and its progress on its button", () => {
+    setMaking("id-Song", "vocals", "3/7");
     const [, card] = karaokeItems(
       [song("Song", { music: file("Song (Karaoke).mp4") })],
       [],
       { "Song (Karaoke)": "abc" },
     );
-    setMaking("id-Song", "vocals", false);
+    setMaking("id-Song", "vocals", undefined);
     expect(card).toMatchObject({
       buttons: [
         { text: "🎵 Karaoke", url: "https://youtu.be/abc" },
-        { text: "⏳ Vocals…", data: "karaoke:busy" },
+        { text: "⏳ Vocals 3/7", data: "karaoke:busy" },
       ],
     });
   });

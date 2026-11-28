@@ -71,14 +71,20 @@ export function enableYoutube(settings: {
 /** What a job is called in the statuses: «Karaoke Music (EN)», «Karaoke Music + Vocals (EN)». */
 type Named = { what: string; title?: string };
 
+/** The step's number and the number of steps: no upload step without YouTube. */
+function stepNumber(step: keyof typeof STEPS): [number, number] {
+  const steps = Object.keys(STEPS).filter((s) => channel || s !== "upload");
+  return [steps.indexOf(step) + 1, steps.length];
+}
+
 /** «⏳ Processing: Karaoke Music (EN) - Title», then «3/7 · Recognising the singing · ≈2 min left»; without YouTube there is no upload step. */
 function stepText(
   step: keyof typeof STEPS,
   minutesLeft: number,
   { what, title }: Named,
 ): string {
-  const steps = Object.keys(STEPS).filter((s) => channel || s !== "upload");
-  return `${statusText("processing", what, title)}\n${counter(steps.indexOf(step) + 1, steps.length, "steps")} · ${STEPS[step]} · ${leftText(minutesLeft)}`;
+  const [n, of] = stepNumber(step);
+  return `${statusText("processing", what, title)}\n${counter(n, of, "steps")} · ${STEPS[step]} · ${leftText(minutesLeft)}`;
 }
 
 /** The job's name and the song's title, read from YouTube. */
@@ -200,13 +206,14 @@ composer.callbackQuery("karaoke:busy", (ctx) =>
   ctx.answerCallbackQuery("Being made"),
 );
 
-/** Marks the job's versions as being made, or no longer, and shows it on the song's card. */
+/** Shows the job's step («3/7») on its versions' buttons on the song's card; undefined: the job ended. */
 async function markMaking(
   ctx: Context,
   job: KaraokeJob,
-  on: boolean,
+  step: keyof typeof STEPS | undefined,
 ): Promise<void> {
-  for (const version of job.versions) setMaking(job.id, version, on);
+  const progress = step && stepNumber(step).join("/");
+  for (const version of job.versions) setMaking(job.id, version, progress);
   await syncKaraoke(ctx.api).catch((error) => {
     console.error(`Karaoke: syncing the card of ${job.id} failed:`, error);
   });
@@ -243,11 +250,11 @@ async function start(
   });
   const name = await named(job);
   const work = async () => {
-    await markMaking(ctx, job, true);
+    await markMaking(ctx, job, "download");
     try {
       await run();
     } finally {
-      await markMaking(ctx, job, false);
+      await markMaking(ctx, job, undefined);
     }
   };
   const run = async () => {
@@ -308,10 +315,12 @@ async function follow(
   label: Named,
   started: number,
 ) {
-  const status = (step: keyof typeof STEPS) =>
-    ctx.api
+  const status = async (step: keyof typeof STEPS) => {
+    await ctx.api
       .editMessageText(chatId, statusId, stepText(step, left(), label), HTML)
       .catch(() => {}); // a missed status edit is shown by the next step
+    await markMaking(ctx, job, step);
+  };
   for await (const event of runKaraoke(job)) {
     if ("step" in event) {
       await status(event.step);
