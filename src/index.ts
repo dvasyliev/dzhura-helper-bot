@@ -18,6 +18,17 @@ if (
     clientSecret: config.googleClientSecret,
     playlistId: config.youtubePlaylistId,
   });
+else
+  console.warn(
+    `YouTube upload is off; not set: ${Object.entries({
+      GOOGLE_CLIENT_ID: config.googleClientId,
+      GOOGLE_CLIENT_SECRET: config.googleClientSecret,
+      YOUTUBE_PLAYLIST_ID: config.youtubePlaylistId,
+    })
+      .filter(([, v]) => !v)
+      .map(([k]) => k)
+      .join(", ")}`,
+  );
 const missing = await missingTools();
 if (missing.size)
   console.warn(
