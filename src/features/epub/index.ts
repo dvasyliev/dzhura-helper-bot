@@ -16,6 +16,7 @@ import { BOOK_EPUB, buildEpub } from "../../lib/book/pandoc.ts";
 import { sendEpub } from "../../lib/library/send.ts";
 import { findFolder, folderKey } from "../../lib/book/folder-key.ts";
 import type { Actions, Feature } from "../../lib/feature/types.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const BUTTON = "📘 Make EPUB";
 
@@ -54,7 +55,7 @@ composer.callbackQuery(/^epub:([0-9a-f]+)$/, async (ctx) => {
   const dir = folder && path.join(BOOKS_DIR, folder);
   const files = dir ? await readdirOrEmpty(dir) : [];
   if (!folder || !dir || !book || !files.includes(BOOK_MD))
-    return ctx.reply(SEND_AGAIN, HTML);
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin() });
   const file = path.join(dir, BOOK_EPUB);
   const started = Date.now();
   try {
@@ -65,10 +66,13 @@ composer.callbackQuery(/^epub:([0-9a-f]+)$/, async (ctx) => {
     if (!made)
       return ctx.reply(
         `⚠️ ${bold("The EPUB needs pandoc")} (${code("brew install pandoc")})`,
-        HTML,
+        { ...HTML, ...replyToOrigin() },
       );
   } catch (error) {
-    return ctx.reply(failureText("Book EPUB", error, book.title), HTML);
+    return ctx.reply(failureText("Book EPUB", error, book.title), {
+      ...HTML,
+      ...replyToOrigin(),
+    });
   }
   await sendEpub(
     ctx.api,

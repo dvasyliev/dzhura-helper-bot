@@ -66,7 +66,7 @@ export function createBot(token: string, missing: ReadonlySet<Tool>): Bot {
   bot.on("message", (ctx) =>
     ctx.reply(
       `⚠️ ${bold("I don't know what to do with this")}\nPick an action:`,
-      { ...HTML, reply_markup: menu(missing) },
+      { ...HTML, ...replyToOrigin(), reply_markup: menu(missing) },
     ),
   );
 

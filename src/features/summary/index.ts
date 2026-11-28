@@ -46,6 +46,7 @@ import { deliver, deliverLater, type Delivered } from "./deliver.ts";
 import { speech } from "./speech.ts";
 import { status, type Line } from "./status.ts";
 import { levelMarkdown, writeLevel, type Level } from "./summarize.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const TRANSCRIPT = "transcript.txt";
 /** What dzhura_helper_bot.summary.transcript prints: «whisper» before it listens, how far it has listened, then where
@@ -232,6 +233,7 @@ async function run(
       error instanceof LimitError
         ? `⚠️ ${bold("Hit the Claude usage limit")}\nTry again after ${error.resetAt.toTimeString().slice(0, 5)}.`
         : `${statusText("failed", failing.what, failing.title)}\n${problem(error)}`,
+      replyToOrigin(),
     );
   };
   if (!startJob("video summary", work, failed))

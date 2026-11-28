@@ -23,6 +23,7 @@ import {
   serial,
   type LibraryState,
 } from "../../lib/library/state.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 export const PUBLISH_COMMAND = {
   command: "publish",
@@ -187,10 +188,10 @@ library.command("publish", async (ctx) => {
         ),
       ),
     async (error) => {
-      await ctx.reply(
-        `⚠️ ${bold("Publishing failed")}\n${problem(error)}`,
-        HTML,
-      );
+      await ctx.reply(`⚠️ ${bold("Publishing failed")}\n${problem(error)}`, {
+        ...HTML,
+        ...replyToOrigin(),
+      });
     },
   );
   if (!started) await ctx.reply(busyHtml(), HTML);

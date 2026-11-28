@@ -21,6 +21,7 @@ import { bookPaths } from "../../lib/shelf/names.ts";
 import { voicingMinutes } from "./text.ts";
 import { voiceChapters, type Voice } from "../../lib/tts/voice.ts";
 import { notify } from "../../lib/telegram/notify.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 /**
  * Voices `todo` in reading order; each chapter goes out once it is voiced, so listening can start. With a library group "going out" syncs the
@@ -206,6 +207,7 @@ async function sendAudio(
       api,
       chatId,
       `⚠️ ${bold(`Couldn't send «${escape(title)}»`)}\nThe files are in ${code(escape(audioDir))}\n${problem(error)}`,
+      replyToOrigin(),
     );
   }
 }

@@ -38,6 +38,7 @@ import {
   voicesFor,
   type Voice,
 } from "../../lib/tts/voice.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 /** Chapters voiced in one go unless the whole book is asked for. */
 const BATCH = 5;
@@ -96,7 +97,7 @@ composer.hears(/^[\d\s,–-]+$/, async (ctx, next) => {
   if (!asked.length)
     return ctx.reply(
       `⚠️ ${bold(`Chapters go from 1 to ${all.length}`)}\nFor example 10-20.`,
-      HTML,
+      { ...HTML, ...replyToOrigin() },
     );
   const left = new Set((await remaining(book, voice)).map((c) => c.index));
   const todo = asked.filter((c) => left.has(c.index));
@@ -153,6 +154,7 @@ composer.command("regen", async (ctx) => {
         ctx.api,
         chatId,
         failureText(audiobookName(voice), error, book.title),
+        replyToOrigin(),
       ),
     )
   )
@@ -164,7 +166,7 @@ composer.callbackQuery(/^book:(.+)$/, (ctx) =>
   pressedBook(ctx, found[Number(ctx.match[1])], (book) => {
     const language = languageOf(book);
     if (language !== "uk" && language !== "en")
-      return ctx.reply(ONLY_LANGUAGES, HTML);
+      return ctx.reply(ONLY_LANGUAGES, { ...HTML, ...replyToOrigin() });
     return offer(ctx, book, language);
   }),
 );
@@ -200,7 +202,7 @@ composer.callbackQuery(/^voice-book:([0-9a-f]+)$/, async (ctx) => {
   const book = folder ? await tryLoadBook(folder) : undefined;
   const language = book && languageOf(book);
   if (!book || (language !== "uk" && language !== "en"))
-    return ctx.reply(SEND_AGAIN, HTML);
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin() });
   await clearButtons(ctx);
   await offer(ctx, book, language);
 });
@@ -251,6 +253,7 @@ async function start(
       ctx.api,
       chatId,
       `${failureText(audiobookName(voice), error, book.title)}\n\nTo continue from here, send the book again or type its title.`,
+      replyToOrigin(),
     );
   if (!startJob(`voicing «${book.title}»`, voiceTodo, stopped)) {
     return ctx.callbackQuery

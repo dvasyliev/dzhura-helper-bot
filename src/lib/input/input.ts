@@ -9,6 +9,7 @@ import { youtubeId } from "../video/link.ts";
 import { bold, HTML, problem } from "../text/format.ts";
 import { failureText, statusText } from "../text/status.ts";
 import { busyHtml, busyWith, startJob } from "../jobs/jobs.ts";
+import { replyToOrigin } from "../telegram/origin.ts";
 
 /** What the owner sent, recognised once; features offer their actions for it. */
 export type Input =
@@ -51,7 +52,7 @@ export async function receiveBook(
   if ((doc.file_size ?? 0) > MAX_DOWNLOAD_BYTES) {
     await ctx.reply(
       `⚠️ ${bold("The file is over 20 MB")}\nTelegram doesn't let bots download it.`,
-      HTML,
+      { ...HTML, ...replyToOrigin() },
     );
     return true;
   }
@@ -64,7 +65,8 @@ export async function receiveBook(
     if (type === "pdf") await startPdf(ctx, data, name, show);
     else {
       const book = await parseEpub(data, name);
-      if (!book.chapters.length) await ctx.reply(NO_CHAPTER, HTML);
+      if (!book.chapters.length)
+        await ctx.reply(NO_CHAPTER, { ...HTML, ...replyToOrigin() });
       else {
         const dir = bookDir(bookName(book));
         await mkdir(dir, { recursive: true });
@@ -74,7 +76,10 @@ export async function receiveBook(
       }
     }
   } catch (error) {
-    await ctx.reply(`⚠️ ${bold("Error")}\n${problem(error)}`, HTML);
+    await ctx.reply(`⚠️ ${bold("Error")}\n${problem(error)}`, {
+      ...HTML,
+      ...replyToOrigin(),
+    });
   }
   return true;
 }
@@ -112,12 +117,18 @@ async function startPdf(
   const chatId = ctx.chat!.id;
   const read = async () => {
     const book = await readPdf(data, name);
-    if (book === "scan") return notify(ctx.api, chatId, SCAN);
-    if (!book.chapters.length) return notify(ctx.api, chatId, NO_CHAPTER);
+    if (book === "scan") return notify(ctx.api, chatId, SCAN, replyToOrigin());
+    if (!book.chapters.length)
+      return notify(ctx.api, chatId, NO_CHAPTER, replyToOrigin());
     await show(bookInput(book));
   };
   const stopped = (error: unknown) =>
-    notify(ctx.api, chatId, failureText("Reading PDF", error, name));
+    notify(
+      ctx.api,
+      chatId,
+      failureText("Reading PDF", error, name),
+      replyToOrigin(),
+    );
   if (!startJob(`reading «${name}»`, read, stopped))
     return ctx.reply(busyHtml(), HTML);
   await ctx.reply(

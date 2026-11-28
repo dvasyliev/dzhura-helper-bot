@@ -2,6 +2,7 @@
  * Heavy jobs (voicing a book, later karaoke and so on) load the Mac, so only one runs at a time.
  * The job is not awaited by the caller, so the bot keeps answering while it runs.
  */
+import { origin, withOrigin } from "../telegram/origin.ts";
 import { bold, escape } from "../text/format.ts";
 
 let current: string | undefined;
@@ -24,8 +25,9 @@ export function startJob(
 ): boolean {
   if (current) return false;
   current = name;
-  void job()
-    .catch(onError)
+  const captured = origin();
+  void withOrigin(captured, job)
+    .catch((error: unknown) => withOrigin(captured, () => onError(error)))
     .finally(() => (current = undefined));
   return true;
 }

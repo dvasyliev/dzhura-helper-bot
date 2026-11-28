@@ -3,6 +3,7 @@ import { notify } from "../telegram/notify.ts";
 import { bold, code, escape, problem } from "../text/format.ts";
 import { statusText } from "../text/status.ts";
 import { syncBook } from "./books.ts";
+import { replyToOrigin } from "../telegram/origin.ts";
 
 /**
  * With a library group: «✅ Done: <what> - <title>», the title linked to the topic item `key` (nothing when there is
@@ -37,6 +38,7 @@ export async function sendEpub(
         api,
         chatId,
         `⚠️ ${bold("Couldn't send the EPUB")}\nIt is ${code(escape(epub))}\n${problem(error)}`,
+        replyToOrigin(),
       ),
     );
 }

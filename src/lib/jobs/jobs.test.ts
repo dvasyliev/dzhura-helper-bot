@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { origin, withOrigin } from "../telegram/origin.ts";
 import { busyWith, startJob } from "./jobs.ts";
 
 describe("startJob", () => {
@@ -18,5 +19,24 @@ describe("startJob", () => {
     ).toBe(true);
     await vi.waitFor(() => expect(busyWith()).toBeUndefined());
     expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("runs the job and its error handler with the origin of the update that started it", async () => {
+    const seen: unknown[] = [];
+    const started = { chatId: 1, messageId: 7 };
+    withOrigin(started, () =>
+      startJob(
+        "origin",
+        async () => {
+          seen.push(origin());
+          throw new Error("x");
+        },
+        async () => {
+          seen.push(origin());
+        },
+      ),
+    );
+    await vi.waitFor(() => expect(busyWith()).toBeUndefined());
+    expect(seen).toEqual([started, started]);
   });
 });

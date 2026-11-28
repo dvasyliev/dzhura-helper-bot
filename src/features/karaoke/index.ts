@@ -31,6 +31,7 @@ import {
 } from "./pipeline.ts";
 import { youtube } from "./youtube.ts";
 import type { Version } from "../../lib/video/version.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const STEPS = {
   download: "Downloading the clip",
@@ -143,7 +144,7 @@ async function askVersion(ctx: Context, id: string) {
     .text("🎵🎤 Both", "karaoke:both");
   return ctx.reply(
     `❓ ${bold("Which version?")}\n\n${quote([estimate({ separated: await isSeparated(id), youtube: !!channel })])}`,
-    { ...HTML, reply_markup: keyboard },
+    { ...HTML, ...replyToOrigin(), reply_markup: keyboard },
   );
 }
 
@@ -287,7 +288,7 @@ async function start(
       .sendMessage(
         chatId,
         failureText(name.what, friendly(error), name.title),
-        HTML,
+        { ...HTML, ...replyToOrigin() },
       )
       .then(() => {}, console.error);
   if (!startJob("karaoke", work, stopped)) {
@@ -336,6 +337,7 @@ async function follow(
         .text("🤖 Use the recognised lyrics", `karaoke:transcript:${job.id}`);
       await ctx.api.sendMessage(chatId, NO_LYRICS[event.needLyrics], {
         ...HTML,
+        ...replyToOrigin(),
         reply_markup: keyboard,
       });
     } else if ("error" in event) {
@@ -361,7 +363,7 @@ async function follow(
           await ctx.api.sendMessage(
             chatId,
             `⚠️ ${bold("Didn't upload to YouTube")}\n${problem(friendly(error))}`,
-            HTML,
+            { ...HTML, ...replyToOrigin() },
           );
         }
       }
@@ -421,7 +423,7 @@ async function sendVideo(
     await ctx.api.sendMessage(
       chatId,
       `⚠️ ${bold("Couldn't send the video")}\n${problem(friendly(error))}\nFile: ${codeHtml(escape(video))}`,
-      HTML,
+      { ...HTML, ...replyToOrigin() },
     );
   }
 }

@@ -28,7 +28,7 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
     if (!found.length)
       return ctx.reply(
         `⚠️ ${bold("No such book yet")}\nSend the EPUB or PDF.`,
-        HTML,
+        { ...HTML, ...replyToOrigin() },
       );
     if (found.length === 1) {
       const keyboard = new InlineKeyboard()
@@ -81,10 +81,13 @@ export async function pressedBook(
     if (!book)
       return ctx.reply(
         `⚠️ ${bold(`The folder «${escape(folder)}» has no EPUB or book.md`)}\nSend the book again.`,
-        HTML,
+        { ...HTML, ...replyToOrigin() },
       );
     await use(book, folder);
   } catch (error) {
-    await ctx.reply(`⚠️ ${bold("Error")}\n${problem(error)}`, HTML);
+    await ctx.reply(`⚠️ ${bold("Error")}\n${problem(error)}`, {
+      ...HTML,
+      ...replyToOrigin(),
+    });
   }
 }

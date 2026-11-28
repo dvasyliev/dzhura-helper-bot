@@ -8,6 +8,7 @@ import { keyboard, textOptions } from "../../lib/library/topic/topic.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, escape, HTML, problem } from "../../lib/text/format.ts";
+import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 /** What of a video is delivered: its card or one of its slots. */
 export type Delivered = "about" | "summary" | "audio";
@@ -71,6 +72,7 @@ export async function deliver(
           api,
           chatId,
           `⚠️ ${bold("Couldn't send the summary")}\n${problem(error)}`,
+          replyToOrigin(),
         ),
       );
 }
