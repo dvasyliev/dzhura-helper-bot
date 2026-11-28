@@ -34,7 +34,7 @@ def make():
     # Its hints say a Path and a plain nn.Module; the docs pass a Hugging Face id and use Kokoro's own methods.
     model: Any = cast(Any, load_model)(MODEL)
 
-    def voice_chapter(text: str, voice: str) -> list[bytes]:
+    def voice_chapter(text: str, voice: str) -> tuple[list[bytes], list[float]]:
         def speak(line: str) -> list[np.ndarray]:
             # The voice id's first letter is Kokoro's language: a (American), b (British).
             return [

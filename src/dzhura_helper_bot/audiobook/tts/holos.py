@@ -18,7 +18,7 @@ def make():
     mx.set_cache_limit(CACHE_BYTES)
     model = HolosTTS()
 
-    def voice_chapter(text: str, voice: str) -> list[bytes]:
+    def voice_chapter(text: str, voice: str) -> tuple[list[bytes], list[float]]:
         def speak(line: str) -> list[np.ndarray]:
             phonemes = [ipa(chunk) for chunk in pack(split_sentences(line), CHUNK_CHARS)]
             return [

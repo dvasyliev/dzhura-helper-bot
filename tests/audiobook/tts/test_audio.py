@@ -21,7 +21,7 @@ def durations(part: list[np.ndarray]) -> list[float]:
 
 
 def test_pauses() -> None:
-    parts = audio.timeline("One. Two.\n\nChapter Two\nThree.", speak, RATE)
+    parts, _ = audio.timeline("One. Two.\n\nChapter Two\nThree.", speak, RATE)
     assert [durations(p) for p in parts] == [
         [1, audio.PAUSE_SENTENCES, 1, audio.PAUSE_PARAGRAPH, 1, audio.PAUSE_HEADING, 1, audio.PAUSE_PARAGRAPH]
     ], "a sentence pause inside a line, a longer one after it, the longest after a heading; empty lines add nothing"
@@ -29,11 +29,20 @@ def test_pauses() -> None:
 
 def test_new_part_after_max_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(audio, "MAX_PART_SECONDS", 3)
-    parts = audio.timeline("One.\nTwo.\nThree.", speak, RATE)
+    parts, _ = audio.timeline("One.\nTwo.\nThree.", speak, RATE)
     assert [durations(p) for p in parts] == [
         [1, audio.PAUSE_PARAGRAPH, 1, audio.PAUSE_PARAGRAPH],
         [1, audio.PAUSE_PARAGRAPH],
     ]
+
+
+def test_line_starts_count_from_the_chapter_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(audio, "MAX_PART_SECONDS", 3)
+    _, starts = audio.timeline("One. Two.\n\nChapter Two\nThree.", speak, RATE)
+    p, h, s = audio.PAUSE_PARAGRAPH, audio.PAUSE_HEADING, audio.PAUSE_SENTENCES
+    assert starts == pytest.approx([0, 2 + s + p, 2 + s + p, 3 + s + p + h]), (
+        "one per line, empty ones too, across parts"
+    )
 
 
 def test_loudness_evened_out() -> None:
@@ -44,8 +53,9 @@ def test_loudness_evened_out() -> None:
 
 
 def test_assemble_makes_mp3() -> None:
-    parts = audio.assemble("One. Two.", speak, 24000)
+    parts, starts = audio.assemble("One. Two.", speak, 24000)
     assert len(parts) == 1
+    assert starts == [0]
     assert parts[0][:3] == b"ID3" or parts[0][0] == 0xFF, "mp3 frame or tag"
 
 

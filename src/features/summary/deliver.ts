@@ -7,7 +7,7 @@ import {
 import { keyboard, textOptions } from "../../lib/library/topic/topic.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
-import { bold, escape, problem } from "../../lib/text/format.ts";
+import { bold, escape, HTML, problem } from "../../lib/text/format.ts";
 
 /** What of a video is delivered: its card or one of its slots. */
 export type Delivered = "about" | "summary" | "audio";
@@ -58,6 +58,9 @@ export async function deliver(
           ? api.sendAudio(chatId, new InputFile(item.file, item.name), {
               title: item.title,
               performer: item.performer,
+              ...(item.caption === undefined
+                ? {}
+                : { ...HTML, caption: item.caption }),
               reply_markup: keyboard(item),
             })
           : api.sendDocument(chatId, new InputFile(item.file, item.name), {

@@ -25,12 +25,15 @@ def even_out(audio: np.ndarray) -> np.ndarray:
     return audio * (0.95 / peak) if peak > 0.95 else audio
 
 
-def timeline(text: str, speak: Speak, rate: int) -> list[list[np.ndarray]]:
-    """The chapter's sound and pauses, cut into parts of about MAX_PART_SECONDS."""
+def timeline(text: str, speak: Speak, rate: int) -> tuple[list[list[np.ndarray]], list[float]]:
+    """The chapter's sound and pauses, cut into parts of about MAX_PART_SECONDS, and when each of its lines
+    starts, in seconds from the chapter's start."""
     parts: list[list[np.ndarray]] = []
     samples: list[np.ndarray] = []
-    seconds = 0.0
+    starts: list[float] = []
+    seconds = total = 0.0
     for line in text.split("\n"):
+        starts.append(total)
         heading = not re.search(r"[.!?…:;»\"”)]$", line.strip())
         sentences = speak(line) if line.strip() else []
         for k, sound in enumerate(sentences):
@@ -39,12 +42,13 @@ def timeline(text: str, speak: Speak, rate: int) -> list[list[np.ndarray]]:
             silence = np.zeros(int(rate * pause), dtype=np.float32)
             samples += [even_out(sound), silence]
             seconds += (len(sound) + len(silence)) / rate
+            total += (len(sound) + len(silence)) / rate
             if seconds >= MAX_PART_SECONDS:
                 parts.append(samples)
                 samples, seconds = [], 0.0
     if samples:
         parts.append(samples)
-    return parts
+    return parts, starts
 
 
 def encode(samples: list[np.ndarray], rate: int) -> bytes:
@@ -72,6 +76,7 @@ def change_tempo(mp3: bytes, tempo: float) -> bytes:
     ).stdout
 
 
-def assemble(text: str, speak: Speak, rate: int) -> list[bytes]:
-    """The chapter as mp3 files, in order."""
-    return [encode(part, rate) for part in timeline(text, speak, rate)]
+def assemble(text: str, speak: Speak, rate: int) -> tuple[list[bytes], list[float]]:
+    """The chapter as mp3 files, in order, and when each of its lines starts (see `timeline`)."""
+    parts, starts = timeline(text, speak, rate)
+    return [encode(part, rate) for part in parts], starts

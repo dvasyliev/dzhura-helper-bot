@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, type Api, type Context } from "grammy";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { aiMeter, reportAi, spentText } from "../../lib/claude/ai-usage.ts";
 import { statOrUndefined } from "../../lib/fs/absent.ts";
@@ -35,6 +35,7 @@ import {
   videoLanguages,
   versionName,
   voiceFile,
+  writeTimecodes,
   type Shown,
   type Version,
 } from "../../lib/library/summary.ts";
@@ -42,7 +43,7 @@ import { LimitError, runClaude } from "../../lib/claude/claude.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { isMusic, videoInfo, type VideoInfo } from "../../lib/video/info.ts";
 import { deliver, deliverLater, type Delivered } from "./deliver.ts";
-import { speechText } from "./speech.ts";
+import { speech } from "./speech.ts";
 import { status, type Line } from "./status.ts";
 import { levelMarkdown, writeLevel, type Level } from "./summarize.ts";
 
@@ -402,32 +403,45 @@ async function write(
   await reportAi(record, { message: false });
 }
 
-/** Voices `version` of the video in `dir` with `voice` into «<level> - <Voice>.mp3» at the voice's summary tempo, and shows it. */
+/**
+ * Voices `version` of the video in `dir` with `voice` into «<level> - <Voice>.mp3» at the voice's summary tempo,
+ * saves when each of its sections starts, and shows it.
+ */
 async function speak(
   dir: string,
   version: Version,
   voice: Voice,
 ): Promise<void> {
-  const speech = path.join(dir, "speech");
+  const speechDir = path.join(dir, "speech");
   const md = await readFile(
     levelText(dir, version.level, version.language),
     "utf8",
   );
+  const { text, sections } = speech(md);
+  const name = `${version.level} - ${voice.name}`;
+  // voice.py keeps a prepared text it finds; an old one may lack lines of this text, so the times would not match.
+  await rm(path.join(speechDir, `${name}.txt`), { force: true });
+  await writeTimecodes(dir, version.level, voice.name, []);
+  let starts: number[] = [];
   for await (const event of voiceChapters({
     voice,
-    textDir: speech,
+    textDir: speechDir,
     audioDir: dir,
-    dictionary: path.join(speech, "dictionary.txt"),
-    chapters: [
-      {
-        index: 0,
-        name: `${version.level} - ${voice.name}`,
-        text: speechText(md),
-      },
-    ],
+    dictionary: path.join(speechDir, "dictionary.txt"),
+    chapters: [{ index: 0, name, text }],
     tempo: voice.summaryTempo,
     oneFile: true,
-  }))
+  })) {
     if ("error" in event && event.error) throw new Error(event.error);
+    if ("starts" in event && event.starts) starts = event.starts;
+  }
+  await writeTimecodes(
+    dir,
+    version.level,
+    voice.name,
+    sections.flatMap(({ title, line }) =>
+      starts[line] === undefined ? [] : [{ title, start: starts[line] }],
+    ),
+  );
   await showSummary(dir, { ...version, voice: voice.name });
 }

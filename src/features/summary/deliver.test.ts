@@ -96,7 +96,11 @@ describe("deliver", () => {
     expect(api.sendAudio).toHaveBeenCalledWith(
       5,
       expect.objectContaining({ filename: "Brief: Lecture.mp3" }),
-      expect.objectContaining({ title: "Brief: Lecture" }),
+      expect.objectContaining({
+        title: "Brief: Lecture",
+        caption: "🎧 <b>Brief Audio (UA)</b>",
+        parse_mode: "HTML",
+      }),
     );
     expect(api.sendMessage).not.toHaveBeenCalled();
   });

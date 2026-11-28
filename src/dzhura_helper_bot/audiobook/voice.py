@@ -8,7 +8,8 @@ Each chapter's text is saved to <text_dir>/<name>.txt unless that file is alread
 prepared (uk/prepare.py: stresses, numbers and abbreviations as words), an English one as written,
 then voiced into <audio_dir>/<name>.mp3, or «<name> (1).mp3», «(2)»… when it is too long for one
 Telegram file. Texts are prepared in a second process while the voice is generated.
-Prints JSON lines: {"chapter": index, "files": [...]} per chapter in order; {"report": path, "words": n}
+Prints JSON lines: {"chapter": index, "files": [...], "starts": [...]} per chapter in order («starts»: when each
+line of its text starts, in seconds of the sped-up audio from the chapter's start); {"report": path, "words": n}
 once all texts are prepared; {"chapter": index, "error": "..."} and stops if a chapter fails twice.
 Usage: echo '{"provider": "holos", "language": "uk", "voice": "Speaker_0", "text_dir": "/tmp/t", "audio_dir": "/tmp/a", "dictionary": "/tmp/d.txt", "report": null,
   "chapters": [{"index": 0, "name": "001 Тест", "text": "Привіт."}]}' | uv run python -m dzhura_helper_bot.audiobook.voice
@@ -91,18 +92,21 @@ def emit(**fields) -> None:
 
 @retry(stop=stop_after_attempt(2), reraise=True)
 def voice_one(
-    chapter: Chapter, text: Future[str], job: Job, voice_chapter: Callable[[str, str], list[bytes]]
-) -> list[str]:
+    chapter: Chapter,
+    text: Future[str],
+    job: Job,
+    voice_chapter: Callable[[str, str], tuple[list[bytes], list[float]]],
+) -> tuple[list[str], list[float]]:
     """One chapter's voicing step; tried twice, the dictionary re-read each time (it may be edited meanwhile)."""
     prepared = Path(text.result()).read_text(encoding="utf-8")
     if job.language == "uk":
         prepared = apply_dictionary(prepared, load_stress(job.dictionary))
-    parts = voice_chapter(prepared, job.voice)
+    parts, starts = voice_chapter(prepared, job.voice)
     if job.one_file and len(parts) > 1:
         # mp3 frames join as they are; the tempo pass below re-encodes them into one clean file.
         parts = [b"".join(parts)]
     parts = [change_tempo(p, job.tempo) for p in parts]
-    return save(parts, job.audio_dir, chapter.name)
+    return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts]
 
 
 def main() -> None:
@@ -121,12 +125,12 @@ def main() -> None:
         reported = False
         for chapter, text in zip(job.chapters, texts, strict=True):
             try:
-                files = voice_one(chapter, text, job, voice_chapter)
+                files, starts = voice_one(chapter, text, job, voice_chapter)
             except Exception as error:  # noqa: BLE001 -- any voicing step may fail; retried once, then reported to the bot
                 emit(chapter=chapter.index, error=str(error) or type(error).__name__)
                 pool.shutdown(cancel_futures=True)  # do not wait for the texts of later chapters
                 return
-            emit(chapter=chapter.index, files=files)
+            emit(chapter=chapter.index, files=files, starts=starts)
             if job.report and not reported and all(t.done() for t in texts):
                 emit(report=job.report, words=write_report(job.text_dir, job.report, job.dictionary))
                 reported = True

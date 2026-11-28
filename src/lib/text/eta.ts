@@ -33,3 +33,15 @@ export function durationText(ms: number): string {
   if (min < 60) return `${min} min${s % 60 ? ` ${s % 60} s` : ""}`;
   return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
+
+/** 3725 → «1:02:05», 7 → «0:07»: a video's or an audio's time, as Telegram and the transcript write it. */
+export function stamp(seconds: number): string {
+  const total = Math.floor(seconds);
+  const [h, m, s] = [
+    Math.floor(total / 3600),
+    Math.floor(total / 60) % 60,
+    total % 60,
+  ];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}

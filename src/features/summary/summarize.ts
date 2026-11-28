@@ -1,23 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { runClaude } from "../../lib/claude/claude.ts";
 import type { Language } from "../../lib/book/language.ts";
+import { stamp } from "../../lib/text/eta.ts";
 import type { VideoInfo } from "../../lib/video/info.ts";
 import { LEVEL_NAMES, videoUrl } from "../../lib/video/summary.ts";
 
 /** «about» is the description in the message; «brief» and «detailed» are the .md files made on request. */
 export type Level = "about" | "brief" | "detailed";
-
-/** 3725 → «1:02:05», 7 → «0:07»: the transcript's time format. */
-function stamp(seconds: number): string {
-  const total = Math.floor(seconds);
-  const [h, m, s] = [
-    Math.floor(total / 3600),
-    Math.floor(total / 60) % 60,
-    total % 60,
-  ];
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-}
 
 /** What Claude gets: the language to write in when not Ukrainian, the video's title, channel and chapters, then the transcript. */
 export function summaryInput(

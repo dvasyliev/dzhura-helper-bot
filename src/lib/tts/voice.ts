@@ -76,6 +76,8 @@ const VOICE_EVENT = z.union([
   z.object({
     chapter: z.number(),
     files: z.array(z.string()).optional(),
+    /** When each line of the chapter's text starts, in seconds of its audio. */
+    starts: z.array(z.number()).optional(),
     error: z.string().optional(),
   }),
   z.object({ report: z.string(), words: z.number() }),

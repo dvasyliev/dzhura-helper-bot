@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Api } from "grammy";
 import { z } from "zod";
@@ -7,6 +7,7 @@ import { readdirEntriesOrEmpty, statOrUndefined } from "../fs/absent.ts";
 import { readJsonOrUndefined } from "../fs/json.ts";
 import { MAX_NAME_CHARS, safeFilename } from "../shelf/names.ts";
 import { bold, escape } from "../text/format.ts";
+import { stamp } from "../text/eta.ts";
 import { statusText, withLanguage } from "../text/status.ts";
 import { summaryVoices, voiceLabel, type Voice } from "../tts/voice.ts";
 import { aboutMessage } from "../video/summary.ts";
@@ -151,6 +152,49 @@ export function levelFile(
 /** The audio of `level` voiced by `voice`: «<level> - <Voice>.mp3» (voice.py writes «.part» first). */
 export function voiceFile(dir: string, level: FileLevel, voice: Voice): string {
   return path.join(dir, `${level} - ${voice.name}.mp3`);
+}
+
+/** «<level> - <Voice>.json» next to the audio: each section's title and the second of the audio its heading starts at. */
+function timecodesFile(dir: string, level: FileLevel, voice: string): string {
+  return path.join(dir, `${level} - ${voice}.json`);
+}
+
+const TIMECODES = z.array(z.object({ title: z.string(), start: z.number() }));
+export type Timecode = z.infer<typeof TIMECODES>[number];
+
+/** Saves the sections of the audio of `level` voiced by `voice`; none removes the file. */
+export async function writeTimecodes(
+  dir: string,
+  level: FileLevel,
+  voice: string,
+  timecodes: Timecode[],
+): Promise<void> {
+  const file = timecodesFile(dir, level, voice);
+  if (timecodes.length)
+    await writeFile(file, JSON.stringify(timecodes, null, 1));
+  else await rm(file, { force: true });
+}
+
+/** Telegram's limit on a caption, in characters of its text without the HTML tags. */
+const MAX_CAPTION = 1024;
+
+/**
+ * The caption's first line, then «<b>3:15</b> — Title» per section as long as the caption fits, in a quote shown collapsed:
+ * a contents of the audio to seek by hand (Telegram makes times links for videos only).
+ */
+function withTimecodes(caption: string, timecodes: Timecode[]): string {
+  let visible = caption.replace(/<[^>]+>/g, "").length;
+  const lines: string[] = [];
+  for (const { title, start } of timecodes) {
+    const time = stamp(start);
+    const length = `${time} — ${title}`.length;
+    if (visible + 1 + length > MAX_CAPTION) break;
+    lines.push(`${bold(time)} — ${escape(title)}`);
+    visible += 1 + length;
+  }
+  return lines.length
+    ? `${caption}\n<blockquote expandable>${lines.join("\n")}</blockquote>`
+    : caption;
 }
 
 /** One summary of a video: a level in a language. */
@@ -341,7 +385,13 @@ async function slotItems(
           mtime: mp3Stats.mtimeMs,
           caption: making.has(audioKey)
             ? statusText("processing", making.get(audioKey) || "Audio")
-            : `🎧 ${bold(versionName(shown, "Audio"))}`,
+            : withTimecodes(
+                `🎧 ${bold(versionName(shown, "Audio"))}`,
+                (await readJsonOrUndefined(
+                  timecodesFile(dir, shown.level, voice.name),
+                  TIMECODES,
+                )) ?? [],
+              ),
         }
       : placeholder(audioKey, "🎧 Audio", "Audio");
   return [document, audio];

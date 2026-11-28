@@ -16,6 +16,7 @@ import {
   syncSummaries,
   videoFolderName,
   videoLanguages,
+  writeTimecodes,
 } from "./summary.ts";
 
 vi.mock("../telegram/owner.ts", () => ({ ownerId: () => 7 }));
@@ -163,6 +164,44 @@ describe("summaryItems", () => {
       size: 3,
       mtime: expect.any(Number),
     });
+  });
+
+  it("lists the audio's sections with their times in a collapsed quote of its caption, as many as fit", async () => {
+    const root = await mkdtemp(join(tmpdir(), "summary-"));
+    await video(root, "aaaaaaaaaaa", "Talk", 1000, ["detailed"]);
+    const dir = join(root, "Channel - aaaaaaaaaaa");
+    await writeFile(join(dir, "detailed - Oksana.mp3"), "abc");
+    await showSummary(dir, {
+      level: "detailed",
+      language: "uk",
+      voice: "Oksana",
+    });
+    const caption = async () => {
+      const item = (await summaryItems(root)).find(
+        (i) => i.key === "aaaaaaaaaaa/audio",
+      );
+      return item?.kind === "audio" ? item.caption : undefined;
+    };
+    await writeTimecodes(dir, "detailed", "Oksana", [
+      { title: "Вступ", start: 0 },
+      { title: "A & B", start: 195.6 },
+      { title: "Далі", start: 3725 },
+    ]);
+    expect(await caption()).toBe(
+      "🎧 <b>Detailed Audio (UA)</b>\n<blockquote expandable><b>0:00</b> — Вступ\n<b>3:15</b> — A &amp; B\n<b>1:02:05</b> — Далі</blockquote>",
+    );
+    await writeTimecodes(
+      dir,
+      "detailed",
+      "Oksana",
+      Array.from({ length: 30 }, (_, k) => ({
+        title: "x".repeat(50),
+        start: k * 60,
+      })),
+    );
+    const shown = (await caption())!;
+    expect(shown.replace(/<[^>]+>/g, "").length).toBeLessThanOrEqual(1024);
+    expect(shown.split("\n").length).toBe(1 + 17);
   });
 
   it("falls back to the first version written, with its audio, without a shown.json of this shape", async () => {
