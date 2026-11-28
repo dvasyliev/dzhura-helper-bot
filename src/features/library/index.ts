@@ -10,6 +10,7 @@ import {
   liveStatus,
   publishStatus,
   type Row,
+  type Rows,
 } from "../../lib/library/progress.ts";
 import type { Synced } from "../../lib/library/topic/topic.ts";
 import { resetUnavailable } from "../../lib/library/group.ts";
@@ -79,26 +80,38 @@ export async function publish(
 ): Promise<void> {
   const folders = await bookFolders();
   const books = await Promise.all(folders.map((folder) => tryLoadBook(folder)));
-  const rows: Row[] = [
-    ...folders.map((folder, i): Row => {
+  const rows: Rows = {
+    summaries: { name: "Summaries", state: "waiting" },
+    karaoke: { name: "Karaoke", state: "waiting" },
+    books: folders.map((folder, i): Row => {
       const book = books[i];
       return { name: book ? topicName(book) : folder, state: "waiting" };
     }),
-    { name: "Karaoke", state: "waiting" },
-    { name: "Summaries", state: "waiting" },
-  ];
-  const steps: Step[] = [
-    ...folders.map((folder, i): Step => async (progress) => {
-      const book = books[i];
-      if (book) await bookInfo(folder, book, { waitMs: NO_LIMIT });
-      return syncBook(api, folder, undefined, { probe: true, progress });
-    }),
-    (progress) => syncKaraoke(api, undefined, { probe: true, progress }),
-    (progress) => syncSummaries(api, undefined, { probe: true, progress }),
+  };
+  // Each topic's row, how it syncs, and how its changes are counted: a book's messages, a song's or video's once.
+  const steps: [Row, Step, (changed: string[]) => number][] = [
+    [
+      rows.summaries,
+      (progress) => syncSummaries(api, undefined, { probe: true, progress }),
+      units,
+    ],
+    [
+      rows.karaoke,
+      (progress) => syncKaraoke(api, undefined, { probe: true, progress }),
+      units,
+    ],
+    ...folders.map((folder, i): [Row, Step, (changed: string[]) => number] => [
+      rows.books[i]!,
+      async (progress) => {
+        const book = books[i];
+        if (book) await bookInfo(folder, book, { waitMs: NO_LIMIT });
+        return syncBook(api, folder, undefined, { probe: true, progress });
+      },
+      (changed) => changed.length,
+    ]),
   ];
   await show(publishStatus(rows));
-  for (const [i, step] of steps.entries()) {
-    const row = rows[i]!;
+  for (const [row, step, count] of steps) {
     row.state = "running";
     await show(publishStatus(rows));
     const synced = await step((done, total) => {
@@ -108,8 +121,7 @@ export async function publish(
     if (!synced) return show(publishStatus(rows, "stopped"), true);
     Object.assign(row, {
       state: "done",
-      changed:
-        i < folders.length ? synced.changed.length : units(synced.changed),
+      changed: count(synced.changed),
       link: synced.topic,
     });
   }

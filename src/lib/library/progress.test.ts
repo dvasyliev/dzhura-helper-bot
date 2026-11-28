@@ -2,36 +2,73 @@ import { describe, expect, it, vi } from "vitest";
 import { liveStatus, publishStatus } from "./progress.ts";
 
 describe("publishStatus", () => {
-  const rows = [
-    {
-      name: "A — One",
+  const rows = {
+    summaries: {
+      name: "Summaries",
       state: "done" as const,
-      changed: 23,
-      link: "https://t.me/c/1/5",
+      changed: 2,
+      link: "https://t.me/c/1/2",
     },
-    { name: "B — Two", state: "done" as const, changed: 0 },
-    { name: "C — <Three>", state: "running" as const, sent: [34, 90] as const },
-    { name: "Karaoke", state: "waiting" as const },
-  ];
+    karaoke: {
+      name: "Karaoke",
+      state: "running" as const,
+      sent: [1, 3] as const,
+    },
+    books: [
+      {
+        name: "A — <One>",
+        state: "done" as const,
+        changed: 23,
+        link: "https://t.me/c/1/5",
+      },
+      { name: "B — Two", state: "done" as const, changed: 0 },
+      { name: "C — Three", state: "waiting" as const },
+    ],
+  };
 
-  it("counts the topics done and shows each topic's state", () => {
+  it("shows a line per topic kind, the books as one", () => {
     expect(publishStatus(rows)).toBe(
       [
-        "📚 <b>Publishing the library</b> · 2/4 topics",
+        "📚 <b>Publishing the library</b> · 3/5 topics",
         "",
-        '✅ 23 updated | <a href="https://t.me/c/1/5">A — One</a>',
-        "✅ no changes | B — Two",
-        "🔄 34/90 | C — &lt;Three&gt;",
-        "⏳ Karaoke",
+        '✅ <a href="https://t.me/c/1/2">Summaries</a> · 2 updated',
+        "🔄 Karaoke · 1/3",
+        "🔄 Books · 2/3",
+        "",
+        "<b>Updated</b>",
+        '📖 <a href="https://t.me/c/1/5">A — &lt;One&gt;</a> · 23',
       ].join("\n"),
     );
   });
 
-  it("says the library is up to date at the end", () => {
-    const done = rows.map((r) => ({ ...r, state: "done" as const }));
-    expect(publishStatus(done, "done").split("\n")[0]).toBe(
-      "✅ <b>Library is up to date</b> · 4 topics",
+  it("marks what did not change, and lists nothing below when no book changed", () => {
+    const same = { state: "done" as const, changed: 0 };
+    expect(
+      publishStatus(
+        {
+          summaries: { name: "Summaries", ...same },
+          karaoke: { name: "Karaoke", state: "waiting" },
+          books: [{ name: "A", ...same }],
+        },
+        "done",
+      ),
+    ).toBe(
+      [
+        "✅ <b>Library is up to date</b> · 3 topics",
+        "",
+        "☑️ Summaries · no changes",
+        "⏳ Karaoke",
+        "☑️ Books · no changes",
+      ].join("\n"),
     );
+  });
+
+  it("says how many books changed once all are done, and leaves the books out when there are none", () => {
+    const done = rows.books.map((r) => ({ ...r, state: "done" as const }));
+    expect(publishStatus({ ...rows, books: done }).split("\n")[4]).toBe(
+      "✅ Books · 1 of 3 updated",
+    );
+    expect(publishStatus({ ...rows, books: [] })).not.toContain("Books");
   });
 
   it("says publishing stopped when the group is unavailable", () => {

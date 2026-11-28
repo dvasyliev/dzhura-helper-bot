@@ -101,20 +101,18 @@ describe("publish", () => {
 
   it("says when the group became unavailable", async () => {
     vi.mocked(bookFolders).mockResolvedValue(["A", "B"]);
-    vi.mocked(syncBook)
-      .mockResolvedValueOnce(done)
-      .mockResolvedValueOnce(undefined);
+    vi.mocked(syncSummaries).mockResolvedValue(done);
+    vi.mocked(syncKaraoke).mockResolvedValue(undefined);
     const show = vi.fn(async () => undefined);
     await publish(api, show);
-    expect(syncKaraoke).not.toHaveBeenCalled();
+    expect(syncBook).not.toHaveBeenCalled();
     expect(show).toHaveBeenLastCalledWith(
       [
         "⚠️ <b>Publishing stopped</b> · the library group is unavailable",
         "",
-        "✅ no changes | A",
-        "🔄 B",
-        "⏳ Karaoke",
-        "⏳ Summaries",
+        "☑️ Summaries · no changes",
+        "🔄 Karaoke",
+        "⏳ Books · 0/2",
       ].join("\n"),
       true,
     );
@@ -133,8 +131,8 @@ describe("publish", () => {
     const show = vi.fn(async (_text: string, _final?: boolean) => undefined);
     await publish(api, show);
     const text = show.mock.calls.at(-1)![0];
-    expect(text).toContain("1 updated | Karaoke");
-    expect(text).toContain("2 updated | Summaries");
+    expect(text).toContain("✅ Karaoke · 1 updated");
+    expect(text).toContain("✅ Summaries · 2 updated");
   });
 
   it("probes every topic and says how many are up to date", async () => {
@@ -154,7 +152,7 @@ describe("publish", () => {
     );
   });
 
-  it("shows each topic's progress while it syncs, and its name", async () => {
+  it("shows the books' progress while they sync, and each book that changed", async () => {
     vi.mocked(bookFolders).mockResolvedValue(["A"]);
     vi.mocked(tryLoadBook).mockResolvedValue({ title: "Book A" } as never);
     vi.mocked(syncBook).mockImplementation(
@@ -168,9 +166,10 @@ describe("publish", () => {
     const show = vi.fn(async () => undefined);
     await publish(api, show);
     const texts = show.mock.calls.map((c) => (c as unknown as [string])[0]);
-    expect(texts).toContainEqual(expect.stringContaining("🔄 1/2 | Book A"));
+    expect(texts).toContainEqual(expect.stringContaining("🔄 Books · 0/1"));
+    expect(texts.at(-1)).toContain("✅ Books · 1 of 1 updated");
     expect(texts.at(-1)).toContain(
-      '✅ 2 updated | <a href="https://t.me/c/1/5">Book A</a>',
+      '📖 <a href="https://t.me/c/1/5">Book A</a> · 2',
     );
   });
 

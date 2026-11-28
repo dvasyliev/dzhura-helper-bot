@@ -12,33 +12,74 @@ export type Row = {
   link?: string;
 };
 
-const ICON = { waiting: "⏳", running: "🔄", done: "✅" };
+/** The /publish status's topics: the summaries and the karaoke, then every book. */
+export type Rows = { summaries: Row; karaoke: Row; books: Row[] };
 
-function row({ name, state, sent, changed, link }: Row): string {
-  const title = link
-    ? `<a href="${escape(link)}">${escape(name)}</a>`
-    : escape(name);
-  const detail =
-    state === "running" && sent
-      ? `${sent[0]}/${sent[1]} | `
-      : state === "done"
-        ? changed
-          ? `${changed} updated | `
-          : "no changes | "
-        : "";
-  return `${ICON[state]} ${detail}${title}`;
+/** ⏳ waiting, 🔄 running, ✅ done with changes, ☑️ done without. */
+function icon(state: Row["state"], changed: boolean): string {
+  return { waiting: "⏳", running: "🔄", done: changed ? "✅" : "☑️" }[state];
 }
 
-/** The /publish status (Telegram HTML): a header, then a line per topic. */
-export function publishStatus(rows: Row[], end?: "done" | "stopped"): string {
-  const done = rows.filter((r) => r.state === "done").length;
+function title({ name, link }: Row): string {
+  return link ? `<a href="${escape(link)}">${escape(name)}</a>` : escape(name);
+}
+
+function topicLine(row: Row): string {
+  const detail =
+    row.state === "running" && row.sent
+      ? ` · ${row.sent[0]}/${row.sent[1]}`
+      : row.state === "done"
+        ? row.changed
+          ? ` · ${row.changed} updated`
+          : " · no changes"
+        : "";
+  return `${icon(row.state, !!row.changed)} ${title(row)}${detail}`;
+}
+
+/** All the books in one line: how many are done while publishing, how many changed at the end. */
+function booksLine(books: Row[]): string {
+  const done = books.filter((b) => b.state === "done").length;
+  const changed = books.filter((b) => b.changed).length;
+  const state =
+    done === books.length
+      ? "done"
+      : books.every((b) => b.state === "waiting")
+        ? "waiting"
+        : "running";
+  const detail =
+    state !== "done"
+      ? `${done}/${books.length}`
+      : changed
+        ? `${changed} of ${books.length} updated`
+        : "no changes";
+  return `${icon(state, changed > 0)} Books · ${detail}`;
+}
+
+/** The /publish status (Telegram HTML): a header, a line for the summaries, the karaoke and the books, then each book that changed. */
+export function publishStatus(rows: Rows, end?: "done" | "stopped"): string {
+  const all = [rows.summaries, rows.karaoke, ...rows.books];
+  const done = all.filter((r) => r.state === "done").length;
   const head =
     end === "done"
-      ? `✅ ${bold("Library is up to date")} · ${rows.length} topics`
+      ? `✅ ${bold("Library is up to date")} · ${all.length} topics`
       : end === "stopped"
         ? `⚠️ ${bold("Publishing stopped")} · the library group is unavailable`
-        : `📚 ${bold("Publishing the library")} · ${done}/${rows.length} topics`;
-  return [head, "", ...rows.map(row)].join("\n");
+        : `📚 ${bold("Publishing the library")} · ${done}/${all.length} topics`;
+  const updated = rows.books.filter((b) => b.changed);
+  return [
+    head,
+    "",
+    topicLine(rows.summaries),
+    topicLine(rows.karaoke),
+    ...(rows.books.length ? [booksLine(rows.books)] : []),
+    ...(updated.length
+      ? [
+          "",
+          bold("Updated"),
+          ...updated.map((b) => `📖 ${title(b)} · ${b.changed}`),
+        ]
+      : []),
+  ].join("\n");
 }
 
 /**
