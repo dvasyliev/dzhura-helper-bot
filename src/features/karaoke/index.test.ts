@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
+import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
+import { videoInfo } from "../../lib/video/info.ts";
 
 vi.mock("../../lib/telegram/owner.ts", () => ({ ownerId: () => 7 }));
 vi.mock("./youtube.ts", () => ({
@@ -17,6 +18,7 @@ vi.mock("../../lib/library/karaoke.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/library/karaoke.ts")>()),
   syncKaraoke: vi.fn(async () => undefined),
   setMaking: vi.fn(),
+  isMaking: vi.fn(() => false),
 }));
 vi.mock("../../lib/jobs/jobs.ts", () => ({
   busyWith: vi.fn(),
@@ -121,7 +123,9 @@ describe("karaoke make-it button", () => {
         undefined,
       ),
     );
+    // The press shows 1/7 at once, the job again when it starts (no edit: nothing changed).
     expect(vi.mocked(setMaking).mock.calls.map((c) => c[2])).toEqual([
+      "1/7",
       "1/7",
       "2/7",
       undefined,
@@ -130,6 +134,34 @@ describe("karaoke make-it button", () => {
 });
 
 describe("karaoke card buttons", () => {
+  it("a make button shows the first step on the card at once, before the song is looked up", async () => {
+    vi.mocked(setMaking).mockClear();
+    vi.mocked(syncKaraoke).mockClear();
+    vi.mocked(videoInfo).mockClear();
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");
+    expect(setMaking).toHaveBeenNthCalledWith(
+      1,
+      "dQw4w9WgXcQ",
+      "vocals",
+      "1/7",
+    );
+    expect(vi.mocked(syncKaraoke).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(videoInfo).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("a second press on a version being made starts no second job", async () => {
+    vi.mocked(isMaking).mockReturnValueOnce(true);
+    vi.mocked(videoInfo).mockClear();
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");
+    expect(videoInfo).not.toHaveBeenCalled();
+    expect(api.answerCallbackQuery.mock.calls[0]).toContainEqual({
+      text: "Being made",
+    });
+  });
+
   it("a version being made answers that it is being made", async () => {
     const api = fakeApi();
     await pressButton(karaoke.composer!, api, "karaoke:busy");

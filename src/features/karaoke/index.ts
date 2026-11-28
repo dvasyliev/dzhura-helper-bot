@@ -12,7 +12,7 @@ import {
 } from "../../lib/text/format.ts";
 import { busyHtml, busyWith, startJob } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
-import { setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
+import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { leftText } from "../../lib/text/eta.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
@@ -188,16 +188,19 @@ composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
 composer.callbackQuery(
   /^karaoke:make:([\w-]{11}):(music|vocals)$/,
   async (ctx) => {
-    const id = ctx.match[1];
-    await start(
-      ctx,
-      {
-        url: `https://www.youtube.com/watch?v=${id}`,
-        id,
-        versions: [ctx.match[2] as Version],
-      },
-      ownerId(),
-    );
+    const id = ctx.match[1]!;
+    // A second press before the card shows ⏳ would queue the same job again.
+    if (isMaking(id, ctx.match[2] as Version))
+      return ctx.answerCallbackQuery("Being made");
+    const job: KaraokeJob = {
+      url: `https://www.youtube.com/watch?v=${id}`,
+      id,
+      versions: [ctx.match[2] as Version],
+    };
+    // The card shows the first step at once; looking the song up before the job starts takes a few seconds.
+    await markMaking(ctx, job, "download");
+    if (!(await start(ctx, job, ownerId())))
+      await markMaking(ctx, job, undefined);
   },
 );
 

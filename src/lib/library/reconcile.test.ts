@@ -29,11 +29,15 @@ const p = (item: Item): Posted => ({
 });
 
 describe("version", () => {
-  it("covers text and button data, or size, mtime and caption", () => {
+  it("covers text and buttons, or size, mtime and caption", () => {
     const text = { key: "t", kind: "text" as const, text: "hi" };
     expect(version({ ...text, buttons: [{ text: "x", data: "d" }] })).toBe(
-      "hi\nd",
+      "hi\nx=d",
     );
+    // A button whose label alone changes (a progress «⏳ 1/7» → «⏳ 2/7») is edited too.
+    expect(
+      version({ ...text, buttons: [{ text: "⏳ 1/7", data: "d" }] }),
+    ).not.toBe(version({ ...text, buttons: [{ text: "⏳ 2/7", data: "d" }] }));
     expect(
       version({
         ...text,
@@ -42,7 +46,7 @@ describe("version", () => {
           { text: "y", data: "e" },
         ],
       }),
-    ).toBe("hi\nd e");
+    ).toBe("hi\nx=d y=e");
     expect(version({ ...a, caption: "c" })).toBe("10:1:c");
     expect(version(a)).toBe("10:1:");
     expect(version({ ...a, title: "001. X" })).toBe("10:1:001. X\n");

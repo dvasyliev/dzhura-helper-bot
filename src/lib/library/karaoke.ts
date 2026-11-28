@@ -108,6 +108,11 @@ export function setMaking(
   else making.set(`${id}:${version}`, progress);
 }
 
+/** Whether a version of the song with YouTube id `id` is being made. */
+export function isMaking(id: string, version: Version): boolean {
+  return making.has(`${id}:${version}`);
+}
+
 /** The button that makes a missing version of the song with YouTube id `id`. */
 export function makeButton(
   id: string,

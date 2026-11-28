@@ -2,8 +2,9 @@
 export type Button =
   { text: string; data: string } | { text: string; url: string };
 
-/** What a button does, for the message's version. */
-const action = (b: Button): string => ("url" in b ? b.url : b.data);
+/** A button's label and what it does, for the message's version: a new label alone (a progress) is edited too. */
+const action = (b: Button): string =>
+  `${b.text}=${"url" in b ? b.url : b.data}`;
 
 /** A file message the library wants posted. */
 export type FileItem = {
