@@ -16,6 +16,8 @@ export type KaraokeJob = {
   lyricsText?: string;
   /** Build the karaoke from what Whisper heard. */
   useTranscript?: boolean;
+  /** A version made before is not made again (its video is only uploaded). */
+  reuse?: boolean;
 };
 
 /** What dzhura_helper_bot.karaoke.karaoke prints; `need_lyrics` is read as `needLyrics`. */
@@ -85,6 +87,7 @@ export async function* runKaraoke(
     data_dir: DATA_DIR,
     lyrics_text: job.lyricsText ?? null,
     use_transcript: job.useTranscript ?? false,
+    reuse: job.reuse ?? false,
   };
   yield* runPython("dzhura_helper_bot.karaoke.karaoke", input, {
     schema: KARAOKE_EVENT,

@@ -494,3 +494,15 @@ def test_job_without_a_url_is_rejected():
 
     with pytest.raises(ValidationError, match="url"):
         Job.model_validate({"id": "x", "versions": ["music"], "data_dir": "d"})
+
+
+def test_finished_finds_videos_made_before(tmp_path):
+    from dzhura_helper_bot.karaoke.karaoke import finished
+
+    meta = {"artist": "A", "track": "B", "title": "A - B"}
+    (tmp_path / "A - B (Vocals).mp4").write_bytes(b"v")
+    (tmp_path / "A - B (Vocals) (HQ).mp4").write_bytes(b"hq")
+    assert finished(str(tmp_path), meta, ["vocals"]) == [
+        (str(tmp_path / "A - B (Vocals).mp4"), str(tmp_path / "A - B (Vocals) (HQ).mp4"))
+    ]
+    assert finished(str(tmp_path), meta, ["vocals", "music"]) is None

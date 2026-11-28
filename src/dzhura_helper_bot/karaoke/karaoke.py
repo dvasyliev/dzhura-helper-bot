@@ -2,7 +2,8 @@
 
 Reads a JSON job from stdin:
   {"url": "https://youtu.be/B0bnhONb2kM", "id": "B0bnhONb2kM", "versions": ["music", "vocals"], "data_dir": "data/karaoke",
-   "lyrics_text": null, "use_transcript": false}
+   "lyrics_text": null, "use_transcript": false, "reuse": false}
+With "reuse", a version whose video was made before is not made again: its video event comes right after the download.
 Steps cache their output in the song's folder, <data_dir>/<Artist - Title>/ (found again by the id), so a second run of the same clip only redoes what changed.
 Prints JSON lines: {"step": "download"|"separate"|"listen"|"lyrics"|"align"|"render"} as each starts;
 then a {"video": path, "full": full-quality path, "title", "duration", "width", "height"} per version in order, or
@@ -70,6 +71,18 @@ class Job(BaseModel):
     data_dir: str
     lyrics_text: str | None = None
     use_transcript: bool = False
+    reuse: bool = False
+
+
+def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]] | None:
+    """(video, full-quality video) of each version made before, or None when one of them is missing."""
+    made = []
+    for name, _ in outputs(meta, versions):
+        video, hq = (os.path.join(work, f"{name}{end}") for end in (".mp4", " (HQ).mp4"))
+        if not os.path.exists(video):
+            return None
+        made.append((video, hq if os.path.exists(hq) else video))
+    return made
 
 
 def run(job: Job) -> None:
@@ -77,6 +90,11 @@ def run(job: Job) -> None:
 
     emit({"step": "download"})
     work, meta = fetch(job.url, job.data_dir, job.id)
+    made = finished(work, meta, job.versions) if job.reuse else None
+    if made:
+        for video, full in made:
+            emit({"video": video, "full": full})
+        return
     emit({"step": "separate"})
     vocals_wav, music_wav = separate(work)
     emit({"step": "listen"})

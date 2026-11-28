@@ -107,6 +107,11 @@ describe("karaoke make-it button", () => {
     expect(api.sendMessage.mock.calls[0]?.[0]).toBe(7);
     expect(api.answerCallbackQuery).toHaveBeenCalled();
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(runKaraoke).toHaveBeenLastCalledWith(
+        expect.objectContaining({ reuse: true }),
+      ),
+    );
   });
 
   it("shows the job's step on the version's button while it runs, and clears it at the end", async () => {

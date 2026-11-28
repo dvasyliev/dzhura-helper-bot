@@ -83,7 +83,7 @@ You send a link to a YouTube music clip (uk, ru or en), the bot asks "❓ Which 
 6. **Build the video**: large outlined text on a slightly dimmed clip, two lines, words filling in time, a 3‑2‑1 countdown before the first line and after long pauses, a marker before each phrase (`ffmpeg` + `libass`).
 7. **Upload to YouTube** and send the title with the link (see below).
 
-A song is named like a book: "Artist - Title", or the YouTube video title if those aren't known. Videos are labelled like the buttons: "(Karaoke)" for music only, "(Vocals)" with vocals. A repeated link to the same clip reuses the finished steps, so the second version after the first takes ~40 s.
+A song is named like a book: "Artist - Title", or the YouTube video title if those aren't known. Videos are labelled like the buttons: "(Karaoke)" for music only, "(Vocals)" with vocals. A repeated link to the same clip reuses the finished steps, so the second version after the first takes ~40 s. A card's «Make» button for a version already made but not on YouTube only uploads that video.
 
 ```
 data/karaoke/<artist> - <title>/

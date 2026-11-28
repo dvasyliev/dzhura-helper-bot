@@ -196,6 +196,8 @@ composer.callbackQuery(
       url: `https://www.youtube.com/watch?v=${id}`,
       id,
       versions: [ctx.match[2] as Version],
+      // The card offers «Make» also for a video made but not on YouTube: then it is only uploaded.
+      reuse: true,
     };
     // The card shows the first step at once; looking the song up before the job starts takes a few seconds.
     await markMaking(ctx, job, "download");
