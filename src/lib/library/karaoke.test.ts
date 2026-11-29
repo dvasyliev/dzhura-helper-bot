@@ -66,6 +66,25 @@ describe("karaokeItems", () => {
     });
   });
 
+  it("a song with a poster is a photo card: the poster, the same text as its caption, the same buttons", () => {
+    const poster = file("/k/Song/poster.jpg", 3);
+    const [, card] = karaokeItems(
+      [{ ...song("Song", { music: file("Song (Karaoke).mp4") }), poster }],
+      [],
+      { "Song (Karaoke)": "abc" },
+    );
+    expect(card).toEqual({
+      key: "Song/song",
+      kind: "photo",
+      ...poster,
+      caption: "🎤 <b>Song</b>\nhttps://youtu.be/id-Song",
+      buttons: [
+        { text: "🎵 Karaoke", url: "https://youtu.be/abc" },
+        { text: "🎤 Make Vocals", data: "karaoke:make:id-Song:vocals" },
+      ],
+    });
+  });
+
   it("a version not made yet gets a button that makes it", () => {
     const [, card] = karaokeItems(
       [song("Song", { music: file("Song (Karaoke).mp4") })],
@@ -154,6 +173,7 @@ describe("songs", () => {
     await put("X/X (Karaoke) (HQ).mp4");
     await put("X/X (без голосу).mp4");
     await put("X/clip.mp4");
+    await put("X/poster.jpg", "jpeg");
     await put("Old/meta.json", m);
     await put("Old/Old (без голосу).mp4");
     await put("Old/clip.mp4");
@@ -164,6 +184,10 @@ describe("songs", () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ folder: "X", id: "i1", meta });
     expect(Object.keys(result[0]!.files)).toEqual(["music"]);
+    expect(result[0]!.poster).toMatchObject({
+      file: join(dir, "X/poster.jpg"),
+      size: 4,
+    });
     expect(result[0]!.files.music).toMatchObject({
       file: join(dir, "X/X (Karaoke).mp4"),
       size: 1,

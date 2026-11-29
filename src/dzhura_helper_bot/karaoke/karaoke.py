@@ -26,6 +26,7 @@ from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E40
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
 from dzhura_helper_bot.karaoke.listen import listen  # noqa: E402
+from dzhura_helper_bot.karaoke.poster import save_poster  # noqa: E402
 from dzhura_helper_bot.karaoke.lyrics import (
     MATCH_THRESHOLD,
     match_score,
@@ -93,6 +94,7 @@ def run(job: Job) -> None:
 
     emit({"step": "download"})
     work, meta = fetch(job.url, job.data_dir, job.id)
+    save_poster(job.id, work)  # the library card's landscape cover
     made = finished(work, meta, job.versions) if job.reuse else None
     if made:
         for video, full in made:

@@ -30,6 +30,8 @@ export type Song = {
   files: Partial<
     Record<Version, { file: string; size: number; mtime: number }>
   >;
+  /** poster.jpg: the landscape cover the karaoke step makes; a song without one shows its YouTube thumbnail. */
+  poster?: { file: string; size: number; mtime: number };
 };
 
 /** The name each version has in the file name and the YouTube title. */
@@ -90,7 +92,21 @@ export async function songs(dir: string = DIRS.karaoke): Promise<Song[]> {
     }
     if (Object.keys(files).length === 0) continue;
     const { id, ...video } = meta;
-    result.push({ folder, name, id, meta: video, files });
+    const posterFile = path.join(dir, folder, "poster.jpg");
+    const posterStats = await statOrUndefined(posterFile);
+    const poster = posterStats && {
+      file: posterFile,
+      size: posterStats.size,
+      mtime: posterStats.mtimeMs,
+    };
+    result.push({
+      folder,
+      name,
+      id,
+      meta: video,
+      files,
+      ...(poster && { poster }),
+    });
   }
   return result.sort((a, b) => (a.folder < b.folder ? -1 : 1));
 }
@@ -183,13 +199,14 @@ export function karaokeItems(
     const [pa, pb] = [place(a), place(b)];
     return pa === pb ? newest(a) - newest(b) : pa < pb ? -1 : 1;
   });
-  const cards = ordered.map((song): Item => ({
-    key: `${song.folder}/song`,
-    kind: "text",
-    text: `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}`,
-    preview: coverUrl(song.id),
-    buttons: VERSIONS.map((v) => versionButton(song, v, youtube)),
-  }));
+  const cards = ordered.map((song): Item => {
+    const key = `${song.folder}/song`;
+    const text = `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}`;
+    const buttons = VERSIONS.map((v) => versionButton(song, v, youtube));
+    return song.poster
+      ? { key, kind: "photo", ...song.poster, caption: text, buttons }
+      : { key, kind: "text", text, preview: coverUrl(song.id), buttons };
+  });
   return [contents(ordered, link), ...cards];
 }
 
