@@ -76,6 +76,13 @@ export async function isSeparated(
   return false;
 }
 
+let geniusToken: string | undefined;
+
+/** Lets the karaoke ask Genius who sings, for the duet colours; the entry calls it when the settings have the token. */
+export function enableGenius(token: string): void {
+  geniusToken = token;
+}
+
 /** Runs the Python module dzhura_helper_bot.karaoke.karaoke through uv, yielding its progress and its result. */
 export async function* runKaraoke(
   job: KaraokeJob,
@@ -88,6 +95,7 @@ export async function* runKaraoke(
     lyrics_text: job.lyricsText ?? null,
     use_transcript: job.useTranscript ?? false,
     reuse: job.reuse ?? false,
+    genius_token: geniusToken ?? null,
   };
   yield* runPython("dzhura_helper_bot.karaoke.karaoke", input, {
     schema: KARAOKE_EVENT,

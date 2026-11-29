@@ -4,7 +4,7 @@ import path from "node:path";
 import type { z } from "zod";
 import { describe, expect, it, vi } from "vitest";
 import { runPython } from "../../lib/python/python.ts";
-import { isSeparated, runKaraoke } from "./pipeline.ts";
+import { enableGenius, isSeparated, runKaraoke } from "./pipeline.ts";
 
 vi.mock("../../lib/python/python.ts", () => ({ runPython: vi.fn() }));
 
@@ -28,6 +28,22 @@ describe("runKaraoke events", () => {
     expect(events).toEqual([
       { needLyrics: "unreachable", transcript: "la la" },
     ]);
+  });
+});
+
+describe("runKaraoke input", () => {
+  it("passes the Genius token in the job input when enabled", async () => {
+    vi.mocked(runPython).mockImplementationOnce((() =>
+      (async function* () {})()) as never);
+    enableGenius("tok");
+    for await (const _ of runKaraoke({
+      url: "u",
+      id: "i",
+      versions: ["music"],
+    }));
+    expect(vi.mocked(runPython).mock.calls.at(-1)![1]).toMatchObject({
+      genius_token: "tok",
+    });
   });
 });
 

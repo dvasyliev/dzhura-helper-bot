@@ -1,12 +1,16 @@
 """Who sings each lyric line: the number of performers from the clip's metadata, the split by voice."""
 
+import json
+import os
 import re
+import sys
 from collections.abc import Callable
 
 import numpy as np
 from sklearn.cluster import AgglomerativeClustering
 
 from dzhura_helper_bot.karaoke.lyrics import split_title
+from dzhura_helper_bot.karaoke.voice import line_embedder
 from dzhura_helper_bot.shared.genius import find_artists
 
 MAX_SINGERS = 4  # the subtitles' palette
@@ -89,3 +93,18 @@ def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int)
     order: dict[int, int] = {}
     singer = {i: order.setdefault(int(label), len(order)) for i, label in zip(picked, labels, strict=True)}
     return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]
+
+
+def mark_singers(work: str, vocals_wav: str, aligned: list[dict], meta: dict, token: str | None) -> None:
+    """Sets each aligned line's `singer` and keeps the split in singers.json; on any failure every line is singer 0."""
+    try:
+        k = singer_count(meta, token)
+        found = assign(aligned, line_embedder(vocals_wav), k) if k > 1 else [0] * len(aligned)
+    except Exception as error:  # noqa: BLE001  # the colours are optional: the video is made in one colour
+        print(f"singers: {type(error).__name__}: {error}", file=sys.stderr)
+        found = [0] * len(aligned)
+    else:
+        with open(os.path.join(work, "singers.json"), "w", encoding="utf-8") as f:
+            json.dump({"count": k, "lines": found}, f)
+    for ln, singer in zip(aligned, found, strict=True):
+        ln["singer"] = singer

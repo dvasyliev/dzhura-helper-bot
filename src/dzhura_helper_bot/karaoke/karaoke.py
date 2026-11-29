@@ -2,7 +2,7 @@
 
 Reads a JSON job from stdin:
   {"url": "https://youtu.be/B0bnhONb2kM", "id": "B0bnhONb2kM", "versions": ["music", "vocals"], "data_dir": "data/karaoke",
-   "lyrics_text": null, "use_transcript": false, "reuse": false}
+   "lyrics_text": null, "use_transcript": false, "reuse": false, "genius_token": null}
 With "reuse", a version whose video was made before is not made again: its video event comes right after the download.
 Steps cache their output in the song's folder, <data_dir>/<Artist - Title>/ (found again by the id), so a second run of the same clip only redoes what changed.
 Prints JSON lines: {"step": "download"|"separate"|"listen"|"lyrics"|"align"|"render"} as each starts;
@@ -72,6 +72,7 @@ class Job(BaseModel):
     lyrics_text: str | None = None
     use_transcript: bool = False
     reuse: bool = False
+    genius_token: str | None = None  # who sings, for the duet colours; without it the names in the title are used
 
 
 def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]] | None:
@@ -87,6 +88,7 @@ def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]
 
 def run(job: Job) -> None:
     from dzhura_helper_bot.karaoke.separate import separate
+    from dzhura_helper_bot.karaoke.singers import mark_singers
 
     emit({"step": "download"})
     work, meta = fetch(job.url, job.data_dir, job.id)
@@ -125,6 +127,7 @@ def run(job: Job) -> None:
     aligned = align(vocals_wav, lines, language)
     with open(os.path.join(work, "aligned.json"), "w", encoding="utf-8") as f:
         json.dump(aligned, f, ensure_ascii=False, indent=1)
+    mark_singers(work, vocals_wav, aligned, meta, job.genius_token)
 
     emit({"step": "render"})
     title = f"{meta['artist']} — {meta['track']}" if meta["artist"] and meta["track"] else meta["title"]

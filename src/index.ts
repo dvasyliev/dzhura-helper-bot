@@ -1,4 +1,4 @@
-import { enableYoutube } from "./features/karaoke/index.ts";
+import { enableGenius, enableYoutube } from "./features/karaoke/index.ts";
 import { config } from "./lib/config/config.ts";
 import { reportAiTo } from "./lib/claude/ai-usage.ts";
 import { setOwnerId } from "./lib/telegram/owner.ts";
@@ -29,6 +29,7 @@ else
       .map(([k]) => k)
       .join(", ")}`,
   );
+if (config.geniusToken) enableGenius(config.geniusToken);
 const missing = await missingTools();
 if (missing.size)
   console.warn(

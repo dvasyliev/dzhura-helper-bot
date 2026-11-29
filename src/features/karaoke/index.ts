@@ -60,6 +60,8 @@ const ANOTHER_SONG =
   "This button is from an earlier song. Send the link again.";
 let channel: ReturnType<typeof youtube> | undefined;
 
+export { enableGenius } from "./pipeline.ts";
+
 /** Turns on the upload to YouTube; the entry calls it when the settings have the Google client and the playlist. */
 export function enableYoutube(settings: {
   clientId: string;

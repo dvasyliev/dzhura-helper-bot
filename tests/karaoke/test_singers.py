@@ -1,12 +1,16 @@
+import json
 from collections.abc import Callable
 
 import numpy as np
+import pytest
 
+from dzhura_helper_bot.karaoke import singers
 from dzhura_helper_bot.karaoke.singers import (
     artist_names,
     assign,
     clusterable,
     is_vocalization,
+    mark_singers,
     singer_count,
     vocalists,
 )
@@ -137,3 +141,31 @@ def test_too_few_lines_is_one_singer() -> None:
 def test_k_one_skips_embed() -> None:
     lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
     assert assign(lines, never, 1) == [0, 0]
+
+
+def test_mark_singers_writes_json(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(singers, "singer_count", lambda *_: 2)
+    monkeypatch.setattr(singers, "line_embedder", lambda _: rows([1, 0], [0, 1]))
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    mark_singers(str(tmp_path), "v.wav", lines, meta("A & B", "S"), None)
+    assert [ln["singer"] for ln in lines] == [0, 1]
+    assert json.loads((tmp_path / "singers.json").read_text()) == {"count": 2, "lines": [0, 1]}
+
+
+def test_solo_never_loads_model(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(singers, "line_embedder", boom)
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    mark_singers(str(tmp_path), "v.wav", lines, meta("Coldplay", "Yellow"), None)
+    assert [ln["singer"] for ln in lines] == [0, 0]
+
+
+def test_step_failure_falls_back_to_one_colour(tmp_path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    def offline(_: str) -> None:
+        raise OSError("no network")
+
+    monkeypatch.setattr(singers, "line_embedder", offline)
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    mark_singers(str(tmp_path), "v.wav", lines, meta("A & B", "S"), None)
+    assert [ln["singer"] for ln in lines] == [0, 0]
+    assert not (tmp_path / "singers.json").exists()
+    assert "singers: OSError: no network" in capsys.readouterr().err
