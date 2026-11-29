@@ -16,3 +16,15 @@ export async function clearButtons(ctx: Context): Promise<void> {
     console.error("Removing the buttons failed:", error);
   }
 }
+
+/**
+ * Answers the button press, so Telegram stops its spinner; `text` shows as a toast. Telegram takes the
+ * answer only within seconds of the press: a late one is logged, never thrown, so the work still goes on.
+ */
+export async function answerPress(ctx: Context, text?: string): Promise<void> {
+  try {
+    await ctx.answerCallbackQuery(text);
+  } catch (error) {
+    console.error("Answering the button press failed:", error);
+  }
+}

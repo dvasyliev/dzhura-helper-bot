@@ -182,6 +182,25 @@ describe("karaoke card buttons", () => {
     );
   });
 
+  it("a make button answers the press before the slow card sync", async () => {
+    vi.mocked(syncKaraoke).mockClear();
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");
+    expect(api.answerCallbackQuery.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(syncKaraoke).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("a press answered too late still starts the job", async () => {
+    vi.mocked(startJob).mockClear();
+    const api = fakeApi();
+    api.answerCallbackQuery.mockRejectedValueOnce(
+      new Error("query is too old"),
+    );
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");
+    expect(startJob).toHaveBeenCalled();
+  });
+
   it("a second press on a version being made starts no second job", async () => {
     vi.mocked(isMaking).mockReturnValueOnce(true);
     vi.mocked(videoInfo).mockClear();

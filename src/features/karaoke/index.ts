@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, InputFile, type Context } from "grammy";
-import { clearButtons } from "../../lib/telegram/buttons.ts";
+import { answerPress, clearButtons } from "../../lib/telegram/buttons.ts";
 import path from "node:path";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import {
@@ -157,7 +157,9 @@ composer.callbackQuery(/^karaoke:open:([\w-]{11})$/, async (ctx) => {
 
 composer.callbackQuery(/^karaoke:(music|vocals|both)$/, async (ctx) => {
   if (!pending) return ctx.answerCallbackQuery("Send the link again.");
+  await answerPress(ctx);
   await start(ctx, { ...pending, versions: VERSIONS[ctx.match[1]] });
+  await clearButtons(ctx);
 });
 
 composer.callbackQuery(/^karaoke:mytext:(.+)$/, async (ctx) => {
@@ -175,7 +177,9 @@ composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
   if (!awaiting || awaiting.id !== ctx.match[1])
     return ctx.answerCallbackQuery(ANOTHER_SONG);
   const text = heard;
+  await answerPress(ctx);
   await start(ctx, { ...awaiting, useTranscript: true });
+  await clearButtons(ctx);
   const intro = `🎤 ${bold("The recognised lyrics")}\nFix them and send them back, and I'll redo the video.`;
   const shown = escape(text);
   if (shown.length <= MAX_MESSAGE_CHARS)
@@ -201,6 +205,8 @@ composer.callbackQuery(
       // The card offers «Make» also for a video made but not on YouTube: then it is only uploaded.
       reuse: true,
     };
+    // Telegram takes the answer only within seconds; the card sync and the song's lookup below take longer.
+    await answerPress(ctx, "Accepted, the progress is in the private chat.");
     // The card shows the first step at once (also while the job waits in the queue); looking the song up before the job starts takes a few seconds.
     await markMaking(ctx, job, "download");
     await start(ctx, job, ownerId(), () => markMaking(ctx, job, undefined));
@@ -297,15 +303,6 @@ async function start(
       .then(() => {}, console.error);
   startJob(ctx.api, jobName(name.what, name.title), work, stopped, onCancel);
   pending = undefined;
-  if (ctx.callbackQuery && chatId !== ctx.chat?.id) {
-    // Pressed in the library group: the progress goes to the private chat.
-    await ctx.answerCallbackQuery(
-      "Accepted, the progress is in the private chat.",
-    );
-  } else if (ctx.callbackQuery) {
-    await ctx.answerCallbackQuery();
-    await clearButtons(ctx);
-  }
 }
 
 /** Edits the status message per step and sends each karaoke or the lyrics buttons. */
