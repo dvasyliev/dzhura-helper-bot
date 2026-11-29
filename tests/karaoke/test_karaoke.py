@@ -27,6 +27,7 @@ from dzhura_helper_bot.karaoke.karaoke import find_lyrics, place_words
 from dzhura_helper_bot.karaoke.countin import count_in, delay
 from dzhura_helper_bot.karaoke.fetch import find_song, outputs, song_name, video_name
 from dzhura_helper_bot.karaoke.lyrics import (
+    same_artist,
     Line,
     match_score,
     own_lyrics,
@@ -338,6 +339,60 @@ def test_find_lyrics_in_another_language_when_whisper_misheard_it() -> None:
     responses.get(lyrics.LRCLIB, json=[uk])
     meta = {"artist": "A", "track": "T", "title": "A - T", "duration": 166.0}
     assert find_lyrics(meta, "ru") == uk
+
+
+@responses.activate
+def test_find_lyrics_by_the_song_alone_when_the_artist_is_written_another_way() -> None:
+    other = {
+        "artistName": "Denis RiDer",
+        "trackName": "Атата",
+        "plainLyrics": "Атата",
+        "syncedLyrics": "[00:01.00] Атата",
+        "duration": 179.0,
+    }
+    theirs = {
+        "artistName": "VovaZiLvova",
+        "trackName": "Атата - Ренебе",
+        "plainLyrics": "Атата",
+        "syncedLyrics": "[00:01.00] Атата",
+        "duration": 175.0,
+    }
+    responses.get(lyrics.LRCLIB, match=[responses.matchers.query_param_matcher({"q": "Атата"})], json=[other, theirs])
+    responses.get(lyrics.LRCLIB, json=[])
+    meta = {
+        "artist": "Vova Zi Lvova",
+        "track": "Атата",
+        "title": "Vova Zi Lvova ft. Іван Дорн - Атата",
+        "duration": 177.0,
+    }
+    assert find_lyrics(meta, "uk") == theirs
+
+
+@responses.activate
+def test_find_lyrics_by_the_song_name_without_what_youtube_added_to_it() -> None:
+    found = {
+        "artistName": "Т9",
+        "trackName": "Ода нашей любви",
+        "plainLyrics": "Ода",
+        "syncedLyrics": "[00:01.00] Ода",
+        "duration": 240.0,
+    }
+    responses.get(lyrics.LRCLIB, match=[responses.matchers.query_param_matcher({"q": "Ода нашей любви"})], json=[found])
+    responses.get(lyrics.LRCLIB, json=[])
+    meta = {
+        "artist": "T9",
+        "track": "Ода нашей любви  оригинальная версия - пианино",
+        "title": "T9 - Ода нашей любви (вдох-выдох) оригинальная версия - пианино (HD)",
+        "duration": 245.0,
+    }
+    assert find_lyrics(meta, "ru") == found
+
+
+def test_same_artist_across_spelling_and_alphabet() -> None:
+    assert same_artist("VovaZiLvova", ["Vova Zi Lvova ft. Іван Дорн"])
+    assert same_artist("Иван Дорн", ["Vova Zi Lvova ft. Ivan Dorn"])
+    assert same_artist("Вова зі Львова", ["Vova Zi Lvova"])
+    assert not same_artist("Denis RiDer", ["Vova Zi Lvova ft. Іван Дорн"])
 
 
 def test_video_name() -> None:

@@ -82,11 +82,21 @@ def split_title(video_title: str) -> tuple[str, str] | None:
 
 
 def search(artist: str, title: str) -> list[dict] | None:
-    """LRCLIB results; None when it is unreachable (no connection, a timeout, a 429 or a 5xx), [] when it has none."""
+    """LRCLIB results for this exact artist and title; None when it is unreachable, [] when it has none."""
+    return _lrclib({"track_name": title, "artist_name": artist})
+
+
+def search_text(query: str) -> list[dict] | None:
+    """LRCLIB results for free text: finds a song filed under another spelling of the artist or with a suffix in its title."""
+    return _lrclib({"q": query})
+
+
+def _lrclib(params: dict[str, str]) -> list[dict] | None:
+    """None when LRCLIB is unreachable (no connection, a timeout, a 429 or a 5xx), [] when it has none."""
     try:
         res = requests.get(
             LRCLIB,
-            params={"track_name": title, "artist_name": artist},
+            params=params,
             headers={"User-Agent": "dzhura-helper-bot karaoke (personal)"},
             timeout=10,
         )
@@ -96,6 +106,35 @@ def search(artist: str, title: str) -> list[dict] | None:
         print(f"LRCLIB: {error}", file=sys.stderr)
         status = error.response.status_code if error.response is not None else None
         return [] if status is not None and status < 500 and status != 429 else None
+
+
+def bare_track(track: str) -> str:
+    """The song's name without what YouTube adds after it: «Ода нашей любви  оригинальная версия - пианино» → «Ода нашей любви»."""
+    return re.split(r"\s{2,}|\s[-–—|]\s|[(\[]", track)[0].strip()
+
+
+LATIN = str.maketrans(
+    {
+        **dict(zip("абвгґдезиіїйклмнопрстуфцыэ", "abvggdeziiiiklmnoprstufcye", strict=True)),
+        **{"є": "e", "ё": "e", "ж": "zh", "х": "kh", "ч": "ch", "ш": "sh", "щ": "sch", "ю": "yu", "я": "ya"},
+        **{"ь": "", "ъ": ""},
+    }
+)
+
+
+def _name(artist: str) -> str:
+    """«Vova Zi Lvova», «VovaZiLvova» and «Вова зі Львова» all give «vovazilvova»."""
+    return re.sub(r"[^a-z0-9]", "", artist.lower().translate(LATIN))
+
+
+def same_artist(found: str, credited: list[str]) -> bool:
+    """Whether LRCLIB's artist is one of the credited ones («A ft. B», «A, B», «A & B»), however it is spelled."""
+    names = {
+        _name(part)
+        for artists in credited
+        for part in re.split(r",|&|\b(?:ft|feat|featuring)\b\.?|\s(?:x|і|и|and)\s", artists, flags=re.I)
+    }
+    return _name(found) in names - {""}
 
 
 def pick(results: list[dict], language: str | None, duration: float) -> dict | None:

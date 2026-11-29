@@ -36,7 +36,10 @@ from dzhura_helper_bot.karaoke.lyrics import (
     parse_lrc,
     parse_plain,
     pick,
+    bare_track,
     search,
+    search_text,
+    same_artist,
     split_title,
     text_language,
     too_short,
@@ -58,7 +61,7 @@ def emit(event: dict) -> None:
 
 
 def find_lyrics(meta: dict, language: str) -> dict | Literal["unreachable"] | None:
-    """LRCLIB result for the clip: by its artist/track, by the first of its credited artists, then by «Artist – Title» from the video title; "unreachable" when it found nothing because LRCLIB did not answer."""
+    """LRCLIB result for the clip: by its artist/track, by the first of its credited artists, by «Artist – Title» from the video title, then by the song's name alone with the artist spelled any way; "unreachable" when it found nothing because LRCLIB did not answer."""
     first_artist = (meta["artist"] or "").split(",")[0].strip()  # LRCLIB files «A, B, C» under «A»
     tries = [(meta["artist"], meta["track"]), (first_artist, meta["track"]), split_title(meta["title"] or "")]
     unreachable, seen = False, []
@@ -67,6 +70,17 @@ def find_lyrics(meta: dict, language: str) -> dict | Literal["unreachable"] | No
         unreachable = unreachable or results is None
         seen += results or []
         found = pick(results or [], language, meta["duration"])
+        if found:
+            return found
+    # LRCLIB may file the song under another spelling of the artist («VovaZiLvova») or with a suffix («Атата - Ренебе»).
+    credited = [artist for artist, _ in (t for t in tries if t) if artist]
+    names = [t[1] for t in tries if t and all(t)]
+    for track in dict.fromkeys(name for t in names for name in (t, bare_track(t)) if name):
+        results = search_text(track)
+        unreachable = unreachable or results is None
+        theirs = [r for r in results or [] if same_artist(r.get("artistName") or "", credited)]
+        seen += theirs
+        found = pick(theirs, language, meta["duration"])
         if found:
             return found
     # Whisper takes a Ukrainian song for Russian or English now and then: lyrics in another language come last.
