@@ -10,6 +10,8 @@ from PIL import ImageFont
 
 FONT_FILE = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 SUNG = "&H00E0901E&"  # #1E90E0 in ASS BGR
+# The fill of each singer's lines in a duet: the first keeps the blue; orange #FF8C1A, magenta #E040A0, green #2EB85C.
+PALETTE = [SUNG, "&H001A8CFF&", "&H00A040E0&", "&H005CB82E&"]
 COUNTDOWN_GAP = 5.0  # a pause longer than this gets a countdown bar
 COUNTDOWN_MAX = 8.0
 DIGITS = 4  # the countdown digits 4-3-2-1, a second apart or squeezed into a shorter bar
@@ -122,10 +124,16 @@ def _fit(lay: _Layout, text: str) -> tuple[int, float]:
     return size, w
 
 
+def _colour(ln: dict, *slots: int) -> str:
+    """Override tags giving the line's singer colour to these colour slots (\\1c, \\2c); none for the first singer."""
+    singer = ln.get("singer", 0)
+    return "".join(f"\\{n}c{PALETTE[singer]}" for n in slots) if singer else ""
+
+
 def _lyric(lay: _Layout, ln: dict, slot: int, size: int, show: float) -> str:
     """The text of a lyric line: words fill with \\kf as they are sung, from the time the line appears."""
     fs = f"\\fs{size}" if size != lay.font else ""
-    parts = [f"{{\\an2\\pos({lay.width // 2},{lay.slot_y[slot]}){fs}\\fad(150,150)}}"]
+    parts = [f"{{\\an2\\pos({lay.width // 2},{lay.slot_y[slot]}){fs}{_colour(ln, 1)}\\fad(150,150)}}"]
     cursor = round(show * 100)
     for j, word in enumerate(ln["words"]):
         start, end = round(word["start"] * 100), round(word["end"] * 100)
@@ -151,7 +159,7 @@ def _marker(lay: _Layout, ln: dict, slot: int, fit: tuple[int, float], lead: flo
         ln["start"] + 0.05,
         "Marker",
         f"{{\\an5\\move({left - MARKER_FROM * s:.0f},{y},{left - MARKER_TO * s:.0f},{y},0,{round(lead * 1000)})"
-        f"\\fad(200,80)\\p1}}{mark}",
+        f"{_colour(ln, 1, 2)}\\fad(200,80)\\p1}}{mark}",
     )
 
 
