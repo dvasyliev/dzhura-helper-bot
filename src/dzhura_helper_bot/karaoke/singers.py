@@ -22,6 +22,8 @@ _VOCALIST = re.compile(r"^\s*vocalists?\s*:(.*)$", re.I)
 _NOT_LEAD = re.compile(r"backing|background|additional", re.I)
 _NAME_SEPARATORS = re.compile(r"\s*(?:,|&|\band\b)\s*", re.I)
 _ARTIST_SEPARATORS = re.compile(r"\s*(?:,|&|\sx\s|\bfeat\.|\bft\.|\bfeaturing\b)\s*", re.I)
+# The separators that always part two artists: «&» may be inside one band's name («Mumford & Sons»).
+_SURE_SEPARATORS = re.compile(r"\s*(?:,|\sx\s|\bfeat\.|\bft\.|\bfeaturing\b)\s*", re.I)
 
 
 def _split(text: str, separators: re.Pattern[str]) -> list[str]:
@@ -53,6 +55,9 @@ def singer_count(meta: dict, token: str | None, find: Callable[..., list[str] | 
     if not found and token and names and track:
         # The whole name too: «Mumford & Sons» is one band on Genius, not two names.
         found = find(token, [artist, *names] if len(names) > 1 else names, track) or []
+        # Genius files some duets under one joint artist («A & B»), so it never counts fewer than the sure names.
+        if found:
+            found = max(found, _split(artist, _SURE_SEPARATORS), key=len)
     return max(1, min(MAX_SINGERS, len(found or names)))
 
 
@@ -83,6 +88,20 @@ def _nearest(lines: list[dict], i: int, labelled: list[int]) -> int:
     return min(labelled, key=lambda j: (gap(j), j > i))
 
 
+def refine(vectors: np.ndarray, labels: np.ndarray, k: int) -> np.ndarray:
+    """Each line moved to the voice whose mean it is closest to, until none moves; a move that empties a voice is not made.
+
+    Ward merges whole groups, so a short part of one singer (alyona's lines in a sung intro) can stay with the other's.
+    """
+    for _ in range(10):
+        means = np.stack([vectors[labels == j].mean(axis=0) for j in range(k)])
+        moved = np.argmax(vectors @ means.T, axis=1)
+        if (moved == labels).all() or len(set(moved.tolist())) < k:
+            break
+        labels = moved
+    return labels
+
+
 def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int) -> list[int]:
     """The singer of each line, 0..k-1, numbered in order of first appearance; `embed` gets only the clusterable lines."""
     picked = [i for i, ln in enumerate(lines) if clusterable(ln)]
@@ -90,7 +109,7 @@ def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int)
         return [0] * len(lines)
     vectors = embed([lines[i] for i in picked])
     vectors = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
-    labels = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(vectors)
+    labels = refine(vectors, AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(vectors), k)
     order: dict[int, int] = {}
     singer = {i: order.setdefault(int(label), len(order)) for i, label in zip(picked, labels, strict=True)}
     return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]

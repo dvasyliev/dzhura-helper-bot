@@ -13,6 +13,7 @@ from dzhura_helper_bot.karaoke.singers import (
     clusterable,
     is_vocalization,
     mark_singers,
+    refine,
     singer_count,
     vocalists,
 )
@@ -53,6 +54,11 @@ def test_description_wins() -> None:
 
 def test_genius_wins_over_title() -> None:
     assert singer_count(meta("A & B", "Song"), "t", find=finds(["A"])) == 1
+
+
+def test_genius_never_counts_fewer_than_the_comma_names() -> None:
+    # Genius files some duets under one joint artist («A & B»); a comma in the title always parts two artists.
+    assert singer_count(meta("Jerry Heil, YARMAK", "Song"), "t", find=finds(["Jerry Heil & YARMAK"])) == 2
 
 
 def test_genius_miss_falls_back_to_title() -> None:
@@ -182,3 +188,16 @@ def test_band_with_ampersand_is_one_singer() -> None:
         json={"response": {"song": {"primary_artist": song["primary_artist"], "featured_artists": []}}},
     )
     assert singer_count(meta("Mumford & Sons", "Little Lion Man"), "t") == 1
+
+
+def test_refine_moves_a_line_to_the_nearer_voice() -> None:
+    # Line 2 was grouped with lines 0-1, but its voice is the one of lines 3-4.
+    v = np.array([[1.0, 0.0], [1.0, 0.0], [0.3, 0.95], [0.0, 1.0], [0.0, 1.0]])
+    v = v / np.linalg.norm(v, axis=1, keepdims=True)
+    assert refine(v, np.array([0, 0, 0, 1, 1]), 2).tolist() == [0, 0, 1, 1, 1]
+
+
+def test_refine_keeps_every_voice() -> None:
+    # Moving the one line of voice 1 would leave it empty: the grouping stays.
+    v = np.array([[1.0, 0.0], [1.0, 0.0], [0.9, 0.44]])
+    assert refine(v, np.array([0, 0, 1]), 2).tolist() == [0, 0, 1]
