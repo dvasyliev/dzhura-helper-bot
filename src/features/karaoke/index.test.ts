@@ -225,6 +225,36 @@ describe("karaoke done message", () => {
     expect(link).toHaveBeenCalledWith("Song/song");
     vi.mocked(syncKaraoke).mockResolvedValue(undefined);
   });
+
+  it("names each video of a job with both versions by its own version", async () => {
+    const video = (name: string) => ({
+      video: `/k/Song/${name}.mp4`,
+      full: `/k/Song/${name}.mp4`,
+    });
+    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
+      yield video("Song (Karaoke)");
+      yield video("Song (Karaoke, vocals)");
+    });
+    vi.mocked(syncKaraoke).mockResolvedValue({
+      changed: [],
+      link: () => "https://t.me/c/1/2/3",
+    });
+    const api = fakeApi();
+    await pressButton(karaoke.composer!, api, "karaoke:open:dQw4w9WgXcQ");
+    await pressButton(karaoke.composer!, api, "karaoke:both");
+    const done = () =>
+      api.sendMessage.mock.calls
+        .map(([, text]) => text)
+        .filter((text) => text.includes("Done"))
+        .map((text) => text.split("</b>")[0]);
+    await vi.waitFor(() =>
+      expect(done()).toEqual([
+        "<b>✅ Done: Karaoke Music",
+        "<b>✅ Done: Karaoke Vocals",
+      ]),
+    );
+    vi.mocked(syncKaraoke).mockResolvedValue(undefined);
+  });
 });
 
 describe("karaoke lyrics not found", () => {

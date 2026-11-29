@@ -72,7 +72,13 @@ export function enableYoutube(settings: {
 }
 
 /** What a job is called in the statuses: «Karaoke Music (EN)», «Karaoke Music + Vocals (EN)». */
-type Named = { what: string; title?: string };
+type Named = { what: string; title?: string; language?: string };
+
+/** «Karaoke Music + Vocals (EN)»: the versions a job or one of its videos has. */
+function karaokeWhat(versions: Version[], language?: string): string {
+  const names = versions.map((v) => (v === "vocals" ? "Vocals" : "Music"));
+  return withLanguage(`Karaoke ${names.join(" + ")}`, language);
+}
 
 /** The step's number and the number of steps: no upload step without YouTube. */
 function stepNumber(step: keyof typeof STEPS): [number, number] {
@@ -93,12 +99,10 @@ function stepText(
 /** The job's name and the song's title, read from YouTube. */
 async function named(job: KaraokeJob): Promise<Named> {
   const info = await videoInfo(job.id);
-  const versions = job.versions
-    .map((v) => (v === "vocals" ? "Vocals" : "Music"))
-    .join(" + ");
   return {
-    what: withLanguage(`Karaoke ${versions}`, info?.language),
+    what: karaokeWhat(job.versions, info?.language),
     title: info?.title,
+    language: info?.language,
   };
 }
 
@@ -332,6 +336,8 @@ async function follow(
       .catch(() => {}); // a missed status edit is shown by the next step
     await markMaking(ctx, job, step);
   };
+  // The videos come one per version, in the order of job.versions.
+  let made = 0;
   for await (const event of runKaraoke(job)) {
     if ("step" in event) {
       await status(event.step);
@@ -350,6 +356,10 @@ async function follow(
       throw new Error(event.error);
     } else {
       const name = path.basename(event.video, ".mp4");
+      const version = job.versions[made++];
+      const what = version
+        ? karaokeWhat([version], label.language)
+        : label.what;
       let link: string | undefined;
       let notInPlaylist = false;
       if (channel) {
@@ -380,7 +390,7 @@ async function follow(
       if (inLibrary)
         await ctx.api.sendMessage(
           chatId,
-          `${statusText("done", label.what, label.title, inLibrary)}${notInPlaylist ? "\n(not added to the playlist)" : ""}${spent}`,
+          `${statusText("done", what, label.title, inLibrary)}${notInPlaylist ? "\n(not added to the playlist)" : ""}${spent}`,
           HTML,
         );
       else if (link) await ctx.api.sendMessage(chatId, `${link}${spent}`, HTML);
