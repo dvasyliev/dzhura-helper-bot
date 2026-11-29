@@ -11,19 +11,26 @@ ENCODE_TIMEOUT = 2 * 60 * 60
 
 
 def render(
-    ass_path: str, audio: str, out: str, duration: float, *, count_in: tuple[float, list[float]] = (0.0, [])
+    ass_path: str,
+    audio: str,
+    out: str,
+    duration: float,
+    *,
+    count_in: tuple[float, list[float]] = (0.0, []),
+    widen: str = "",
 ) -> tuple[str, str]:
     """(Telegram video, full-quality video): the same file unless the full one is over Telegram's limit,
     then it is kept as «<name> (HQ).mp4» for YouTube. `audio` is "clip" for the clip's own sound, or a wav path (the music stem).
     `ass_path` sits in the song's folder, next to `clip.mp4`.
     `count_in`: (seconds of silence on the first frame before the clip, times of metronome clicks over it, one per
-    beat); `duration` includes the pause."""
+    beat); `duration` includes the pause. `widen`: the filter that makes a narrow clip landscape (frame.widen_filter)."""
     pause, clicks = count_in
     clip = os.path.abspath(os.path.join(os.path.dirname(ass_path), "clip.mp4"))
     inputs = ["-i", clip] if audio == "clip" else ["-i", clip, "-i", os.path.abspath(audio)]
     sound = "0:a" if audio == "clip" else "1:a"
     out = os.path.abspath(out)
     pad = f"tpad=start_duration={pause}:start_mode=clone," if pause else ""
+    pad += f"{widen}," if widen else ""
     ticks = [f"sine=f=1800:d=0.05,adelay={round(t * 1000)}:all=1[c{i}];" for i, t in enumerate(clicks)]
     mix = "".join(f"[c{i}]" for i in range(len(ticks)))
     sound_graph = f"[{sound}]adelay={round(pause * 1000)}:all=1[s];{''.join(ticks)}[s]{mix}amix=inputs={len(ticks) + 1}:duration=first:normalize=0[a]"

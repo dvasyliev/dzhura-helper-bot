@@ -32,6 +32,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     split_title,
     text_language,
 )
+from dzhura_helper_bot.karaoke.frame import widen_filter
 from dzhura_helper_bot.karaoke.render import render
 from dzhura_helper_bot.karaoke.subtitles import build_ass, ts
 
@@ -48,8 +49,8 @@ song = [
 ass = build_ass(song, 1280, 720, "Artist — Song")
 
 
-def make_clip(file: str) -> None:
-    """A 1 s black 320x180 clip with silent sound."""
+def make_clip(file: str, size: str = "320x180") -> None:
+    """A 1 s black clip (320x180 by default) with silent sound."""
     subprocess.run(
         [
             "ffmpeg",
@@ -58,7 +59,7 @@ def make_clip(file: str) -> None:
             "-f",
             "lavfi",
             "-i",
-            "color=c=black:s=320x180:d=1",
+            f"color=c=black:s={size}:d=1",
             "-f",
             "lavfi",
             "-i",
@@ -202,6 +203,34 @@ def test_render(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(render_module.subprocess, "run", watch)
         render(os.path.join(song, "karaoke.ass"), "clip", out, 1e-6)
         assert seen == [True, True], "a re-render keeps the old video in place until the new one is ready"
+
+
+def test_render_widens_a_square_clip() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        make_clip(os.path.join(tmp, "clip.mp4"), "180x180")
+        with open(os.path.join(tmp, "karaoke.ass"), "w") as f:
+            f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.2, 0.8)]}], 320, 180, "T"))
+        out, _ = render(
+            os.path.join(tmp, "karaoke.ass"), "clip", os.path.join(tmp, "out.mp4"), 1, widen=widen_filter(180, 180)
+        )
+        size = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v",
+                "-show_entries",
+                "stream=width,height",
+                "-of",
+                "csv=p=0",
+                out,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        assert size == "320,180"
 
 
 def test_own_lyrics() -> None:

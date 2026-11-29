@@ -24,6 +24,7 @@ warnings.filterwarnings("ignore")
 from dzhura_helper_bot.karaoke.align import ALIGNER_LANGUAGE, align  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
+from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
 from dzhura_helper_bot.karaoke.listen import listen  # noqa: E402
 from dzhura_helper_bot.karaoke.lyrics import (
     MATCH_THRESHOLD,
@@ -137,8 +138,9 @@ def run(job: Job) -> None:
     with open(os.path.join(work, "countin.json"), "w", encoding="utf-8") as f:
         json.dump({"pause": pause, "beats": beats or []}, f)
     ass_path = os.path.join(work, "karaoke.ass")
+    width, height = wide_size(meta["width"], meta["height"])  # a square clip is made landscape, with blurred sides
     with open(ass_path, "w", encoding="utf-8") as f:
-        f.write(build_ass(delay(aligned, pause), meta["width"], meta["height"], title, beats))
+        f.write(build_ass(delay(aligned, pause), width, height, title, beats))
     for name, vocals in outputs(meta, job.versions):
         out, full = render(
             ass_path,
@@ -146,6 +148,7 @@ def run(job: Job) -> None:
             os.path.join(work, f"{name}.mp4"),
             duration,
             count_in=(pause, beats or []),
+            widen=widen_filter(meta["width"], meta["height"]),
         )
         problems = verify(work, os.path.basename(full))
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
@@ -157,8 +160,8 @@ def run(job: Job) -> None:
                 "full": full,
                 "title": title,
                 "duration": duration,
-                "width": meta["width"],
-                "height": meta["height"],
+                "width": width,
+                "height": height,
             }
         )
 
