@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 warnings.filterwarnings("ignore")
 
+from dzhura_helper_bot.karaoke import align as align_module  # noqa: E402
 from dzhura_helper_bot.karaoke.align import ALIGNER_LANGUAGE, align  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
@@ -29,6 +30,7 @@ from dzhura_helper_bot.karaoke.listen import listen  # noqa: E402
 from dzhura_helper_bot.karaoke.poster import save_poster  # noqa: E402
 from dzhura_helper_bot.karaoke.lyrics import (
     MATCH_THRESHOLD,
+    Line,
     match_score,
     own_lyrics,
     parse_lrc,
@@ -40,6 +42,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     too_short,
 )  # noqa: E402
 from dzhura_helper_bot.karaoke.render import render  # noqa: E402
+from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
 from dzhura_helper_bot.karaoke.verify import verify  # noqa: E402
 
@@ -92,9 +95,40 @@ def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]
     return made
 
 
+def place_words(
+    work: str, vocals_wav: str, lines: list[Line], language: str, meta: dict, token: str | None
+) -> list[dict]:
+    """The lines with each word's time and singer: aligned.json and singers.json from the run before when their inputs
+    are the same, so a change to the look alone does not align the words or tell the singers apart again."""
+    from dzhura_helper_bot.karaoke import singers
+
+    aligned_file = os.path.join(work, "aligned.json")
+    align_key = step_key(lines, language, stamp(vocals_wav), code(align_module))
+    if remembered(work, "align", align_key) and os.path.exists(aligned_file):
+        with open(aligned_file, encoding="utf-8") as f:
+            aligned = json.load(f)  # written before the singers are marked
+    else:
+        emit({"step": "align"})
+        aligned = align(vocals_wav, lines, language)
+        with open(aligned_file, "w", encoding="utf-8") as f:
+            json.dump(aligned, f, ensure_ascii=False, indent=1)
+        remember(work, "align", align_key)
+
+    singers_file = os.path.join(work, "singers.json")
+    who = [meta["artist"], meta["track"], meta["title"], bool(token)]
+    singers_key = step_key(aligned, who, stamp(vocals_wav), code(singers))
+    if remembered(work, "singers", singers_key) and os.path.exists(singers_file):
+        with open(singers_file, encoding="utf-8") as f:
+            found = json.load(f)["lines"]
+        for ln, singer in zip(aligned, found, strict=True):
+            ln["singer"] = singer
+    elif singers.mark_singers(work, vocals_wav, aligned, meta, token):
+        remember(work, "singers", singers_key)
+    return aligned
+
+
 def run(job: Job) -> None:
     from dzhura_helper_bot.karaoke.separate import separate
-    from dzhura_helper_bot.karaoke.singers import mark_singers
 
     emit({"step": "download"})
     work, meta = fetch(job.url, job.data_dir, job.id)
@@ -133,11 +167,7 @@ def run(job: Job) -> None:
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)
 
-    emit({"step": "align"})
-    aligned = align(vocals_wav, lines, language)
-    with open(os.path.join(work, "aligned.json"), "w", encoding="utf-8") as f:
-        json.dump(aligned, f, ensure_ascii=False, indent=1)
-    mark_singers(work, vocals_wav, aligned, meta, job.genius_token)
+    aligned = place_words(work, vocals_wav, lines, language, meta, job.genius_token)
 
     emit({"step": "render"})
     title = f"{meta['artist']} — {meta['track']}" if meta["artist"] and meta["track"] else meta["title"]

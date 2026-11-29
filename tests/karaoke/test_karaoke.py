@@ -21,10 +21,13 @@ from dzhura_helper_bot.karaoke.align import (
     voiced_regions,
     voiced_span,
 )
-from dzhura_helper_bot.karaoke.karaoke import find_lyrics
+from dzhura_helper_bot.karaoke import karaoke as karaoke_module
+from dzhura_helper_bot.karaoke import singers as singers_module
+from dzhura_helper_bot.karaoke.karaoke import find_lyrics, place_words
 from dzhura_helper_bot.karaoke.countin import count_in, delay
 from dzhura_helper_bot.karaoke.fetch import find_song, outputs, song_name, video_name
 from dzhura_helper_bot.karaoke.lyrics import (
+    Line,
     match_score,
     own_lyrics,
     parse_lrc,
@@ -586,3 +589,42 @@ def test_finished_finds_videos_made_before(tmp_path):
         (str(tmp_path / "A - B (Vocals).mp4"), str(tmp_path / "A - B (Vocals) (HQ).mp4"))
     ]
     assert finished(str(tmp_path), meta, ["vocals", "music"]) is None
+
+
+def test_place_words_redoes_only_the_steps_its_change_touches(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def fake_align(vocals_wav: str, lines: list[Line], language: str) -> list[dict]:
+        calls.append("align")
+        return [{"text": ln["text"], "words": [w(ln["text"], 1.0, 2.0)]} for ln in lines]
+
+    def fake_mark(work: str, vocals_wav: str, aligned: list[dict], meta: dict, token: str | None) -> bool:
+        calls.append("singers")
+        found = [1] * len(aligned)
+        with open(os.path.join(work, "singers.json"), "w", encoding="utf-8") as f:
+            json.dump({"count": 2, "lines": found}, f)
+        for ln, singer in zip(aligned, found, strict=True):
+            ln["singer"] = singer
+        return True
+
+    monkeypatch.setattr(karaoke_module, "align", fake_align)
+    monkeypatch.setattr(singers_module, "mark_singers", fake_mark)
+    work = str(tmp_path)
+    vocals = os.path.join(work, "vocals.wav")
+    with open(vocals, "wb") as f:
+        f.write(b"voice")
+    lines: list[Line] = [{"text": "Раз", "lrc_start": None}]
+    meta = {"artist": "A", "track": "T", "title": "A - T"}
+
+    first = place_words(work, vocals, lines, "uk", meta, None)
+    assert calls == ["align", "singers"]
+    assert first[0]["singer"] == 1
+
+    assert place_words(work, vocals, lines, "uk", meta, None) == first  # nothing changed: both reused
+    assert calls == ["align", "singers"]
+
+    place_words(work, vocals, lines, "uk", {**meta, "artist": "A, B"}, None)  # who sings may change, the words did not
+    assert calls == ["align", "singers", "singers"]
+
+    place_words(work, vocals, [Line(text="Два", lrc_start=None)], "uk", meta, None)  # new lyrics: both again
+    assert calls == ["align", "singers", "singers", "align", "singers"]

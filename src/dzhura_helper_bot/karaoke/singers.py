@@ -115,16 +115,20 @@ def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int)
     return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]
 
 
-def mark_singers(work: str, vocals_wav: str, aligned: list[dict], meta: dict, token: str | None) -> None:
-    """Sets each aligned line's `singer` and keeps the split in singers.json; on any failure every line is singer 0."""
+def mark_singers(work: str, vocals_wav: str, aligned: list[dict], meta: dict, token: str | None) -> bool:
+    """Sets each aligned line's `singer` and keeps the split in singers.json; on any failure every line is singer 0
+    and it returns False."""
     try:
         k = singer_count(meta, token)
         found = assign(aligned, line_embedder(vocals_wav), k) if k > 1 else [0] * len(aligned)
     except Exception as error:  # noqa: BLE001  # the colours are optional: the video is made in one colour
         print(f"singers: {type(error).__name__}: {error}", file=sys.stderr)
         found = [0] * len(aligned)
+        made = False
     else:
         with open(os.path.join(work, "singers.json"), "w", encoding="utf-8") as f:
             json.dump({"count": k, "lines": found}, f)
+        made = True
     for ln, singer in zip(aligned, found, strict=True):
         ln["singer"] = singer
+    return made
