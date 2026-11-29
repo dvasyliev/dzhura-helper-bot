@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.18.0 (2026-11-29)
+
+### Breaking
+
+- the Telegram variables take the TELEGRAM_ prefix (a75f534)
+
+### Features
+
+- /queue lists the jobs, buttons cancel and stop them (b3257c8)
+- a running job stops with a button (c666333)
+- jobs wait in a queue instead of being refused (b9100a1)
+- errors reply to the user's message (105d56f)
+- cards and book questions reply to the user's message (d9bdfc0)
+
+### Fixes
+
+- lyrics go to their song, no cross-chat replies (5042289)
+
+### Other
+
+- update harness to 2.0.0 (16b8fdc)
+- move the research reports rule to the global CLAUDE.md (764ce15)
+- check the Bot API docs before claiming what Telegram can do (e65ef33)
+
 ## 0.17.0 (2026-11-28)
 
 ### Features
