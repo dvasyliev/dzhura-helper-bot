@@ -3,8 +3,10 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+import responses
 
 from dzhura_helper_bot.karaoke import singers
+from dzhura_helper_bot.shared import genius
 from dzhura_helper_bot.karaoke.singers import (
     artist_names,
     assign,
@@ -169,3 +171,14 @@ def test_step_failure_falls_back_to_one_colour(tmp_path, monkeypatch: pytest.Mon
     assert [ln["singer"] for ln in lines] == [0, 0]
     assert not (tmp_path / "singers.json").exists()
     assert "singers: OSError: no network" in capsys.readouterr().err
+
+
+@responses.activate
+def test_band_with_ampersand_is_one_singer() -> None:
+    song = {"id": 1, "title": "Little Lion Man", "primary_artist": {"id": 3, "name": "Mumford & Sons"}}
+    responses.get(f"{genius.API}/search", json={"response": {"hits": [{"type": "song", "result": song}]}})
+    responses.get(
+        f"{genius.API}/songs/1",
+        json={"response": {"song": {"primary_artist": song["primary_artist"], "featured_artists": []}}},
+    )
+    assert singer_count(meta("Mumford & Sons", "Little Lion Man"), "t") == 1

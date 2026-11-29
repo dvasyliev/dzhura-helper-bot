@@ -51,7 +51,8 @@ def singer_count(meta: dict, token: str | None, find: Callable[..., list[str] | 
     names = artist_names(artist)
     found = vocalists(meta.get("description", ""))  # an older meta.json has no description
     if not found and token and names and track:
-        found = find(token, names, track) or []
+        # The whole name too: «Mumford & Sons» is one band on Genius, not two names.
+        found = find(token, [artist, *names] if len(names) > 1 else names, track) or []
     return max(1, min(MAX_SINGERS, len(found or names)))
 
 
