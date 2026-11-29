@@ -11,6 +11,7 @@ LRCLIB = "https://lrclib.net/api/search"
 DURATION_TOLERANCE = 10.0
 # Share of lyrics words heard in the Whisper transcript below which the lyrics are taken as another song or version.
 MATCH_THRESHOLD = 0.37  # measured: right lyrics 0.59 (uk), 0.75 (ru), 0.98 (en); UA lyrics on the RU clip 0.15
+SHORT = 0.3  # measured: right lyrics have 0.75-2.75 of the words heard, a stub 0.03
 
 
 class Line(TypedDict):
@@ -97,12 +98,12 @@ def search(artist: str, title: str) -> list[dict] | None:
         return [] if status is not None and status < 500 and status != 429 else None
 
 
-def pick(results: list[dict], language: str, duration: float) -> dict | None:
-    """The result in `language` closest in duration (within ±10 s), synced lyrics first."""
+def pick(results: list[dict], language: str | None, duration: float) -> dict | None:
+    """The result in `language` (any, when None) closest in duration (within ±10 s), synced lyrics first."""
     fitting = [
         r
         for r in results
-        if text_language(r.get("plainLyrics") or r.get("syncedLyrics") or "") == language
+        if (language is None or text_language(r.get("plainLyrics") or r.get("syncedLyrics") or "") == language)
         and r.get("duration") is not None
         and abs(r["duration"] - duration) <= DURATION_TOLERANCE
     ]
@@ -117,3 +118,8 @@ def _words(text: str) -> set[str]:
 def match_score(lyrics: str, transcript: str) -> float:
     words = _words(lyrics)
     return len(words & _words(transcript)) / len(words) if words else 0.0
+
+
+def too_short(lyrics: str, transcript: str) -> bool:
+    """Lyrics with far fewer words than were heard: a stub of the song (a chorus only), which match_score passes."""
+    return len(re.findall(r"[^\W\d_]+", lyrics)) < SHORT * len(re.findall(r"[^\W\d_]+", transcript))

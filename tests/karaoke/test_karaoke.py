@@ -33,6 +33,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     search,
     split_title,
     text_language,
+    too_short,
 )
 from dzhura_helper_bot.karaoke.frame import widen_filter
 from dzhura_helper_bot.karaoke.render import render
@@ -126,6 +127,13 @@ def test_pick() -> None:
 def test_match_score() -> None:
     assert match_score("забудь все що було саша", "забудь все що було саша") == 1.0
     assert match_score("забудь все що було саша", "hello world") == 0.0
+
+
+def test_too_short_for_the_song() -> None:
+    heard = "ой що це коється ой зацвела шовковиця серце не заспокоїться рана ніяк не загоїться " * 3
+    assert too_short("Ой, йо-йо-йой\nОй, йо-йо-йой", heard)  # a stub of a song on LRCLIB
+    assert not too_short(heard, heard)
+    assert not too_short("раз два три", "")  # Whisper heard nothing: nothing to compare with
 
 
 def test_build_ass() -> None:
@@ -295,6 +303,24 @@ def test_find_lyrics_not_found() -> None:
     responses.get(lyrics.LRCLIB, json=[])
     meta = {"artist": "A", "track": "T", "title": "A - T", "duration": 100.0}
     assert find_lyrics(meta, "uk") is None
+
+
+@responses.activate
+def test_find_lyrics_by_the_first_of_the_credited_artists() -> None:
+    first = {"track_name": "Радіомережі", "artist_name": "O.Torvald"}
+    found = {"plainLyrics": "Радіо", "syncedLyrics": "[00:01.00] Радіо", "duration": 196.0}
+    responses.get(lyrics.LRCLIB, match=[responses.matchers.query_param_matcher(first)], json=[found])
+    responses.get(lyrics.LRCLIB, json=[])
+    meta = {"artist": "O.Torvald, Е.Галич, Д.Мизюк", "track": "Радіомережі", "title": "Радіомережі", "duration": 196.0}
+    assert find_lyrics(meta, "uk") == found
+
+
+@responses.activate
+def test_find_lyrics_in_another_language_when_whisper_misheard_it() -> None:
+    uk = {"plainLyrics": "Стала моя дівчина", "syncedLyrics": "[00:01.00] Стала моя дівчина", "duration": 166.0}
+    responses.get(lyrics.LRCLIB, json=[uk])
+    meta = {"artist": "A", "track": "T", "title": "A - T", "duration": 166.0}
+    assert find_lyrics(meta, "ru") == uk
 
 
 def test_video_name() -> None:

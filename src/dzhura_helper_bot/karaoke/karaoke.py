@@ -37,6 +37,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     search,
     split_title,
     text_language,
+    too_short,
 )  # noqa: E402
 from dzhura_helper_bot.karaoke.render import render  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
@@ -54,16 +55,19 @@ def emit(event: dict) -> None:
 
 
 def find_lyrics(meta: dict, language: str) -> dict | Literal["unreachable"] | None:
-    """LRCLIB result for the clip: by its artist/track, then by «Artist – Title» from the video title; "unreachable" when it found nothing because LRCLIB did not answer."""
-    tries = [(meta["artist"], meta["track"]), split_title(meta["title"] or "")]
-    unreachable = False
+    """LRCLIB result for the clip: by its artist/track, by the first of its credited artists, then by «Artist – Title» from the video title; "unreachable" when it found nothing because LRCLIB did not answer."""
+    first_artist = (meta["artist"] or "").split(",")[0].strip()  # LRCLIB files «A, B, C» under «A»
+    tries = [(meta["artist"], meta["track"]), (first_artist, meta["track"]), split_title(meta["title"] or "")]
+    unreachable, seen = False, []
     for artist, track in dict.fromkeys(t for t in tries if t and all(t)):
         results = search(artist, track)
         unreachable = unreachable or results is None
+        seen += results or []
         found = pick(results or [], language, meta["duration"])
         if found:
             return found
-    return "unreachable" if unreachable else None
+    # Whisper takes a Ukrainian song for Russian or English now and then: lyrics in another language come last.
+    return pick(seen, None, meta["duration"]) or ("unreachable" if unreachable else None)
 
 
 class Job(BaseModel):
@@ -103,7 +107,7 @@ def run(job: Job) -> None:
     emit({"step": "separate"})
     vocals_wav, music_wav = separate(work)
     emit({"step": "listen"})
-    heard = listen(vocals_wav, work)
+    heard = listen(vocals_wav, work, f"{meta['track'] or ''} {meta['title'] or ''}")  # the artist's script says little
     own = own_lyrics(work, job.lyrics_text, job.use_transcript, heard["lines"])
     language = (text_language(own) if own else None) or heard["language"]  # the owner's lyrics outrank Whisper's guess
     if language not in ALIGNER_LANGUAGE:
@@ -120,7 +124,10 @@ def run(job: Job) -> None:
             return emit({"need_lyrics": "not_found", "transcript": "\n".join(heard["lines"])})
         if match_score(found.get("plainLyrics") or "", heard["text"]) < MATCH_THRESHOLD:
             return emit({"need_lyrics": "mismatch", "transcript": "\n".join(heard["lines"])})
+        language = text_language(found.get("plainLyrics") or found.get("syncedLyrics") or "") or language
         lines = parse_lrc(found["syncedLyrics"]) if found.get("syncedLyrics") else parse_plain(found["plainLyrics"])
+        if too_short(" ".join(ln["text"] for ln in lines), heard["text"]):
+            return emit({"need_lyrics": "mismatch", "transcript": "\n".join(heard["lines"])})
     if not lines:
         return emit({"error": "The lyrics are empty."})
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
