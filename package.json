@@ -22,7 +22,8 @@
     "dupes": "jscpd src --threshold 0 --reporters console --format \"javascript,typescript,jsx,tsx,python\"",
     "prepare": "git config core.hooksPath .githooks",
     "deps": "depcruise src --config .dependency-cruiser.cjs --ignore-known --output-type err",
-    "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs"
+    "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
+    "env-sync": "bash .claude/checks/env-sync.sh"
   },
   "keywords": [],
   "author": "",

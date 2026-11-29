@@ -27,7 +27,7 @@ if [ -n "$node_switched" ]; then
   echo "- Node: the hooks and checks run on $(node --version) from $node_switched; node on PATH is $node_path, so run tools in Bash as PATH=\"$node_switched:\$PATH\" <command>."
 elif [ -n "$node_wanted" ] && [ -n "$node_path" ]; then
   case "${node_path#v}." in "$node_wanted."*) ;; *)
-    echo "- WARNING: node on PATH is $node_path, the project asks for $node_wanted, which nvm or fnm does not have. Hooks and checks run on $node_path."
+    echo "- WARNING: node on PATH is $node_path, the project asks for $node_wanted ($node_file), which nvm or fnm does not have. Hooks and checks run on $node_path."
   esac
 fi
 

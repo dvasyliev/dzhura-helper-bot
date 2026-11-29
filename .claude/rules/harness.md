@@ -2,7 +2,7 @@
 
 Written by the codebase-harness plugin from `.claude/harness.json`; do not edit by hand.
 
-Harness modules: core, tsc, basedpyright, prettier, feature-workflow, oxlint, ruff, file-size, knip, dependency-cruiser, vulture, deptry, dupes, vitest, pytest, commitlint, pre-commit, sync-deps, node-practices, python-practices, context7, libraries. Specs and plans are written in English.
+Harness modules: core, tsc, basedpyright, prettier, feature-workflow, oxlint, ruff, file-size, knip, dependency-cruiser, vulture, deptry, dupes, env-sync, vitest, pytest, commitlint, pre-commit, sync-deps, node-practices, python-practices, context7, libraries. Specs and plans are written in English.
 
 ## Commands
 
@@ -26,6 +26,7 @@ npm run deps:baseline   # records today's boundary violations, so only new ones 
 uv run vulture src --min-confidence 80  # unused Python code (vulture)
 uv run deptry . --experimental-namespace-package  # unused, missing and transitive Python dependencies (deptry); a folder without __init__.py counts as the project's own package
 npm run dupes           # duplicated code (jscpd)
+npm run env-sync        # the same variables in .env.example, the local env file and the code
 npm run test            # all unit tests (Vitest); `npx vitest run <file>` for one
 uv run pytest || [ $? -eq 5 ]  # all Python tests (pytest); green with none yet (exit 5, no tests collected)
 npm run prepare         # turns on the git hooks in .githooks/ (the install runs it)
