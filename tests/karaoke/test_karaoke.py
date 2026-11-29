@@ -628,3 +628,9 @@ def test_place_words_redoes_only_the_steps_its_change_touches(tmp_path, monkeypa
 
     place_words(work, vocals, [Line(text="Два", lrc_start=None)], "uk", meta, None)  # new lyrics: both again
     assert calls == ["align", "singers", "singers", "align", "singers"]
+
+
+def test_words_in_gives_nothing_when_the_window_is_too_short_for_the_text() -> None:
+    # the aligner crashes the whole process when a window has fewer frames than the text has letters
+    clip = _Clip(np.zeros((30, 1), dtype=np.float32), None, 20, "ukr", np.zeros(16000, dtype=np.float32))
+    assert clip.words_in("Тисячі людей, ти самотня теж", 0, 30, "edges") is None

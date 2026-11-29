@@ -142,13 +142,16 @@ class _Clip:
     def frames(self) -> int:
         return self.emissions.shape[0]
 
-    def words_in(self, text: str, first: int, last: int, star: str) -> list[dict]:
-        """Word timings of `text` over emission frames [first, last), in seconds of the clip."""
+    def words_in(self, text: str, first: int, last: int, star: str) -> list[dict] | None:
+        """Word timings of `text` over emission frames [first, last), in seconds of the clip; None when the window is
+        too short for the text."""
         from ctc_forced_aligner import get_alignments, get_spans, postprocess_results, preprocess_text
 
         tokens, chunks = preprocess_text(
             text, romanize=True, language=self.language, split_size="word", star_frequency=star
         )
+        if last - first < 2 * len(" ".join(tokens).split()):  # the aligner crashes the process on a window this short
+            return None
         segments, scores, blank = get_alignments(self.emissions[first:last], tokens, self.tokenizer)
         results = postprocess_results(chunks, get_spans(tokens, segments, blank), self.stride, scores)
         shift = first * self.frame
@@ -178,6 +181,8 @@ def _load_clip(vocals_wav: str, language: str) -> _Clip:
 def _full_pass(clip: _Clip, lines: list[Line]) -> list[dict]:
     """All lyrics aligned in one go over the whole clip, cut back into lines."""
     words = clip.words_in(" ".join(l["text"] for l in lines), 0, clip.frames, "segment")
+    if words is None:
+        raise ValueError("The lyrics are too long for the clip.")
     aligned, k = [], 0
     for line in lines:
         n = len(line["text"].split())
@@ -203,7 +208,10 @@ def _realign_line(clip: _Clip, aligned: list[dict], lines: list[Line], i: int, o
     last = min(int(((sung[1] + 0.3) if sung else window_end) / clip.frame), clip.frames)
     if last - first < 10:  # the line falls past the end of a shorter clip: keep the full pass's timing
         return
-    a["words"] = clip.words_in(l["text"], first, last, "edges")
+    words = clip.words_in(l["text"], first, last, "edges")
+    if words is None:  # the window is too short for the line: keep the full pass's timing
+        return
+    a["words"] = words
     print(f"re-aligned: {l['text']}", file=sys.stderr)
     if abs(a["words"][0]["start"] - l["lrc_start"] - offset) > LOST:
         span = voiced_span(clip.samples, SAMPLE_RATE, l["lrc_start"] + offset - 0.5, next_lrc + offset)
@@ -236,6 +244,9 @@ def _realign_run(clip: _Clip, aligned: list[dict], i: int, j: int) -> None:
             aligned[k]["words"] = spread(text.split(), *region)
     else:
         words = clip.words_in(" ".join(texts), int(after / clip.frame), int(before / clip.frame), "edges")
+        if words is None:
+            print(f"no room to re-align: {' / '.join(texts)}", file=sys.stderr)
+            return
         for k, text in zip(range(i, j + 1), texts, strict=True):
             n = len(text.split())
             aligned[k]["words"], words = words[:n], words[n:]
