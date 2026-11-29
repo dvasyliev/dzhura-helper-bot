@@ -27,6 +27,7 @@ dependencies = [
     "pymorphy3-dicts-uk>=2.4.1.1.1663094765",
     "pypdfium2>=5.15.2",
     "requests>=2.34.2",
+    "scikit-learn>=1.9.1",
     "spacy>=3.8.18",
     "tenacity>=9.2.1",
     "torch>=2.15.0",

@@ -1,6 +1,15 @@
 from collections.abc import Callable
 
-from dzhura_helper_bot.karaoke.singers import artist_names, singer_count, vocalists
+import numpy as np
+
+from dzhura_helper_bot.karaoke.singers import (
+    artist_names,
+    assign,
+    clusterable,
+    is_vocalization,
+    singer_count,
+    vocalists,
+)
 
 
 def meta(artist: str | None = None, track: str | None = None, title: str = "", description: str = "") -> dict:
@@ -64,3 +73,69 @@ def test_old_meta_without_description() -> None:
     m = meta("A & B", "Song")
     del m["description"]
     assert singer_count(m, None) == 2
+
+
+def line(text: str, start: float, end: float) -> dict:
+    words = text.split()
+    step = (end - start) / len(words)
+    return {
+        "text": text,
+        "start": start,
+        "end": end,
+        "words": [{"text": w, "start": start + i * step, "end": start + (i + 1) * step} for i, w in enumerate(words)],
+    }
+
+
+def rows(*vectors: list[float]) -> Callable[[list[dict]], np.ndarray]:
+    def embed(lines: list[dict]) -> np.ndarray:
+        assert len(lines) == len(vectors), "only the clusterable lines are embedded"
+        return np.array(vectors, dtype=float)
+
+    return embed
+
+
+def never(_: list[dict]) -> np.ndarray:
+    raise AssertionError("must not embed")
+
+
+def test_is_vocalization() -> None:
+    assert is_vocalization(line("Ла-ла-ла у-у", 0, 2))
+    assert is_vocalization(line("Oh oh na-na", 0, 2))
+    assert not is_vocalization(line("ой ти дівчино", 0, 2))
+
+
+def test_clusterable() -> None:
+    assert clusterable(line("ой ти дівчино", 0, 2))
+    assert not clusterable(line("ой ти дівчино", 0, 0.8)), "under 1 s"
+    assert not clusterable(line("у-у", 0, 3))
+
+
+def test_two_voices_split() -> None:
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7), line("пять шість", 8, 11), line("сім вісім", 12, 15)]
+    embed = rows([1, 0.1], [0.1, 1], [0.9, 0], [0, 0.9])
+    assert assign(lines, embed, 2) == [0, 1, 0, 1]
+
+
+def test_first_line_is_singer_zero() -> None:
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7), line("пять шість", 8, 11)]
+    assert assign(lines, rows([0, 1], [1, 0], [1, 0.1]), 2) == [0, 1, 1]
+
+
+def test_vocalization_inherits_nearest() -> None:
+    lines = [line("раз два", 0, 3), line("у-у", 3.2, 4), line("три чотири", 10, 13)]
+    assert assign(lines, rows([1, 0], [0, 1]), 2) == [0, 0, 1]
+
+
+def test_tie_takes_previous() -> None:
+    lines = [line("раз два", 0, 3), line("ла-ла", 5, 6), line("три чотири", 8, 11)]
+    assert assign(lines, rows([1, 0], [0, 1]), 2) == [0, 0, 1]
+
+
+def test_too_few_lines_is_one_singer() -> None:
+    lines = [line("раз два", 0, 3), line("у-у", 4, 5), line("ой", 6, 6.5)]
+    assert assign(lines, never, 2) == [0, 0, 0]
+
+
+def test_k_one_skips_embed() -> None:
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    assert assign(lines, never, 1) == [0, 0]

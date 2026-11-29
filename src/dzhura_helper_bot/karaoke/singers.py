@@ -3,10 +3,16 @@
 import re
 from collections.abc import Callable
 
+import numpy as np
+from sklearn.cluster import AgglomerativeClustering
+
 from dzhura_helper_bot.karaoke.lyrics import split_title
 from dzhura_helper_bot.shared.genius import find_artists
 
 MAX_SINGERS = 4  # the subtitles' palette
+MIN_LINE = 1.0  # seconds; a shorter line says too little about the voice
+# Sung sounds with no words («ла-ла», «у-у», «oh»): any voice sings them alike, so they take a neighbour's singer.
+_VOCALIZATION = re.compile(r"(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na)(?:-(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na))*")
 
 _VOCALIST = re.compile(r"^\s*vocalists?\s*:(.*)$", re.I)
 _NOT_LEAD = re.compile(r"backing|background|additional", re.I)
@@ -43,3 +49,37 @@ def singer_count(meta: dict, token: str | None, find: Callable[..., list[str] | 
     if not found and token and names and track:
         found = find(token, names, track) or []
     return max(1, min(MAX_SINGERS, len(found or names)))
+
+
+def is_vocalization(line: dict) -> bool:
+    """Whether every word of the line is a sung sound with no meaning."""
+    words = [re.sub(r"[^\w-]", "", w["text"].lower()).strip("-") for w in line["words"]]
+    return all(_VOCALIZATION.fullmatch(w) for w in words if w)
+
+
+def clusterable(line: dict) -> bool:
+    """Whether the line's voice is worth comparing: words with meaning, sung for at least a second."""
+    span = line["words"][-1]["end"] - line["words"][0]["start"]
+    return span >= MIN_LINE and not is_vocalization(line)
+
+
+def _nearest(lines: list[dict], i: int, labelled: list[int]) -> int:
+    """The labelled line closest in time to line i; the earlier one on a tie."""
+
+    def gap(j: int) -> float:
+        return max(lines[j]["start"] - lines[i]["end"], lines[i]["start"] - lines[j]["end"], 0.0)
+
+    return min(labelled, key=lambda j: (gap(j), j > i))
+
+
+def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int) -> list[int]:
+    """The singer of each line, 0..k-1, numbered in order of first appearance; `embed` gets only the clusterable lines."""
+    picked = [i for i, ln in enumerate(lines) if clusterable(ln)]
+    if k < 2 or len(picked) < k:
+        return [0] * len(lines)
+    vectors = embed([lines[i] for i in picked])
+    vectors = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    labels = AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(vectors)
+    order: dict[int, int] = {}
+    singer = {i: order.setdefault(int(label), len(order)) for i, label in zip(picked, labels, strict=True)}
+    return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]
