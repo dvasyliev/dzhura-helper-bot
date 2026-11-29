@@ -102,6 +102,11 @@ async function pressMake(api: ReturnType<typeof fakeApi>, data: string) {
 }
 
 describe("karaoke make-it button", () => {
+  it("names the job in the queue as its status does", async () => {
+    await pressMake(fakeApi(), "karaoke:make:dQw4w9WgXcQ:vocals");
+    expect(vi.mocked(startJob).mock.lastCall?.[1]).toBe("Karaoke Vocals - S");
+  });
+
   it("make-it button runs the job in the private chat", async () => {
     const api = fakeApi();
     await pressMake(api, "karaoke:make:dQw4w9WgXcQ:vocals");

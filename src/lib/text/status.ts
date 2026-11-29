@@ -51,3 +51,8 @@ export function failureText(
 export function counter(done: number, total: number, unit: string): string {
   return `${done}/${total} ${unit}`;
 }
+
+/** «Karaoke Music (EN) - Title»: a job's name in the queue, worded as its status. Plain text. */
+export function jobName(what: string, title?: string): string {
+  return title ? `${what} - ${title}` : what;
+}

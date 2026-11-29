@@ -7,7 +7,7 @@ import { bookLanguage, type BookLanguage } from "../book/language.ts";
 import { parseEpub, type Book } from "../book/epub.ts";
 import { youtubeId } from "../video/link.ts";
 import { bold, HTML, problem } from "../text/format.ts";
-import { failureText, statusText } from "../text/status.ts";
+import { failureText, jobName, statusText } from "../text/status.ts";
 import { jobSignal, startJob, stopKeyboard } from "../jobs/jobs.ts";
 import { replyToOrigin } from "../telegram/origin.ts";
 
@@ -156,5 +156,5 @@ async function startPdf(
       failureText("Reading PDF", error, name),
       replyToOrigin(chatId),
     );
-  startJob(ctx.api, `reading «${name}»`, read, stopped);
+  startJob(ctx.api, jobName("Reading PDF", name), read, stopped);
 }

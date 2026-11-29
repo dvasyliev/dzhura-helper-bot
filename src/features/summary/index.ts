@@ -5,7 +5,7 @@ import { aiMeter, reportAi, spentText } from "../../lib/claude/ai-usage.ts";
 import { statOrUndefined } from "../../lib/fs/absent.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, problem } from "../../lib/text/format.ts";
-import { statusText } from "../../lib/text/status.ts";
+import { jobName, statusText } from "../../lib/text/status.ts";
 import { jobSignal, startJob } from "../../lib/jobs/jobs.ts";
 import { z } from "zod";
 import { runPython } from "../../lib/python/python.ts";
@@ -241,7 +241,7 @@ async function run(
       if (jobSignal()?.aborted) await undo(); // the queue says it stopped
       throw error;
     });
-  startJob(api, "video summary", job, failed);
+  startJob(api, jobName(failing.what, failing.title), job, failed);
 }
 
 /** Describes video `id` (its card), unless it is described already: then the card is delivered again. */

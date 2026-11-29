@@ -19,6 +19,7 @@ import { spentText } from "../../lib/claude/ai-usage.ts";
 import {
   counter,
   failureText,
+  jobName,
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
@@ -304,7 +305,7 @@ async function start(
         { ...HTML, ...replyToOrigin(chatId) },
       )
       .then(() => {}, console.error);
-  startJob(ctx.api, "karaoke", work, stopped, onCancel);
+  startJob(ctx.api, jobName(name.what, name.title), work, stopped, onCancel);
   pending = undefined;
   if (ctx.callbackQuery && chatId !== ctx.chat?.id) {
     // Pressed in the library group: the progress goes to the private chat.

@@ -8,6 +8,7 @@ import { audiobookName, voiceBook } from "./deliver.ts";
 import {
   counter,
   failureText,
+  jobName,
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
@@ -152,13 +153,17 @@ composer.command("regen", async (ctx) => {
       )}\n\n${spentText({ ms: Date.now() - started })}`,
     );
   };
-  startJob(ctx.api, `re-voicing «${book.title}»`, regen, (error) =>
-    notify(
-      ctx.api,
-      chatId,
-      failureText(audiobookName(voice), error, book.title),
-      replyToOrigin(chatId),
-    ),
+  startJob(
+    ctx.api,
+    jobName(withLanguage("Audiobook Chapters", voice.language), book.title),
+    regen,
+    (error) =>
+      notify(
+        ctx.api,
+        chatId,
+        failureText(audiobookName(voice), error, book.title),
+        replyToOrigin(chatId),
+      ),
   );
 });
 
@@ -265,7 +270,12 @@ async function start(
       `${failureText(audiobookName(voice), error, book.title)}\n\nTo continue from here, send the book again or type its title.`,
       replyToOrigin(chatId),
     );
-  startJob(ctx.api, `voicing «${book.title}»`, voiceTodo, stopped);
+  startJob(
+    ctx.api,
+    jobName(audiobookName(voice), book.title),
+    voiceTodo,
+    stopped,
+  );
   // The choice is made; the job offers the rest of the book again when it ends.
   picking.pending = undefined;
   picking.choosing = undefined;

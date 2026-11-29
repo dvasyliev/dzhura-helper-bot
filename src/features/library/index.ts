@@ -192,7 +192,7 @@ library.command("publish", async (ctx) => {
     );
   startJob(
     ctx.api,
-    "publishing the library",
+    "Publishing the library",
     () =>
       publish(
         ctx.api,
