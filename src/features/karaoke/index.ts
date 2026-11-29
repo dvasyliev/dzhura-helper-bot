@@ -30,7 +30,7 @@ import {
   type KaraokeEvent,
   type KaraokeJob,
 } from "./pipeline.ts";
-import { youtube } from "./youtube.ts";
+import { upload, uploading } from "./upload.ts";
 import type { Version } from "../../lib/video/version.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
@@ -41,7 +41,7 @@ const STEPS = {
   lyrics: "Looking for the lyrics",
   align: "Fitting the words to the singing",
   render: "Building the video",
-  upload: "Uploading to YouTube",
+  upload: "Uploading the video",
 } satisfies Record<
   Extract<KaraokeEvent, { step: string }>["step"] | "upload",
   string
@@ -59,28 +59,8 @@ const PASTE_WAIT_MS = 1500;
 const MAX_MESSAGE_CHARS = 4000;
 const ANOTHER_SONG =
   "This button is from an earlier song. Send the link again.";
-let channel: ReturnType<typeof youtube> | undefined;
-
 export { enableGenius } from "./pipeline.ts";
-
-/** Turns on the upload to YouTube; the entry calls it when the settings have the Google client and the playlist. */
-export function enableYoutube(settings: {
-  clientId: string;
-  clientSecret: string;
-  playlistId: string;
-}): void {
-  channel = youtube({ ...settings, storeFile: "data/youtube.json" });
-  youtubeOffReason = undefined;
-}
-
-/** Why each made video is not uploaded: shown as an upload error, so the owner sees it. */
-let youtubeOffReason: string | undefined;
-
-/** Turns off the upload to YouTube; the entry calls it with the settings it lacks. */
-export function youtubeOff(missing: string[]): void {
-  channel = undefined;
-  youtubeOffReason = `The upload is off; not set: ${missing.join(", ")}`;
-}
+export { enableBunny, enableYoutube, youtubeOff } from "./upload.ts";
 
 /** What a job is called in the statuses: «Karaoke Music (EN)», «Karaoke Music + Vocals (EN)». */
 type Named = { what: string; title?: string; language?: string };
@@ -91,9 +71,9 @@ function karaokeWhat(versions: Version[], language?: string): string {
   return withLanguage(`Karaoke ${names.join(" + ")}`, language);
 }
 
-/** The step's number and the number of steps: no upload step without YouTube. */
+/** The step's number and the number of steps: no upload step without Bunny or YouTube. */
 function stepNumber(step: keyof typeof STEPS): [number, number] {
-  const steps = Object.keys(STEPS).filter((s) => channel || s !== "upload");
+  const steps = Object.keys(STEPS).filter((s) => uploading() || s !== "upload");
   return [steps.indexOf(step) + 1, steps.length];
 }
 
@@ -163,7 +143,7 @@ async function askVersion(ctx: Context, id: string) {
     .text("🎤 Vocals", "karaoke:vocals")
     .text("🎵🎤 Both", "karaoke:both");
   return ctx.reply(
-    `❓ ${bold("Which version?")}\n\n${quote([estimate({ separated: await isSeparated(id), youtube: !!channel })])}`,
+    `❓ ${bold("Which version?")}\n\n${quote([estimate({ separated: await isSeparated(id), youtube: uploading() })])}`,
     { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: keyboard },
   );
 }
@@ -275,7 +255,7 @@ async function start(
 ): Promise<void> {
   const expected = expectedMinutes({
     separated: await isSeparated(job.id),
-    youtube: !!channel,
+    youtube: uploading(),
     versions: job.versions.length,
   });
   const name = await named(job);
@@ -371,35 +351,12 @@ async function follow(
       const what = version
         ? karaokeWhat([version], label.language)
         : label.what;
-      let link: string | undefined;
-      let notInPlaylist = false;
-      if (youtubeOffReason)
-        await ctx.api.sendMessage(
-          chatId,
-          `⚠️ ${bold("Didn't upload to YouTube")}\n${escape(youtubeOffReason)}`,
-          { ...HTML, ...replyToOrigin(chatId) },
-        );
-      if (channel) {
-        await status("upload");
-        try {
-          const { url, inPlaylist } = await channel.publish(
-            {
-              file: event.full,
-              title: name,
-              description: `Original: ${job.url}`,
-            },
-            (url, code) => askLogin(ctx, chatId, url, code),
-          );
-          notInPlaylist = !inPlaylist;
-          link = `✅ ${bold(escape(name))}\n${escape(url)}${inPlaylist ? "" : "\n(not added to the playlist)"}`;
-        } catch (error) {
-          await ctx.api.sendMessage(
-            chatId,
-            `⚠️ ${bold("Didn't upload to YouTube")}\n${problem(friendly(error))}`,
-            { ...HTML, ...replyToOrigin(chatId) },
-          );
-        }
-      }
+      const { link, notInPlaylist } = await upload(
+        ctx,
+        chatId,
+        { file: event.full, title: name, original: job.url },
+        () => status("upload"),
+      );
       const spent = `\n\n${spentText({ ms: Date.now() - started })}`;
       const inLibrary = (await syncKaraoke(ctx.api))?.link(
         `${path.basename(path.dirname(event.video))}/song`,
@@ -414,22 +371,6 @@ async function follow(
       else await sendVideo(ctx, chatId, event);
     }
   }
-}
-
-/** How to log in, then the code alone, so it is easy to copy. */
-async function askLogin(
-  ctx: Context,
-  chatId: number,
-  url: string,
-  code: string,
-) {
-  await ctx.api.sendMessage(
-    chatId,
-    `🎤 ${bold("Sign in to upload to YouTube")}\nOpen ${escape(url)}, enter the code from the next message and pick the account with the channel. ` +
-      "If Google warns that the app isn't verified, press «Continue». After you sign in, the upload continues by itself.",
-    HTML,
-  );
-  await ctx.api.sendMessage(chatId, codeHtml(escape(code)), HTML);
 }
 
 /** The video itself, when there is no YouTube link to send. */

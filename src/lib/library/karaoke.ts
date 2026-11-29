@@ -7,6 +7,7 @@ import { readJsonOrUndefined } from "../fs/json.ts";
 import { bold, escape } from "../text/format.ts";
 import type { Version } from "../video/version.ts";
 import { uploads } from "../video/uploads.ts";
+import { bunnyLinks } from "../bunny/stream.ts";
 import { contentsItem, coverUrl } from "./contents.ts";
 import { withGroup } from "./group.ts";
 import type { Button, Item } from "./reconcile.ts";
@@ -45,12 +46,13 @@ const VERSIONS = Object.keys(VERSION_NAMES) as Version[];
 /** Each version's icon on its button and in the contents. */
 const VERSION_ICONS: Record<Version, string> = { music: "🎵", vocals: "🎤" };
 
-/** Where the songs, the YouTube uploads and the library state live; tests point them at a temp dir. */
-type Dirs = { karaoke: string; youtube: string; state: string };
+/** Where the songs, the YouTube and Bunny uploads and the library state live; tests point them at a temp dir. */
+type Dirs = { karaoke: string; youtube: string; bunny?: string; state: string };
 
 const DIRS: Dirs = {
   karaoke: "data/karaoke",
   youtube: "data/youtube.json",
+  bunny: "data/bunny.json",
   state: LIBRARY_FILE,
 };
 
@@ -144,23 +146,27 @@ const newest = (song: Song): number =>
   Math.max(...Object.values(song.files).map((f) => f.mtime));
 
 /** «S (Karaoke)»: a version's file name and YouTube title. */
-const versionTitle = (song: Song, version: Version): string =>
+export const versionTitle = (song: Song, version: Version): string =>
   `${song.name} (${VERSION_NAMES[version]})`;
 
-/** A version's button on the card: being made, open on YouTube, or make it (a video not on YouTube is not posted). */
+/** A version's button on the card: being made, open on Bunny Stream or YouTube, or make it (a video not uploaded is not posted). */
 function versionButton(
   song: Song,
   version: Version,
   youtube: Record<string, string>,
+  bunny: Record<string, string>,
 ): Button {
   const label = `${VERSION_ICONS[version]} ${VERSION_NAMES[version]}`;
-  const uploaded = youtube[versionTitle(song, version)];
+  const title = versionTitle(song, version);
+  const uploaded = youtube[title];
   const progress = making.get(`${song.id}:${version}`);
   if (progress !== undefined)
     return {
       text: `⏳ ${VERSION_NAMES[version]} ${progress}`,
       data: "karaoke:busy",
     };
+  const onBunny = bunny[title];
+  if (onBunny) return { text: label, url: onBunny };
   if (uploaded) return { text: label, url: `https://youtu.be/${uploaded}` };
   return makeButton(song.id, version);
 }
@@ -190,6 +196,8 @@ export function karaokeItems(
   posted: string[],
   youtube: Record<string, string>,
   link: (key: string) => string | undefined = () => undefined,
+  /** The Bunny Stream play page of each upload by title; it wins over YouTube. */
+  bunny: Record<string, string> = {},
 ): Item[] {
   const place = (song: Song): number => {
     const index = posted.findIndex((key) => key.startsWith(`${song.folder}/`));
@@ -202,7 +210,7 @@ export function karaokeItems(
   const cards = ordered.map((song): Item => {
     const key = `${song.folder}/song`;
     const text = `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}`;
-    const buttons = VERSIONS.map((v) => versionButton(song, v, youtube));
+    const buttons = VERSIONS.map((v) => versionButton(song, v, youtube, bunny));
     return song.poster
       ? { key, kind: "photo", ...song.poster, caption: text, buttons }
       : { key, kind: "text", text, preview: coverUrl(song.id), buttons };
@@ -243,6 +251,7 @@ export async function syncKaraoke(
     async (state) => {
       const all = await songs(dirs.karaoke);
       const youtube = uploads(dirs.youtube);
+      const bunny = dirs.bunny ? bunnyLinks(dirs.bunny) : {};
       await dropVideos(api, state);
       const sync = (link?: (key: string) => string | undefined) =>
         syncTopic(
@@ -255,6 +264,7 @@ export async function syncKaraoke(
             state.topics[KARAOKE_TOPIC]?.messages.map((m) => m.key) ?? [],
             youtube,
             link,
+            bunny,
           ),
           dirs.state,
           options,

@@ -1,4 +1,5 @@
 import {
+  enableBunny,
   enableGenius,
   enableYoutube,
   youtubeOff,
@@ -12,6 +13,12 @@ import { syncKaraoke } from "./lib/library/karaoke.ts";
 import { syncSummaries } from "./lib/library/summary.ts";
 
 setOwnerId(config.ownerId);
+if (config.bunnyLibraryId && config.bunnyApiKey)
+  enableBunny({
+    libraryId: config.bunnyLibraryId,
+    apiKey: config.bunnyApiKey,
+    accountKey: config.bunnyAccountKey,
+  });
 if (
   config.googleClientId &&
   config.googleClientSecret &&

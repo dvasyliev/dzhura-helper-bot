@@ -13,6 +13,11 @@ export const config = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
   /** The playlist every uploaded karaoke goes into. */
   youtubePlaylistId: process.env.YOUTUBE_PLAYLIST_ID,
+  /** Bunny Stream library for karaoke videos; when set, it is used instead of YouTube. */
+  bunnyLibraryId: process.env.BUNNY_STREAM_LIBRARY_ID,
+  bunnyApiKey: process.env.BUNNY_STREAM_API_KEY,
+  /** Bunny account API key: the bot makes and updates the karaoke page with it. */
+  bunnyAccountKey: process.env.BUNNY_API_KEY,
   /** Genius API token: who sings a song, to colour each singer's lines in karaoke duets; without it the title's names are used. */
   geniusToken: process.env.GENIUS_CLIENT_ACCESS_TOKEN,
 };

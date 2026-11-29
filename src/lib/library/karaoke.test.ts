@@ -216,6 +216,25 @@ describe("songs", () => {
     });
   });
 
+  it("opens a version on Bunny Stream rather than on YouTube", () => {
+    const items = karaokeItems(
+      [song("S", { music: file("k.mp4"), vocals: file("v.mp4") })],
+      [],
+      { "S (Karaoke)": "k", "S (Vocals)": "v" },
+      undefined,
+      { "S (Vocals)": "https://player.mediadelivery.net/play/7/g" },
+    );
+    expect(items[1]).toMatchObject({
+      buttons: [
+        { text: "🎵 Karaoke", url: "https://youtu.be/k" },
+        {
+          text: "🎤 Vocals",
+          url: "https://player.mediadelivery.net/play/7/g",
+        },
+      ],
+    });
+  });
+
   it("skips a song whose meta.json lacks what the video needs", async () => {
     const dir = await mkdtemp(join(tmpdir(), "karaoke-"));
     await mkdir(join(dir, "S"));

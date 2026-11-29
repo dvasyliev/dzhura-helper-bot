@@ -12,6 +12,7 @@
     "start": "pkill -f 'tsx.* src/[i]ndex.ts'; while pgrep -f 'tsx.* src/[i]ndex.ts' >/dev/null; do sleep 0.2; done; caffeinate -i tsx --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
     "sample": "tsx --env-file-if-exists=.env src/features/audiobook/sample.ts",
+    "karaoke:upload": "tsx --env-file-if-exists=.env src/features/karaoke/upload-all.ts",
     "check": ".claude/hooks/check-all.sh --force",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

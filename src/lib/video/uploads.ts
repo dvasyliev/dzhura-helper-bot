@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readJsonSync } from "../fs/json.ts";
 import { z } from "zod";
 
 const STORE = z.object({
@@ -11,15 +11,7 @@ export type Store = z.infer<typeof STORE>;
 
 /** The store file, or an empty store when it is missing. A file of the wrong shape throws, naming the file. */
 export function readStore(storeFile: string): Store {
-  // Sync on purpose: the YouTube store updates by read-then-write with no await in between.
-  if (!existsSync(storeFile)) return { videos: {} };
-  try {
-    return STORE.parse(JSON.parse(readFileSync(storeFile, "utf8")));
-  } catch (error) {
-    throw new Error(`${storeFile} is not a YouTube store: ${String(error)}`, {
-      cause: error,
-    });
-  }
+  return readJsonSync(storeFile, STORE, { videos: {} }, "a YouTube store");
 }
 
 /** The id of every upload by its title, from the store file; empty when it is missing. The refresh token stays inside. */
