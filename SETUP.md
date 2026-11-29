@@ -31,7 +31,7 @@ Install and run this Telegram bot (Dzhura) on my Mac by following SETUP.md. Talk
 2. Check that the Mac has Apple Silicon (`uname -m` prints arm64) and about 10 GB free. If not, stop and tell me why.
 3. Go through the Manual install steps of SETUP.md in order. After each step, run its check, and don't move on until it passes. Run long commands (the 10–30 min ffmpeg build, `npm run setup`) in the background and tell me how long to wait.
 4. Create the Telegram bot with me: I'm signed in to web.telegram.org, so you can use the browser. I type passwords and codes from my phone myself.
-5. You can't open `.env`; the project blocks it. Give me the exact lines (`BOT_TOKEN=...`, `OWNER_ID=...`) and I'll paste them in.
+5. You can't open `.env`; the project blocks it. Give me the exact lines (`TELEGRAM_BOT_TOKEN=...`, `TELEGRAM_OWNER_ID=...`) and I'll paste them in.
 6. Start the bot (`npm start`, in the background) and walk me through the check in step 4 of SETUP.md. If a feature in the menu has ⚠️, open it, install what the bot names, and restart the bot.
 7. Leave the optional parts (YouTube upload, library group) alone unless I ask. Their guides are docs/youtube-upload.md and docs/library-group.md.
 
@@ -107,8 +107,8 @@ The bot answers only this ID and ignores everyone else.
 #### 3.3. Fill in `.env`
 
 ```env
-BOT_TOKEN=1234567890:AA...
-OWNER_ID=123456789
+TELEGRAM_BOT_TOKEN=1234567890:AA...
+TELEGRAM_OWNER_ID=123456789
 ```
 
 The bot won't start without these two variables.
@@ -155,13 +155,16 @@ uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs && uv sync
 
 ```env
 # Telegram (required)
-BOT_TOKEN=
-OWNER_ID=
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_OWNER_ID=
 
 # YouTube upload for karaoke (optional, docs/youtube-upload.md)
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 YOUTUBE_PLAYLIST_ID=
+
+# Who sings each line of a karaoke duet (optional; https://genius.com/api-clients → Generate Access Token)
+GENIUS_CLIENT_ACCESS_TOKEN=
 ```
 
 ### Where things live

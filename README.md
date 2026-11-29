@@ -58,7 +58,7 @@ You need a Mac with Apple Silicon and about 6 GB for models.
 ```bash
 brew install node uv
 npm run setup   # Node and Python packages, and .env from .env.example
-# fill in BOT_TOKEN and OWNER_ID in .env
+# fill in TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env
 npm start
 ```
 

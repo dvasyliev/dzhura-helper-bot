@@ -6,8 +6,8 @@ function required(name: string): string {
 }
 
 export const config = {
-  botToken: required("BOT_TOKEN"),
-  ownerId: Number(required("OWNER_ID")),
+  botToken: required("TELEGRAM_BOT_TOKEN"),
+  ownerId: Number(required("TELEGRAM_OWNER_ID")),
   /** Google OAuth client for uploading karaoke to YouTube; without it nothing is uploaded. */
   googleClientId: process.env.GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
