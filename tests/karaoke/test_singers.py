@@ -78,10 +78,8 @@ def test_old_meta_without_description() -> None:
 def line(text: str, start: float, end: float) -> dict:
     words = text.split()
     step = (end - start) / len(words)
-    return {
+    return {  # like aligned.json: the times are only on the words
         "text": text,
-        "start": start,
-        "end": end,
         "words": [{"text": w, "start": start + i * step, "end": start + (i + 1) * step} for i, w in enumerate(words)],
     }
 

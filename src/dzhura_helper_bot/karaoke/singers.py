@@ -66,8 +66,14 @@ def clusterable(line: dict) -> bool:
 def _nearest(lines: list[dict], i: int, labelled: list[int]) -> int:
     """The labelled line closest in time to line i; the earlier one on a tie."""
 
+    def start(k: int) -> float:
+        return lines[k]["words"][0]["start"]
+
+    def end(k: int) -> float:
+        return lines[k]["words"][-1]["end"]
+
     def gap(j: int) -> float:
-        return max(lines[j]["start"] - lines[i]["end"], lines[i]["start"] - lines[j]["end"], 0.0)
+        return max(start(j) - end(i), start(i) - end(j), 0.0)
 
     return min(labelled, key=lambda j: (gap(j), j > i))
 
