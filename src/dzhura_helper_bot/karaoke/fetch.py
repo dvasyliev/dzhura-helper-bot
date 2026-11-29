@@ -25,6 +25,7 @@ class Meta(BaseModel):
     duration: float | None = None
     width: int | None = None
     height: int | None = None
+    description: str = ""  # its «Vocalist:» lines say who sings; empty in a meta.json from before
 
 
 def song_name(meta: dict) -> str:
@@ -84,6 +85,7 @@ def fetch(url: str, data_dir: str, video_id: str) -> tuple[str, dict]:
         duration=info.get("duration"),
         width=info.get("width"),
         height=info.get("height"),
+        description=info.get("description") or "",
     ).model_dump()
     with open(os.path.join(tmp, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
