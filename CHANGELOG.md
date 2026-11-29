@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.20.0 (2026-11-29)
+
+### Features
+
+- redo only the steps a change touches (e22f6b2)
+- remake the karaoke videos with npm run karaoke:remake (3c978a7)
+- dim the clip under the lyrics by half (1bc5f39)
+- show the recognised lyrics in a collapsed quote (390036f)
+- upload karaoke to Bunny Stream with a page of all songs (cbbde2b)
+- landscape poster on the library card (9954f38)
+- widen a square clip to a landscape video with blurred sides (9c3e62e)
+- name each job as its status does (b445c7c)
+- number the queue from the running job and pick the job to cancel from a menu (4432371)
+
+### Fixes
+
+- find lyrics filed under another spelling of the artist or the song (a6b2dd3)
+- skip re-aligning a line into a window too short for it (10f5a82)
+- find the lyrics of songs it missed (e9d63b4)
+- answer a button press before the slow card sync (ab9a60f)
+- skip re-aligning lines between tangled neighbours (bc3aeb7)
+- tell duet singers apart in a sung intro and in a joint Genius artist (739c982)
+- report a video not uploaded because YouTube is off (5a96f49)
+- name each video of a two-version job by its own version (d8586c6)
+
 ## 0.19.0 (2026-11-29)
 
 ### Features
