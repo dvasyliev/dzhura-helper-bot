@@ -181,7 +181,8 @@ composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
   await start(ctx, { ...awaiting, useTranscript: true });
   await clearButtons(ctx);
   const intro = `🎤 ${bold("The recognised lyrics")}\nFix them and send them back, and I'll redo the video.`;
-  const shown = escape(text);
+  // Collapsed: the lyrics are long, the message stays short until opened.
+  const shown = `<blockquote expandable>${escape(text)}</blockquote>`;
   if (shown.length <= MAX_MESSAGE_CHARS)
     return ctx.reply(`${intro}\n\n${shown}`, HTML);
   await ctx.replyWithDocument(

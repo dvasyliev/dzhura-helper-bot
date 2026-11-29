@@ -379,6 +379,28 @@ describe("karaoke lyrics of a song after another song started", () => {
   });
 });
 
+describe("karaoke recognised lyrics", () => {
+  it("shows them in a collapsed quote", async () => {
+    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
+      yield { needLyrics: "not_found", transcript: "la <la>" };
+    });
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:ccccccccccc:music");
+    await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalled());
+    const shown = fakeApi();
+    await vi.waitFor(async () => {
+      await pressButton(
+        karaoke.composer!,
+        shown,
+        "karaoke:transcript:ccccccccccc",
+      );
+      expect(shown.sendMessage.mock.lastCall?.[1]).toContain(
+        "\n\n<blockquote expandable>la &lt;la&gt;</blockquote>",
+      );
+    });
+  });
+});
+
 describe("karaoke failure of a card's job", () => {
   it("goes to the private chat without a reply to the card in the group", async () => {
     vi.mocked(startJob).mockImplementationOnce(() => {});
