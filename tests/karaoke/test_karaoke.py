@@ -11,6 +11,8 @@ import responses
 from dzhura_helper_bot.karaoke import lyrics
 from dzhura_helper_bot.karaoke import render as render_module
 from dzhura_helper_bot.karaoke.align import (
+    _Clip,
+    _realign_run,
     hold_lone_words,
     silent_runs,
     spread,
@@ -491,6 +493,15 @@ def test_silent_runs() -> None:
     assert silent_runs([line(1.0), line(15.0), line(16.0), line(8.0)], voice, 16000) == [(1, 2)], (
         "the two «Боже» past the end, together"
     )
+
+
+def test_realign_run_skips_lines_between_tangled_neighbours() -> None:
+    clip = _Clip(np.zeros((20000, 1), dtype=np.float32), None, 20, "eng", np.zeros(16000 * 400, dtype=np.float32))
+    line = lambda text, t: {"text": text, "words": [{"text": text, "start": t, "end": t + 0.5}]}  # noqa: E731
+    aligned = [line("Before", 209.6), line("Lost", 210.16), line("After", 201.87)]
+    expected = [dict(a) for a in aligned]
+    _realign_run(clip, aligned, 1, 1)  # the window would run from 210.1 back to 201.87
+    assert aligned == expected
 
 
 def test_voiced_regions() -> None:

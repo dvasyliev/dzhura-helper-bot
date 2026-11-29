@@ -16,6 +16,7 @@ LOST = (
 CRAMMED = 0.5  # a line sung in less than this share of its LRC time is squeezed into the wrong place: re-aligned
 VOICE_GAP = 0.3  # a silence longer than this ends the line's voice
 BREAK = 2.0  # a silence longer than this is a break between verses: a re-aligned line does not reach past it
+MIN_WORD = 0.1  # seconds a word needs at least: a narrower window between neighbours is not re-aligned into
 SAMPLE_RATE = 16000  # ctc-forced-aligner's load_audio
 
 
@@ -226,6 +227,9 @@ def _realign_run(clip: _Clip, aligned: list[dict], i: int, j: int) -> None:
     after = aligned[i - 1]["words"][-1]["end"] if i else 0.0
     before = aligned[j + 1]["words"][0]["start"] if j + 1 < len(aligned) else clip.frames * clip.frame
     texts = [aligned[k]["text"] for k in range(i, j + 1)]
+    if before - after < MIN_WORD * len(" ".join(texts).split()):  # tangled neighbours: untangle sorts them later
+        print(f"no room to re-align: {' / '.join(texts)}", file=sys.stderr)
+        return
     regions = voiced_regions(clip.samples, SAMPLE_RATE, after, before)
     if len(regions) == len(texts):  # one stretch of voice per line: each line goes on its own
         for k, text, region in zip(range(i, j + 1), texts, regions, strict=True):
