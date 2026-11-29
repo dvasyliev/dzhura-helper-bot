@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "sample": "tsx --env-file-if-exists=.env src/features/audiobook/sample.ts",
     "karaoke:upload": "tsx --env-file-if-exists=.env src/features/karaoke/upload-all.ts",
+    "karaoke:remake": "tsx --env-file-if-exists=.env src/features/karaoke/remake-all.ts",
     "check": ".claude/hooks/check-all.sh --force",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
