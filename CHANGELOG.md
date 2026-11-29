@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.19.0 (2026-11-29)
+
+### Features
+
+- colour duet lines by singer in the karaoke video (f8f7530)
+- colour each singer's lyric lines (db8e6f7)
+- embed each lyric line's voice with the singer-identity model (8f1f0ef)
+- split lyric lines into singers by voice clusters (695c44d)
+- count a song's performers from its description, Genius or title (1aaa7e7)
+- add a Genius client that finds a song's artists (1f75764)
+
+### Fixes
+
+- look a band named «A & B» up on Genius by its whole name (6374351)
+- find a line's nearest singer by its word times (020c2ac)
+
+### Other
+
+- name the voice tests after their module (e6c233d)
+
 ## 0.18.0 (2026-11-29)
 
 ### Breaking
