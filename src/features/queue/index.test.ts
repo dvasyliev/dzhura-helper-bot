@@ -70,7 +70,7 @@ const answers = (
     .map((c) => c.payload.text);
 
 describe("queue unit", () => {
-  it("/queue replies with the list and a Cancel button per waiting job", async () => {
+  it("/queue replies with the numbered list and one Cancel button", async () => {
     const { bot, calls, api } = setup();
     let finish!: () => void;
     startJob(
@@ -82,9 +82,10 @@ describe("queue unit", () => {
     startJob(api, "waiting", async () => {}, vi.fn());
     await bot.handleUpdate(queueCommand);
     const reply = calls.filter((c) => c.method === "sendMessage").at(-1)!;
-    expect(reply.payload.text).toContain("running");
-    expect(reply.payload.text).toContain("1. waiting");
-    expect(JSON.stringify(reply.payload.reply_markup)).toContain("job:cancel:");
+    expect(reply.payload.text).toBe("1. 🔄 running\n2. 🕒 waiting");
+    expect(reply.payload.reply_markup).toEqual({
+      inline_keyboard: [[{ text: "✖️ Cancel", callback_data: "queue:pick" }]],
+    });
     finish();
     await idle();
   });
@@ -106,25 +107,39 @@ describe("queue unit", () => {
       vi.fn(),
     );
     startJob(api, "to cancel", async () => {}, vi.fn());
-    const data = JSON.stringify(
-      (await (async () => {
-        await bot.handleUpdate(queueCommand);
-        return calls.filter((c) => c.method === "sendMessage").at(-1)!.payload
-          .reply_markup;
-      })()) as object,
-    );
-    const id = /job:cancel:(\d+)/.exec(data)![1]!;
+    const shown = "1. 🔄 busy\n2. 🕒 to cancel";
+    await bot.handleUpdate(press("queue:pick", shown));
+    const menu = calls.find((c) => c.method === "editMessageReplyMarkup")!;
+    const rows = (
+      menu.payload.reply_markup as {
+        inline_keyboard: { text: string; callback_data: string }[][];
+      }
+    ).inline_keyboard;
+    expect(rows.map((row) => row[0]!.text)).toEqual([
+      "✖️ 2. to cancel",
+      "⬅️ Back",
+    ]);
+    const id = /job:cancel:(\d+)/.exec(rows[0]![0]!.callback_data)![1]!;
+
     calls.length = 0;
-    await bot.handleUpdate(
-      press(`job:cancel:${id}`, "🔄 busy\n🕒 1. to cancel"),
-    );
+    await bot.handleUpdate(press("queue:back", shown));
+    expect(
+      calls.find((c) => c.method === "editMessageReplyMarkup")!.payload
+        .reply_markup,
+    ).toEqual({
+      inline_keyboard: [[{ text: "✖️ Cancel", callback_data: "queue:pick" }]],
+    });
+
+    calls.length = 0;
+    await bot.handleUpdate(press(`job:cancel:${id}`, shown));
     expect(answers(calls)).toEqual(["Cancelled"]);
     const refresh = calls.find(
       (c) => c.method === "editMessageText" && c.payload.message_id === 5,
     )!;
-    expect(refresh.payload.text).toBe("🔄 busy");
+    expect(refresh.payload.text).toBe("1. 🔄 busy");
+    expect(refresh.payload.reply_markup).toEqual({ inline_keyboard: [] });
     calls.length = 0;
-    await bot.handleUpdate(press(`job:cancel:${id}`, "🔄 busy"));
+    await bot.handleUpdate(press(`job:cancel:${id}`, "1. 🔄 busy"));
     expect(answers(calls)).toEqual(["Already finished"]);
     finish();
     await idle();

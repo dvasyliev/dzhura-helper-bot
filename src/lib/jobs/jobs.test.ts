@@ -75,7 +75,7 @@ describe("startJob", () => {
     expect(api.sendMessage).toHaveBeenNthCalledWith(
       1,
       7,
-      "🕒 <b>In queue · 1st</b>\nkaraoke &lt;1&gt;",
+      "🕒 <b>In queue · 2nd</b>\nkaraoke &lt;1&gt;",
       expect.objectContaining({
         parse_mode: "HTML",
         reply_parameters: {
@@ -99,7 +99,7 @@ describe("startJob", () => {
     expect(api.sendMessage).toHaveBeenNthCalledWith(
       2,
       7,
-      "🕒 <b>In queue · 2nd</b>\nthird",
+      "🕒 <b>In queue · 3rd</b>\nthird",
       expect.not.objectContaining({ reply_parameters: expect.anything() }),
     );
 
@@ -112,7 +112,7 @@ describe("startJob", () => {
       expect(api.editMessageText).toHaveBeenCalledWith(
         7,
         101,
-        "🕒 <b>In queue · 1st</b>\nthird",
+        "🕒 <b>In queue · 2nd</b>\nthird",
         expect.objectContaining({ reply_markup: expect.anything() }),
       ),
     );
@@ -120,7 +120,7 @@ describe("startJob", () => {
     await vi.waitFor(idle);
   });
 
-  it("counts places as 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st", async () => {
+  it("counts places from the running job as 2nd, 3rd, 4th, 11th, 12th, 13th, 21st", async () => {
     const { api, bot } = fakeApi();
     const first = gate();
     startJob(bot, "running", first.run, vi.fn());
@@ -130,15 +130,15 @@ describe("startJob", () => {
     const places = api.sendMessage.mock.calls.map(
       (call) => (call as unknown[])[1] as string,
     );
+    // The running job is 1st, so waiting job n is (n + 1)th.
     for (const [n, place] of [
-      [1, "1st"],
-      [2, "2nd"],
-      [3, "3rd"],
-      [4, "4th"],
-      [11, "11th"],
-      [12, "12th"],
-      [13, "13th"],
-      [21, "21st"],
+      [1, "2nd"],
+      [2, "3rd"],
+      [3, "4th"],
+      [10, "11th"],
+      [11, "12th"],
+      [12, "13th"],
+      [20, "21st"],
     ] as const)
       expect(places[n - 1]).toContain(`In queue · ${place}</b>`);
     first.finish();
@@ -197,7 +197,7 @@ describe("startJob", () => {
     await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledOnce());
     expect(api.sendMessage).toHaveBeenCalledWith(
       7,
-      "🕒 <b>In queue · 1st</b>\nfrom the card",
+      "🕒 <b>In queue · 2nd</b>\nfrom the card",
       expect.not.objectContaining({ reply_parameters: expect.anything() }),
     );
     first.finish();
@@ -296,10 +296,16 @@ describe("cancelJob", () => {
     startJob(bot, "kept", kept, vi.fn());
     await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(2));
 
-    const keyboard = queueKeyboard().inline_keyboard;
+    expect(queueKeyboard().inline_keyboard).toEqual([
+      [{ text: "✖️ Cancel", callback_data: "queue:pick" }],
+    ]);
+    const keyboard = queueKeyboard(true).inline_keyboard;
     const id = keyboard[0]![0]!;
-    expect(keyboard).toHaveLength(2);
-    expect(id.text).toBe("✖️ Cancel 1");
+    expect(keyboard.map((row) => row[0]!.text)).toEqual([
+      "✖️ 2. cancelled <x>",
+      "✖️ 3. kept",
+      "⬅️ Back",
+    ]);
     const jobId = Number(
       ("callback_data" in id ? id.callback_data : "").replace(
         "job:cancel:",
@@ -322,11 +328,11 @@ describe("cancelJob", () => {
       expect(api.editMessageText).toHaveBeenCalledWith(
         7,
         101,
-        "🕒 <b>In queue · 1st</b>\nkept",
+        "🕒 <b>In queue · 2nd</b>\nkept",
         expect.anything(),
       ),
     );
-    expect(queueText()).toBe("🔄 first\n🕒 1. kept");
+    expect(queueText()).toBe("1. 🔄 first\n2. 🕒 kept");
 
     first.finish();
     await vi.waitFor(idle);
@@ -342,7 +348,9 @@ describe("cancelJob", () => {
     await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalledOnce());
     const waitingId = Number(
       (
-        queueKeyboard().inline_keyboard[0]![0]! as { callback_data: string }
+        queueKeyboard(true).inline_keyboard[0]![0]! as {
+          callback_data: string;
+        }
       ).callback_data.replace("job:cancel:", ""),
     );
     // Ids are given in order, so the running job's id is the one before.

@@ -1,6 +1,8 @@
 import { Composer, type Context } from "grammy";
 import {
+  BACK_DATA,
   CANCEL_DATA,
+  PICK_DATA,
   STOP_DATA,
   cancelJob,
   isQueueMessage,
@@ -45,6 +47,21 @@ queue.callbackQuery(CANCEL_DATA, async (ctx) => {
     console.error("Queue: refreshing the /queue message failed:", error);
   }
 });
+
+// «✖️ Cancel» opens the menu of the waiting jobs under the list; «⬅️ Back» closes it.
+for (const [data, picking] of [
+  [PICK_DATA, true],
+  [BACK_DATA, false],
+] as const)
+  queue.callbackQuery(data, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx
+      .editMessageReplyMarkup({ reply_markup: queueKeyboard(picking) })
+      .catch((error: unknown) =>
+        // Telegram rejects an edit that changes nothing (the queue emptied meanwhile); the next /queue is current.
+        console.error("Queue: editing the /queue buttons failed:", error),
+      );
+  });
 
 queue.callbackQuery(STOP_DATA, (ctx) =>
   ctx.answerCallbackQuery({

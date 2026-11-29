@@ -19,6 +19,9 @@ export { jobSignal } from "./stop.ts";
 
 /** Callback data of the Cancel and Stop buttons; the number is the job's id. */
 export const CANCEL_DATA = /^job:cancel:(\d+)$/;
+/** Callback data of /queue's Cancel button, which opens the menu of the waiting jobs, and of the menu's Back. */
+export const PICK_DATA = "queue:pick";
+export const BACK_DATA = "queue:back";
 export const STOP_DATA = /^job:stop:(\d+)$/;
 
 type Job = {
@@ -82,7 +85,7 @@ function movePlaces(from: number): void {
       job.api.editMessageText(
         chatId,
         messageId,
-        queuedText(job, from + i + 1),
+        queuedText(job, from + i + 2),
         {
           ...HTML,
           reply_markup: cancelKeyboard(job),
@@ -149,7 +152,7 @@ export function startJob(
   };
   waiting.push(queued);
   if (!running) return runNext();
-  const text = queuedText(queued, waiting.length);
+  const text = queuedText(queued, waiting.length + 1); // the running job is 1st
   const extra = {
     ...HTML,
     ...replyToOrigin(ownerId()),
@@ -213,20 +216,26 @@ export function stopKeyboard(): InlineKeyboard | undefined {
     : new InlineKeyboard().text("⏹ Stop", `job:stop:${id}`);
 }
 
-/** «🔄 <running job>» and «🕒 1. <waiting job>» lines (HTML) for /queue, or «The queue is empty». */
+/** «1. 🔄 <running job>» and «2. 🕒 <waiting job>» lines (HTML) for /queue, or «The queue is empty». */
 export function queueText(): string {
   if (!running) return `🕒 ${bold("The queue is empty")}`;
   return [
-    `🔄 ${escape(running.name)}`,
-    ...waiting.map((job, i) => `🕒 ${i + 1}. ${escape(job.name)}`),
+    `1. 🔄 ${escape(running.name)}`,
+    ...waiting.map((job, i) => `${i + 2}. 🕒 ${escape(job.name)}`),
   ].join("\n");
 }
 
-/** A «✖️ Cancel <n>» button per waiting job, numbered as in `queueText`. */
-export function queueKeyboard(): InlineKeyboard {
-  return InlineKeyboard.from(
-    waiting.map((job, i) => [
-      InlineKeyboard.text(`✖️ Cancel ${i + 1}`, `job:cancel:${job.id}`),
+/**
+ * /queue's buttons: one «✖️ Cancel» while jobs wait; `picking`, the menu it opens, a button per waiting job numbered
+ * as in `queueText`, then «⬅️ Back».
+ */
+export function queueKeyboard(picking = false): InlineKeyboard {
+  if (!waiting.length) return InlineKeyboard.from([]);
+  if (!picking) return new InlineKeyboard().text("✖️ Cancel", PICK_DATA);
+  return InlineKeyboard.from([
+    ...waiting.map((job, i) => [
+      InlineKeyboard.text(`✖️ ${i + 2}. ${job.name}`, `job:cancel:${job.id}`),
     ]),
-  );
+    [InlineKeyboard.text("⬅️ Back", BACK_DATA)],
+  ]);
 }
