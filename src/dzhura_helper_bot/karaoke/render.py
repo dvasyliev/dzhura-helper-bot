@@ -3,7 +3,7 @@
 import os
 import subprocess
 
-BACKGROUND = "eq=brightness=-0.12:saturation=0.85"
+BACKGROUND = "drawbox=color=black@0.5:t=fill"  # a 50 % black veil over the clip, so the lyrics stand out
 LIMIT = 49 * 1024 * 1024
 AUDIO_BITRATE = 160_000
 # One x264 encode of a full-length clip on a laptop: minutes normally; 2 hours only catches a hung ffmpeg.

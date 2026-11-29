@@ -52,8 +52,8 @@ song = [
 ass = build_ass(song, 1280, 720, "Artist — Song")
 
 
-def make_clip(file: str, size: str = "320x180") -> None:
-    """A 1 s black clip (320x180 by default) with silent sound."""
+def make_clip(file: str, size: str = "320x180", color: str = "black") -> None:
+    """A 1 s clip of one colour (black, 320x180 by default) with silent sound."""
     subprocess.run(
         [
             "ffmpeg",
@@ -62,7 +62,7 @@ def make_clip(file: str, size: str = "320x180") -> None:
             "-f",
             "lavfi",
             "-i",
-            f"color=c=black:s={size}:d=1",
+            f"color=c={color}:s={size}:d=1",
             "-f",
             "lavfi",
             "-i",
@@ -241,6 +241,20 @@ def test_render_widens_a_square_clip() -> None:
             check=True,
         ).stdout.strip()
         assert size == "320,180"
+
+
+def test_render_dims_the_clip_by_half() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        make_clip(os.path.join(tmp, "clip.mp4"), color="white")
+        with open(os.path.join(tmp, "karaoke.ass"), "w") as f:
+            f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.9, 1.0)]}], 320, 180, "T"))
+        out, _ = render(os.path.join(tmp, "karaoke.ass"), "clip", os.path.join(tmp, "out.mp4"), 1)
+        frame = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+            capture_output=True,
+            check=True,
+        ).stdout
+        assert 110 < np.frombuffer(frame, np.uint8).mean() < 145, "white under a 50 % black veil is mid grey"
 
 
 def test_own_lyrics() -> None:
