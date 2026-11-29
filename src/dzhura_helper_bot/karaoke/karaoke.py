@@ -194,15 +194,15 @@ def run(job: Job) -> None:
     width, height = wide_size(meta["width"], meta["height"])  # a square clip is made landscape, with blurred sides
     with open(ass_path, "w", encoding="utf-8") as f:
         f.write(build_ass(delay(aligned, pause), width, height, title, beats))
-    for name, vocals in outputs(meta, job.versions):
-        out, full = render(
-            ass_path,
-            "clip" if vocals else music_wav,
-            os.path.join(work, f"{name}.mp4"),
-            duration,
-            count_in=(pause, beats or []),
-            widen=widen_filter(meta["width"], meta["height"]),
-        )
+    names = outputs(meta, job.versions)
+    made = render(
+        ass_path,
+        [("clip" if vocals else music_wav, os.path.join(work, f"{name}.mp4")) for name, vocals in names],
+        duration,
+        count_in=(pause, beats or []),
+        widen=widen_filter(meta["width"], meta["height"]),
+    )
+    for (name, _), (out, full) in zip(names, made, strict=True):
         problems = verify(work, os.path.basename(full))
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(problems) or "OK")

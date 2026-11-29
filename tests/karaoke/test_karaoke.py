@@ -196,12 +196,12 @@ def test_render(monkeypatch: pytest.MonkeyPatch) -> None:
         make_clip(os.path.join(song, "clip.mp4"))
         with open(os.path.join(song, "karaoke.ass"), "w") as f:
             f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.2, 0.8)]}], 320, 180, "T"))
-        out, full = render(os.path.join(song, "karaoke.ass"), "clip", os.path.join(song, "out.mp4"), 1)
+        ((out, full),) = render(os.path.join(song, "karaoke.ass"), [("clip", os.path.join(song, "out.mp4"))], 1)
         assert os.path.getsize(out) > 0, "an apostrophe in the song's folder must not break ffmpeg"
         assert out == full, "a video within Telegram's limit is also the full-quality one"
         monkeypatch.setattr(render_module, "LIMIT", 1)
-        out, full = render(
-            os.path.join(song, "karaoke.ass"), "clip", os.path.join(song, "big.mp4"), 1e-6
+        ((out, full),) = render(
+            os.path.join(song, "karaoke.ass"), [("clip", os.path.join(song, "big.mp4"))], 1e-6
         )  # a tiny duration keeps the refit bitrate positive
         assert out != full and os.path.exists(out) and os.path.exists(full), (
             "an oversized video keeps its full-quality copy for YouTube"
@@ -215,8 +215,37 @@ def test_render(monkeypatch: pytest.MonkeyPatch) -> None:
             return run(*args, **kwargs)  # pyright: ignore[reportCallIssue, reportArgumentType]
 
         monkeypatch.setattr(render_module.subprocess, "run", watch)
-        render(os.path.join(song, "karaoke.ass"), "clip", out, 1e-6)
-        assert seen == [True, True], "a re-render keeps the old video in place until the new one is ready"
+        render(os.path.join(song, "karaoke.ass"), [("clip", out)], 1e-6)
+        assert seen and all(seen), "a re-render keeps the old video in place until the new one is ready"
+
+
+def test_render_encodes_the_picture_once_for_both_versions(monkeypatch: pytest.MonkeyPatch) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        make_clip(os.path.join(tmp, "clip.mp4"))
+        music = os.path.join(tmp, "music.wav")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=440:d=1", music], check=True)
+        with open(os.path.join(tmp, "karaoke.ass"), "w") as f:
+            f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.2, 0.8)]}], 320, 180, "T"))
+        encodes: list[list[str]] = []
+        run = render_module.subprocess.run
+
+        def watch(cmd: list[str], *args: object, **kwargs: object) -> object:
+            if "libx264" in cmd:
+                encodes.append(cmd)
+            return run(cmd, *args, **kwargs)  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+        monkeypatch.setattr(render_module.subprocess, "run", watch)
+        made = render(
+            os.path.join(tmp, "karaoke.ass"),
+            [(music, os.path.join(tmp, "music.mp4")), ("clip", os.path.join(tmp, "vocals.mp4"))],
+            1,
+        )
+        assert len(encodes) == 1, "the two versions differ only in sound"
+        assert [out for out, _ in made] == [os.path.join(tmp, "music.mp4"), os.path.join(tmp, "vocals.mp4")]
+        assert all(os.path.getsize(out) > 0 for out, _ in made)
+        assert sorted(os.listdir(tmp)) == ["clip.mp4", "karaoke.ass", "music.mp4", "music.wav", "vocals.mp4"], (
+            "no picture-only files left behind"
+        )
 
 
 def test_render_widens_a_square_clip() -> None:
@@ -224,8 +253,8 @@ def test_render_widens_a_square_clip() -> None:
         make_clip(os.path.join(tmp, "clip.mp4"), "180x180")
         with open(os.path.join(tmp, "karaoke.ass"), "w") as f:
             f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.2, 0.8)]}], 320, 180, "T"))
-        out, _ = render(
-            os.path.join(tmp, "karaoke.ass"), "clip", os.path.join(tmp, "out.mp4"), 1, widen=widen_filter(180, 180)
+        ((out, _),) = render(
+            os.path.join(tmp, "karaoke.ass"), [("clip", os.path.join(tmp, "out.mp4"))], 1, widen=widen_filter(180, 180)
         )
         size = subprocess.run(
             [
@@ -252,7 +281,7 @@ def test_render_dims_the_clip_by_half() -> None:
         make_clip(os.path.join(tmp, "clip.mp4"), color="white")
         with open(os.path.join(tmp, "karaoke.ass"), "w") as f:
             f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.9, 1.0)]}], 320, 180, "T"))
-        out, _ = render(os.path.join(tmp, "karaoke.ass"), "clip", os.path.join(tmp, "out.mp4"), 1)
+        ((out, _),) = render(os.path.join(tmp, "karaoke.ass"), [("clip", os.path.join(tmp, "out.mp4"))], 1)
         frame = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
             capture_output=True,
@@ -482,8 +511,8 @@ def test_render_pause() -> None:
         make_clip(os.path.join(song, "clip.mp4"))
         with open(os.path.join(song, "karaoke.ass"), "w") as f:
             f.write(build_ass([{"text": "Раз", "words": [w("Раз", 0.7, 1.2)]}], 320, 180, "T"))
-        out, _ = render(
-            os.path.join(song, "karaoke.ass"), "clip", os.path.join(song, "out.mp4"), 1.5, count_in=(0.5, [0.1])
+        ((out, _),) = render(
+            os.path.join(song, "karaoke.ass"), [("clip", os.path.join(song, "out.mp4"))], 1.5, count_in=(0.5, [0.1])
         )
         length = lambda kind: float(
             subprocess.run(

@@ -37,7 +37,7 @@ def test_render_ffmpeg_error_surfaces(error: Exception, tmp_path: Path, monkeypa
     out = tmp_path / "out.mp4"
     out.write_bytes(b"old video")
     with pytest.raises(type(error)):
-        render(str(tmp_path / "karaoke.ass"), "clip", str(out), 1)
+        render(str(tmp_path / "karaoke.ass"), [("clip", str(out))], 1)
     assert out.read_bytes() == b"old video"
 
 
@@ -140,3 +140,30 @@ def test_check_ass_missing_marker_after_pause() -> None:
 def test_check_ass_marker_present() -> None:
     ass = ASS + event("0:00:09.00", "0:00:10.05", "Marker")
     assert check_ass(ass, [line("a", (10.0, 11.0))]) == []
+
+
+def test_separate_overlaps_the_chunks_four_times(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    seen: dict[str, object] = {}
+
+    class FakeSeparator:
+        def __init__(self, **kwargs: object) -> None:
+            seen.update(kwargs)
+
+        def load_model(self, model_filename: str) -> None: ...
+
+        def separate(self, song: str, names: dict[str, str]) -> list[str]:
+            for name in names.values():
+                (tmp_path / "stems" / f"{name}.wav").write_bytes(b"")
+            return list(names.values())
+
+    module = types.ModuleType("audio_separator.separator")
+    module.Separator = FakeSeparator  # pyright: ignore[reportAttributeAccessIssue]
+    monkeypatch.setitem(sys.modules, "audio_separator.separator", module)
+    monkeypatch.setattr(
+        separate_module.subprocess, "run", lambda *a, **k: (tmp_path / "stems" / "song.wav").write_bytes(b"")
+    )
+    separate(str(tmp_path))
+    assert seen["mdxc_params"]["overlap"] == 4, "measured: twice as fast as 8, vocals within 30 dB of it"  # pyright: ignore[reportIndexIssue]

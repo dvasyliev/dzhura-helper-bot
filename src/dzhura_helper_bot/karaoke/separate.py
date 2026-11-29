@@ -7,6 +7,8 @@ import subprocess
 # Decoding one clip to wav takes seconds; 10 minutes only catches a hung ffmpeg.
 DECODE_TIMEOUT = 10 * 60
 MODEL = "vocals_mel_band_roformer.ckpt"
+# Chunks overlap 4 times, not the default 8: measured twice as fast, the vocals within 30 dB of overlap 8 (inaudible).
+MDXC = {"segment_size": 256, "override_model_segment_size": False, "batch_size": 1, "overlap": 4, "pitch_shift": 0}
 
 
 def separate(work_dir: str) -> tuple[str, str]:
@@ -43,6 +45,7 @@ def separate(work_dir: str) -> tuple[str, str]:
         model_file_dir=os.path.join(os.path.dirname(os.path.abspath(work_dir)), "models"),
         output_dir=stems,
         output_format="WAV",
+        mdxc_params=MDXC,
     )
     separator.load_model(model_filename=MODEL)
     outputs = separator.separate(song, {"Vocals": "vocals-tmp", "Other": "music-tmp"})
