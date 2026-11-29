@@ -70,6 +70,16 @@ export function enableYoutube(settings: {
   playlistId: string;
 }): void {
   channel = youtube({ ...settings, storeFile: "data/youtube.json" });
+  youtubeOffReason = undefined;
+}
+
+/** Why each made video is not uploaded: shown as an upload error, so the owner sees it. */
+let youtubeOffReason: string | undefined;
+
+/** Turns off the upload to YouTube; the entry calls it with the settings it lacks. */
+export function youtubeOff(missing: string[]): void {
+  channel = undefined;
+  youtubeOffReason = `The upload is off; not set: ${missing.join(", ")}`;
 }
 
 /** What a job is called in the statuses: «Karaoke Music (EN)», «Karaoke Music + Vocals (EN)». */
@@ -363,6 +373,12 @@ async function follow(
         : label.what;
       let link: string | undefined;
       let notInPlaylist = false;
+      if (youtubeOffReason)
+        await ctx.api.sendMessage(
+          chatId,
+          `⚠️ ${bold("Didn't upload to YouTube")}\n${escape(youtubeOffReason)}`,
+          { ...HTML, ...replyToOrigin(chatId) },
+        );
       if (channel) {
         await status("upload");
         try {

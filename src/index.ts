@@ -1,4 +1,8 @@
-import { enableGenius, enableYoutube } from "./features/karaoke/index.ts";
+import {
+  enableGenius,
+  enableYoutube,
+  youtubeOff,
+} from "./features/karaoke/index.ts";
 import { config } from "./lib/config/config.ts";
 import { reportAiTo } from "./lib/claude/ai-usage.ts";
 import { setOwnerId } from "./lib/telegram/owner.ts";
@@ -18,17 +22,17 @@ if (
     clientSecret: config.googleClientSecret,
     playlistId: config.youtubePlaylistId,
   });
-else
-  console.warn(
-    `YouTube upload is off; not set: ${Object.entries({
-      GOOGLE_CLIENT_ID: config.googleClientId,
-      GOOGLE_CLIENT_SECRET: config.googleClientSecret,
-      YOUTUBE_PLAYLIST_ID: config.youtubePlaylistId,
-    })
-      .filter(([, v]) => !v)
-      .map(([k]) => k)
-      .join(", ")}`,
-  );
+else {
+  const unset = Object.entries({
+    GOOGLE_CLIENT_ID: config.googleClientId,
+    GOOGLE_CLIENT_SECRET: config.googleClientSecret,
+    YOUTUBE_PLAYLIST_ID: config.youtubePlaylistId,
+  })
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  youtubeOff(unset);
+  console.warn(`YouTube upload is off; not set: ${unset.join(", ")}`);
+}
 if (config.geniusToken) enableGenius(config.geniusToken);
 const missing = await missingTools();
 if (missing.size)
