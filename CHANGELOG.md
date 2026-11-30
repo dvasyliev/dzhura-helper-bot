@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 (2026-11-30)
+
+### Other
+
+- split the vocals twice as fast and encode the picture once for both versions (e21052e)
+
 ## 0.20.0 (2026-11-29)
 
 ### Features
