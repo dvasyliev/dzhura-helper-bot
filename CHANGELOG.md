@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 (2026-12-01)
+
+### Features
+
+- summarise a sent recording in its own topic (e521859)
+
 ## 0.20.1 (2026-11-30)
 
 ### Other
