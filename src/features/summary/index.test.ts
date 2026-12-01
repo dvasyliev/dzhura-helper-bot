@@ -147,6 +147,23 @@ describe("the card's menus", () => {
     expect(answered(api)).toContain("Make a summary first");
   });
 
+  it("opens the menu of a recording, whose id is Telegram's file id", async () => {
+    const dir = await english(["brief.md"], { level: "brief", language: "uk" });
+    vi.mocked(findVideo).mockResolvedValue({
+      dir,
+      info: {
+        id: "AgADrecording1",
+        title: "R",
+        categories: [],
+        chapters: [],
+        source: "audio",
+      },
+    });
+    expect(await press("summary:back:AgADrecording1")).toEqual([
+      [["📝 Summary", "🎧 Audio"]],
+    ]);
+  });
+
   it("answers a button of an earlier layout as outdated", async () => {
     const api = pressApi();
     await press("summary:lang:brief:lecture0000:en", api);

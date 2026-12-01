@@ -42,26 +42,47 @@ export function linkTimes(md: string, id: string): string {
   });
 }
 
-/** A level's .md file: title, level, channel and link, then Claude's reply with linked times. */
+/** What is summarised: a YouTube video, or a sent recording (`source: "audio"`). */
+type Source = VideoInfo & { source?: "audio" };
+
+/**
+ * A level's .md file: title, level, channel and link, then Claude's reply with linked times. A recording has no link:
+ * no link line, and its times stay plain.
+ */
 export function levelMarkdown(
-  info: VideoInfo,
+  info: Source,
   id: string,
   level: keyof (typeof LEVEL_NAMES)["uk"],
   reply: string,
   language: Language = "uk",
 ): string {
+  const head = `# ${info.title}\n\n## ${LEVEL_NAMES[language][level]}\n\n`;
+  if (info.source === "audio") return `${head}${reply.trim()}\n`;
   const source = [info.channel, videoUrl(id)].filter(Boolean).join(" · ");
-  return `# ${info.title}\n\n## ${LEVEL_NAMES[language][level]}\n\n${source}\n\n${linkTimes(reply.trim(), id)}\n`;
+  return `${head}${source}\n\n${linkTimes(reply.trim(), id)}\n`;
 }
 
-/** Asks Claude for one level of the summary of `transcript` in `language`; returns its reply. */
+/** A recording's description from Claude: the title on its first line, then the paragraphs; no title in a single paragraph. */
+export function splitTitle(reply: string): { title?: string; about: string } {
+  const [first, ...rest] = reply.trim().split(/\n\s*\n/);
+  const title = first
+    ?.replace(/^#+\s*/, "")
+    .replace(/^[«"'“]+|[»"'”]+$/g, "")
+    .trim();
+  if (!rest.length || !title) return { about: reply.trim() };
+  return { title, about: rest.join("\n\n").trim() };
+}
+
+/** Asks Claude for one level of the summary of `transcript` in `language`; returns its reply. A recording's description also titles it. */
 export function writeLevel(
   level: Level,
-  info: VideoInfo,
+  info: Source,
   transcript: string,
   run: typeof runClaude = runClaude,
   language: Language = "uk",
 ): Promise<string> {
-  const prompt = fileURLToPath(new URL(`prompt-${level}.md`, import.meta.url));
+  const name =
+    level === "about" && info.source === "audio" ? "about-audio" : level;
+  const prompt = fileURLToPath(new URL(`prompt-${name}.md`, import.meta.url));
   return run(prompt, summaryInput(info, transcript, language));
 }

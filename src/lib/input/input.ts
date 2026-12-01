@@ -25,7 +25,9 @@ export function linkInput(text: string): Input | undefined {
   return url ? { kind: "link", url } : undefined;
 }
 
-const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024; // Telegram Bot API getFile limit
+export const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024; // Telegram Bot API getFile limit
+/** The reply to a file over MAX_DOWNLOAD_BYTES. */
+export const TOO_BIG = `⚠️ ${bold("The file is over 20 MB")}\nTelegram doesn't let bots download it.`;
 const NO_CHAPTER = `⚠️ ${bold("Found no chapter with text in the book")}`;
 const SCAN = `⚠️ ${bold("This PDF looks like a scan")}\nI can read only PDFs with a text layer for now.`;
 
@@ -50,10 +52,7 @@ export async function receiveBook(
   const type = isBookFile(name);
   if (!doc || !type) return false;
   if ((doc.file_size ?? 0) > MAX_DOWNLOAD_BYTES) {
-    await ctx.reply(
-      `⚠️ ${bold("The file is over 20 MB")}\nTelegram doesn't let bots download it.`,
-      { ...HTML, ...replyToOrigin(ctx.chat!.id) },
-    );
+    await ctx.reply(TOO_BIG, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
     return true;
   }
   try {
@@ -96,7 +95,8 @@ export function bookInput(
   };
 }
 
-async function download(ctx: Context): Promise<Buffer> {
+/** The file of the message in `ctx`, up to MAX_DOWNLOAD_BYTES. */
+export async function download(ctx: Context): Promise<Buffer> {
   const file = await ctx.getFile();
   const res = await fetch(
     `https://api.telegram.org/file/bot${ctx.api.token}/${file.file_path}`,

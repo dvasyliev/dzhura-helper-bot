@@ -1,9 +1,10 @@
 import type { Api } from "grammy";
-import { mkdir, mkdtemp, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { saveState } from "./state.ts";
+import { syncDirs, video } from "./summary.testing.ts";
 import {
   audioMenu,
   findVideo,
@@ -20,25 +21,6 @@ import {
 } from "./summary.ts";
 
 vi.mock("../telegram/owner.ts", () => ({ ownerId: () => 7 }));
-
-async function video(
-  root: string,
-  id: string,
-  title: string,
-  at: number,
-  levels: string[] = [],
-  language?: string,
-) {
-  const dir = join(root, `Channel - ${id}`);
-  await mkdir(dir, { recursive: true });
-  await writeFile(
-    join(dir, "meta.json"),
-    JSON.stringify({ id, title, categories: [], chapters: [], language }),
-  );
-  await writeFile(join(dir, "about.md"), "Про що.\n\nЩо каже.\n");
-  await utimes(join(dir, "about.md"), at, at);
-  for (const level of levels) await writeFile(join(dir, `${level}.md`), "x");
-}
 
 describe("video folders", () => {
   it("names a folder «Channel - Title», safe as a file name, like the karaoke songs", () => {
@@ -318,12 +300,6 @@ describe("summaryItems", () => {
     expect(await at("aaaaaaaaaaa/audio")).toHaveProperty("text", "🎧 Audio");
   });
 });
-
-/** A temp folder's summary root and library state file. */
-async function syncDirs() {
-  const root = await mkdtemp(join(tmpdir(), "summary-sync-"));
-  return { summary: join(root, "summary"), state: join(root, "library.json") };
-}
 
 describe("syncSummaries", () => {
   it("moves the brief messages into the slots and deletes the detailed ones, keeping every other message in place", async () => {

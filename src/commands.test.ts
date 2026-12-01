@@ -14,6 +14,7 @@ describe("menuCommands", () => {
       "epub",
       "karaoke",
       "summary",
+      "audio_summary",
       "publish",
       "queue",
     ]);

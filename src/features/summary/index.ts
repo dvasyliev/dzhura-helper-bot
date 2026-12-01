@@ -7,8 +7,6 @@ import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, problem } from "../../lib/text/format.ts";
 import { jobName, statusText } from "../../lib/text/status.ts";
 import { jobSignal, startJob } from "../../lib/jobs/jobs.ts";
-import { z } from "zod";
-import { runPython } from "../../lib/python/python.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import {
   summaryVoices,
@@ -26,7 +24,7 @@ import {
   type FileLevel,
   isMaking,
   levelFile as levelText,
-  newVideoDir,
+  renameVideoDir,
   setMaking,
   showSummary,
   shownSummary,
@@ -41,24 +39,22 @@ import {
 } from "../../lib/library/summary.ts";
 import { LimitError, runClaude } from "../../lib/claude/claude.ts";
 import type { Feature } from "../../lib/feature/types.ts";
-import { isMusic, videoInfo, type VideoInfo } from "../../lib/video/info.ts";
+import { isMusic, videoInfo } from "../../lib/video/info.ts";
 import { deliver, deliverLater, type Delivered } from "./deliver.ts";
 import { speech } from "./speech.ts";
+import { prepare } from "./transcript.ts";
 import { status, type Line } from "./status.ts";
-import { levelMarkdown, writeLevel, type Level } from "./summarize.ts";
+import {
+  levelMarkdown,
+  splitTitle,
+  writeLevel,
+  type Level,
+} from "./summarize.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
-
-const TRANSCRIPT = "transcript.txt";
-/** What dzhura_helper_bot.summary.transcript prints: «whisper» before it listens, how far it has listened, then where
- * the text came from. */
-const TRANSCRIPT_EVENT = z.union([
-  z.object({ step: z.literal("whisper") }),
-  z.object({ progress: z.number() }),
-  z.object({ source: z.string() }),
-]);
 
 /** The description's name in the status; a summary's comes from its version (see versionName). */
 const DESCRIPTION = "Video Description";
+const AUDIO_DESCRIPTION = "Audio Description";
 
 /** How an operation is named in the AI usage history. */
 const OPERATIONS: Record<Level, string> = {
@@ -67,7 +63,8 @@ const OPERATIONS: Record<Level, string> = {
   detailed: "📖 Detailed summary",
 };
 
-const ID = "([\\w-]{11})";
+/** A YouTube video's id (11 characters), or a sent recording's Telegram file_unique_id; callback data holds 64 bytes. */
+const ID = "([\\w-]{11,39})";
 
 type Button = { text: string; data: string };
 
@@ -182,41 +179,6 @@ export const summary: Feature = {
   },
 };
 
-/** The video's folder, metadata and transcript, read once into that folder. */
-async function prepare(
-  id: string,
-  line: Line,
-): Promise<{ dir: string; info: VideoInfo; transcript: string }> {
-  const found = await findVideo(id);
-  let dir = found?.dir;
-  let info: VideoInfo | undefined = found?.info;
-  if (!dir || !info) {
-    info = await videoInfo(id);
-    if (!info) throw new Error("Couldn't read the video on YouTube");
-    dir = await newVideoDir(id, info);
-  }
-  line.title(info.title);
-  await line.step("Transcript");
-  if (!(await statOrUndefined(path.join(dir, TRANSCRIPT))))
-    for await (const event of runPython(
-      "dzhura_helper_bot.summary.transcript",
-      { id, dir },
-      { schema: TRANSCRIPT_EVENT, background: true },
-    ))
-      if ("step" in event)
-        await line.step("Transcript", "No subtitles, listening to the video…");
-      else if ("progress" in event)
-        await line.step(
-          "Transcript",
-          `No subtitles, listening to the video… ${event.progress}%`,
-        );
-  return {
-    dir,
-    info,
-    transcript: await readFile(path.join(dir, TRANSCRIPT), "utf8"),
-  };
-}
-
 /** Runs `work` as a job (now or after the jobs queued before it), telling the owner when it fails; `undo` also on a stop. */
 async function run(
   api: Api,
@@ -244,19 +206,30 @@ async function run(
   startJob(api, jobName(failing.what, failing.title), job, failed);
 }
 
-/** Describes video `id` (its card), unless it is described already: then the card is delivered again. */
-async function describe(api: Api, id: string): Promise<void> {
+/**
+ * Describes video or recording `id` (its card), unless it is described already: then the card is delivered again. A
+ * recording's folder (see audio_summary) is made before.
+ */
+export async function describe(api: Api, id: string): Promise<void> {
   const found = await findVideo(id);
   if (found && (await statOrUndefined(path.join(found.dir, ABOUT_MD))))
     return deliverLater(api, id, ["about"]);
-  await run(api, async () => {
-    const line = await status(api);
-    try {
-      await write(api, id, "about", "uk", line);
-    } finally {
-      await line.done();
-    }
-  });
+  const audio = found?.info.source === "audio";
+  await run(
+    api,
+    async () => {
+      const line = await status(api);
+      try {
+        await write(api, id, "about", "uk", line);
+      } finally {
+        await line.done();
+      }
+    },
+    undefined,
+    audio
+      ? { what: AUDIO_DESCRIPTION, title: found.info.title }
+      : { what: DESCRIPTION },
+  );
 }
 
 /**
@@ -369,20 +342,38 @@ async function write(
   line: Line,
 ): Promise<void> {
   const level: Level = what === "about" ? "about" : what.level;
-  const name = what === "about" ? DESCRIPTION : versionName(what, "Summary");
   const meter = aiMeter();
   let title = id;
+  let name = what === "about" ? DESCRIPTION : versionName(what, "Summary");
+  let operation = OPERATIONS[level];
   try {
-    const { dir, info, transcript } = await prepare(id, line);
+    const prepared = await prepare(id, line);
+    const { info, transcript } = prepared;
+    let { dir } = prepared;
+    const audio = info.source === "audio";
+    if (audio && what === "about") {
+      name = AUDIO_DESCRIPTION;
+      operation = "📝 Audio description";
+    }
     title = info.title;
     await line.step(name);
-    const reply = await writeLevel(
+    let reply = await writeLevel(
       level,
       info,
       transcript,
       (prompt, input) => runClaude(prompt, input, meter.add),
       language,
     );
+    if (audio && what === "about") {
+      // The recording is titled from what it says; its folder takes the title.
+      const split = splitTitle(reply);
+      reply = split.about;
+      if (split.title) {
+        title = split.title;
+        line.title(title);
+        dir = await renameVideoDir(dir, { ...info, title });
+      }
+    }
     await writeFile(
       what === "about"
         ? path.join(dir, ABOUT_MD)
@@ -404,7 +395,7 @@ async function write(
     false,
   );
   const label = language === "uk" ? "" : ` (${language.toUpperCase()})`;
-  const record = meter.record(`${OPERATIONS[level]}${label} · ${title}`, link);
+  const record = meter.record(`${operation}${label} · ${title}`, link);
   await line.finish(name, link, spentText(record));
   await reportAi(record, { message: false });
 }

@@ -13,9 +13,15 @@ export function videoUrl(id: string): string {
   return `https://youtu.be/${id}`;
 }
 
-/** The message: title, link and as many of the description's paragraphs as fit. */
-export function aboutMessage(title: string, id: string, about: string): string {
-  let text = `📝 ${bold(escape(title))}\n${videoUrl(id)}`;
+/** The message: title, the video's link (a sent recording, without `id`, has none) and as many of the description's paragraphs as fit. */
+export function aboutMessage(
+  title: string,
+  about: string,
+  id?: string,
+): string {
+  let text = id
+    ? `📝 ${bold(escape(title))}\n${videoUrl(id)}`
+    : `🎙 ${bold(escape(title))}`;
   for (const paragraph of about.split(/\n\s*\n/)) {
     const part = `\n\n${escape(paragraph.trim())}`;
     if (!paragraph.trim()) continue;

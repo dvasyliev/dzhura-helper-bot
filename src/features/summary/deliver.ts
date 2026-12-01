@@ -1,5 +1,7 @@
 import { InputFile, type Api } from "grammy";
+import path from "node:path";
 import {
+  findVideo,
   SUMMARY_DIR,
   summaryItems,
   syncSummaries,
@@ -16,8 +18,7 @@ export type Delivered = "about" | "summary" | "audio";
 /** Delivers `what` of video `id` without waiting: a button's answer must not wait for the topic's sync. */
 export function deliverLater(api: Api, id: string, what: Delivered[]): void {
   void (async () => {
-    for (const part of what)
-      await deliver(api, ownerId(), id, part, SUMMARY_DIR);
+    for (const part of what) await deliver(api, ownerId(), id, part);
   })().catch((error: unknown) =>
     console.error(`Delivering summary ${id} failed:`, error),
   );
@@ -33,7 +34,7 @@ export async function deliver(
   chatId: number,
   id: string,
   what: Delivered,
-  root = SUMMARY_DIR,
+  root?: string,
   announce = true,
 ): Promise<string | undefined> {
   const key = `${id}/${what}`;
@@ -44,8 +45,15 @@ export async function deliver(
       await notify(api, chatId, `✅ ${bold("Done")} → ${escape(link)}`);
     return link;
   }
+  // Without `root`, the root of the video or recording `id`.
+  const found = root ? undefined : await findVideo(id);
+  const items = await summaryItems(
+    root ?? (found ? path.dirname(found.dir) : SUMMARY_DIR),
+    undefined,
+    found?.info.source,
+  );
   // A slot still a placeholder has nothing to send.
-  const own = (await summaryItems(root)).filter(
+  const own = items.filter(
     (i) => i.key === key && (what === "about" || i.kind !== "text"),
   );
   for (const item of own)

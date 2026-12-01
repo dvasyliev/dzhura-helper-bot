@@ -3,9 +3,10 @@
 YouTube's automatic subtitles are used only for a video over LONG_SECONDS: Whisper hears better and keeps the
 punctuation, but on hours of audio it takes many minutes, and the summary does well without commas.
 
-Reads a JSON job from stdin: {"id": YouTube video id, "dir": folder to work in}.
+Reads a JSON job from stdin: {"id": YouTube video id, "dir": folder to work in}, or {"file": a sent recording, "dir"}:
+a recording is always heard by Whisper and stays where it is.
 Prints {"step": "whisper"} before listening with Whisper, {"progress": percent} while it listens, then
-{"source": "subtitles" | "automatic" | "whisper"}.
+{"source": "subtitles" | "automatic" | "whisper"}, with "language" (what Whisper heard) for a recording.
 transcript.txt has one line per ~30 seconds: «[m:ss] text».
 """
 
@@ -27,7 +28,8 @@ LONG_SECONDS = 3600
 
 
 class Job(BaseModel):
-    id: str
+    id: str | None = None
+    file: str | None = None
     dir: str
 
 
@@ -141,8 +143,6 @@ def from_subtitles(url: str, work: str) -> tuple[list[str], str] | None:
 
 
 def from_whisper(url: str, work: str) -> list[str]:
-    import mlx_whisper
-
     with yt_dlp.YoutubeDL(
         {
             **YOUTUBE_OPTIONS,
@@ -153,22 +153,42 @@ def from_whisper(url: str, work: str) -> list[str]:
     ) as ydl:
         ydl.download([url])
     audio = glob.glob(os.path.join(work, "audio.*"))[0]
-    tqdm.tqdm = Progress  # mlx_whisper draws its bar with tqdm.tqdm, shown only with verbose=False
     try:
-        # Without the previous text as a prompt, Whisper does not get stuck repeating one phrase on long audio.
-        result = mlx_whisper.transcribe(
-            audio, path_or_hf_repo=WHISPER_MODEL, verbose=False, condition_on_previous_text=False
-        )
+        return whisper_lines(audio)[0]
     finally:
         os.remove(audio)
+
+
+def whisper_lines(audio: str) -> tuple[list[str], str | None]:
+    """What Whisper hears in `audio` as transcript lines, and the language it heard."""
+    import mlx_whisper
+
+    tqdm.tqdm = Progress  # mlx_whisper draws its bar with tqdm.tqdm, shown only with verbose=False
+    # Without the previous text as a prompt, Whisper does not get stuck repeating one phrase on long audio.
+    result = mlx_whisper.transcribe(
+        audio, path_or_hf_repo=WHISPER_MODEL, verbose=False, condition_on_previous_text=False
+    )
     segments = cast(list[dict[str, Any]], result["segments"])
-    return group_lines([(float(s["start"]), str(s["text"]).strip()) for s in segments if str(s["text"]).strip()])
+    lines = group_lines([(float(s["start"]), str(s["text"]).strip()) for s in segments if str(s["text"]).strip()])
+    language = result.get("language")
+    return lines, language if isinstance(language, str) else None
+
+
+def write_transcript(work: str, lines: list[str]) -> None:
+    with open(os.path.join(work, "transcript.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 def main() -> None:
     job = Job.model_validate_json(sys.stdin.read())
     work = job.dir
     os.makedirs(work, exist_ok=True)
+    if job.file:
+        print(json.dumps({"step": "whisper"}), flush=True)
+        lines, language = whisper_lines(job.file)
+        write_transcript(work, lines)
+        print(json.dumps({"source": "whisper", "language": language}), flush=True)
+        return
     url = f"https://www.youtube.com/watch?v={job.id}"
     found = from_subtitles(url, work)
     if found:
@@ -177,8 +197,7 @@ def main() -> None:
         print(json.dumps({"step": "whisper"}), flush=True)
         lines = from_whisper(url, work)
         source = "whisper"
-    with open(os.path.join(work, "transcript.txt"), "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    write_transcript(work, lines)
     print(json.dumps({"source": source}), flush=True)
 
 

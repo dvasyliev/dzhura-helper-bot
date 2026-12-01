@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   levelMarkdown,
   linkTimes,
+  splitTitle,
   summaryInput,
   writeLevel,
 } from "./summarize.ts";
@@ -68,7 +69,45 @@ describe("levelMarkdown", () => {
   });
 });
 
+describe("levelMarkdown of a recording", () => {
+  it("has no link line and keeps its times plain", () => {
+    expect(
+      levelMarkdown(
+        { ...INFO, channel: undefined, source: "audio" },
+        "AgADrecording1",
+        "brief",
+        "- Думка. [1:05]\n",
+      ),
+    ).toBe("# Big <Talk>\n\n## Стисло\n\n- Думка. [1:05]\n");
+  });
+});
+
+describe("splitTitle", () => {
+  it("takes the first line as the title, without # and quotes", () => {
+    expect(splitTitle("Назва\n\nАбзац 1\n\nАбзац 2\n")).toEqual({
+      title: "Назва",
+      about: "Абзац 1\n\nАбзац 2",
+    });
+    expect(splitTitle("# «Назва»\n\nА")).toEqual({
+      title: "Назва",
+      about: "А",
+    });
+  });
+
+  it("gives no title for a reply of one paragraph", () => {
+    expect(splitTitle("Лише абзац.")).toEqual({ about: "Лише абзац." });
+  });
+});
+
 describe("writeLevel", () => {
+  it("describes a recording with its own prompt", async () => {
+    const run = vi.fn(async (_prompt: string, _input: string) => "reply");
+    await writeLevel("about", { ...INFO, source: "audio" }, "[0:00] hi", run);
+    expect(run.mock.calls[0]![0]).toMatch(/prompt-about-audio\.md$/);
+    await writeLevel("brief", { ...INFO, source: "audio" }, "[0:00] hi", run);
+    expect(run.mock.calls[1]![0]).toMatch(/prompt-brief\.md$/);
+  });
+
   it("asks Claude with the level's prompt", async () => {
     const run = vi.fn(async (_prompt: string, _input: string) => "reply");
     expect(await writeLevel("detailed", INFO, "[0:00] hi", run)).toBe("reply");

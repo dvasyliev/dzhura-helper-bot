@@ -1,7 +1,11 @@
+import io
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
+from dzhura_helper_bot.summary import transcript
 from dzhura_helper_bot.summary.transcript import (
     Progress,
     choose_automatic,
@@ -58,3 +62,17 @@ def test_progress_prints_each_whole_percent_once(capsys: pytest.CaptureFixture[s
         bar.update(100)
     printed = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert printed == [{"progress": 1}, {"progress": 50}, {"progress": 100}]
+
+
+def test_main_transcribes_a_local_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "source.ogg"
+    source.write_bytes(b"x")
+    monkeypatch.setattr(transcript, "whisper_lines", lambda audio: (["[0:00] hi"], "en"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"file": str(source), "dir": str(tmp_path)})))
+    transcript.main()
+    assert (tmp_path / "transcript.txt").read_text(encoding="utf-8") == "[0:00] hi\n"
+    printed = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert printed == [{"step": "whisper"}, {"source": "whisper", "language": "en"}]
+    assert source.exists()

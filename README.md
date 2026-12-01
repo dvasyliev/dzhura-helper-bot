@@ -31,13 +31,17 @@
   <a href="#contributing"><b>Contributing</b></a>
 </p>
 
-A personal Telegram bot that runs on your own Mac. It sums up YouTube videos, translates and voices books, and makes karaoke from songs. It answers only its owner.
+A personal Telegram bot that runs on your own Mac. It sums up YouTube videos and recordings, translates and voices books, and makes karaoke from songs. It answers only its owner.
 
 ## Features
 
 ### 📝 YouTube video → Summary → Voice-over
 
 Send a link to a YouTube video and get a summary in Ukrainian (and in English for an English video), brief or detailed, with times that link to that moment of the video. Then have it voiced: a woman's or a man's voice reads it to you.
+
+### 🎙 Recording → Summary → Voice-over
+
+Send a voice message, an audio or a video (up to 20 MB). Whisper writes down what is said on the Mac, Claude gives it a title and a description, and the same summaries and voice-over as for a YouTube video are a button away.
 
 ### 📚 Book → Translation → Audiobook
 

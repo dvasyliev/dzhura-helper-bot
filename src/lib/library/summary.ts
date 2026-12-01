@@ -1,18 +1,23 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Api } from "grammy";
 import { z } from "zod";
 import type { Language } from "../book/language.ts";
-import { readdirEntriesOrEmpty, statOrUndefined } from "../fs/absent.ts";
+import { statOrUndefined } from "../fs/absent.ts";
 import { readJsonOrUndefined } from "../fs/json.ts";
-import { MAX_NAME_CHARS, safeFilename } from "../shelf/names.ts";
+import { safeFilename } from "../shelf/names.ts";
 import { bold, escape } from "../text/format.ts";
 import { stamp } from "../text/eta.ts";
 import { statusText, withLanguage } from "../text/status.ts";
 import { summaryVoices, voiceLabel, type Voice } from "../tts/voice.ts";
 import { aboutMessage } from "../video/summary.ts";
-import { VIDEO_INFO, type VideoInfo } from "../video/info.ts";
 import { contentsItem, coverUrl } from "./contents.ts";
+import {
+  ABOUT_MD,
+  AUDIO_SUMMARY_DIR,
+  SUMMARY_DIR,
+  videoFolders,
+} from "./summary.folders.ts";
 import { withGroup } from "./group.ts";
 import type { Item } from "./reconcile.ts";
 import { LIBRARY_FILE, type LibraryState } from "./state.ts";
@@ -25,69 +30,19 @@ import {
 
 const SUMMARY_TOPIC = "summary";
 const TOPIC = { name: "Summary", icon: TOPIC_ICONS.summary };
+const AUDIO_TOPIC_KEY = "audio-summary";
+const AUDIO_TOPIC = { name: "Audio summary", icon: TOPIC_ICONS.audioSummary };
 
-/**
- * One folder per video, «Channel - Title» like the karaoke songs: meta.json (its VideoInfo and YouTube id),
- * transcript.txt, about.md, and brief.md, detailed.md once asked for.
- */
-export const SUMMARY_DIR = "data/summary";
-const META_JSON = "meta.json";
-export const ABOUT_MD = "about.md";
-
-/** A video folder's meta.json: the folder is found by the id in it. */
-const SUMMARY_META = VIDEO_INFO.extend({ id: z.string() });
-type SummaryMeta = z.infer<typeof SUMMARY_META>;
-
-/** «Channel - Title», or the title alone; safe as a folder name. */
-export function videoFolderName(info: VideoInfo): string {
-  const name = info.channel ? `${info.channel} - ${info.title}` : info.title;
-  // A leading «.» would hide the folder.
-  return safeFilename(name)
-    .replace(/^[. ]+|[. ]+$/g, "")
-    .slice(0, MAX_NAME_CHARS)
-    .trim();
-}
-
-/** Each video folder in `root` with its meta.json; folders without a valid one are left out. */
-async function videoFolders(
-  root: string,
-): Promise<{ dir: string; info: SummaryMeta }[]> {
-  const entries = await readdirEntriesOrEmpty(root);
-  const folders = [];
-  for (const entry of entries.filter((e) => e.isDirectory())) {
-    const dir = path.join(root, entry.name);
-    const info = await readJsonOrUndefined(
-      path.join(dir, META_JSON),
-      SUMMARY_META,
-    );
-    if (info) folders.push({ dir, info });
-  }
-  return folders;
-}
-
-/** The folder of video `id` and its metadata, if it was read before. */
-export async function findVideo(
-  id: string,
-  root: string = SUMMARY_DIR,
-): Promise<{ dir: string; info: SummaryMeta } | undefined> {
-  return (await videoFolders(root)).find((f) => f.info.id === id);
-}
-
-/** Makes video `id`'s folder with its meta.json; another video of the same name gets its id after it. */
-export async function newVideoDir(
-  id: string,
-  info: VideoInfo,
-  root: string = SUMMARY_DIR,
-): Promise<string> {
-  let dir = path.join(root, videoFolderName(info));
-  if (await statOrUndefined(dir)) dir += ` (${id})`;
-  await mkdir(dir, { recursive: true });
-  await writeFile(
-    path.join(dir, META_JSON),
-    JSON.stringify({ id, ...info }, null, 1),
-  );
-  return dir;
-}
+export {
+  ABOUT_MD,
+  AUDIO_SUMMARY_DIR,
+  findVideo,
+  newVideoDir,
+  renameVideoDir,
+  SUMMARY_DIR,
+  videoFolderName,
+  type SummaryMeta,
+} from "./summary.folders.ts";
 
 /** The levels made on request. */
 const FILE_LEVELS = ["brief", "detailed"] as const;
@@ -102,6 +57,7 @@ const LEVEL_LABELS: Record<FileLevel, string> = {
 function contents(
   videos: { id: string; title: string }[],
   link: (key: string) => string | undefined,
+  audio: boolean,
 ): Item {
   const lines = videos.map(({ id, title }) => {
     const url = link(`${id}/about`);
@@ -110,7 +66,9 @@ function contents(
       : `• ${escape(title)}`;
   });
   return contentsItem(
-    `📝 ${bold("Summary")} · ${videos.length} videos\n`,
+    audio
+      ? `🎙 ${bold("Audio summary")} · ${videos.length} recordings\n`
+      : `📝 ${bold("Summary")} · ${videos.length} videos\n`,
     lines,
   );
 }
@@ -397,15 +355,23 @@ async function slotItems(
   return [document, audio];
 }
 
-/** Where the summaries and the library state live; tests point them at a temp dir. */
-type Dirs = { summary: string; state: string };
+/** Where the summaries, the recordings' summaries and the library state live; tests point them at a temp dir. */
+type Dirs = { summary: string; audio: string; state: string };
 
-const DIRS: Dirs = { summary: SUMMARY_DIR, state: LIBRARY_FILE };
+const DIRS: Dirs = {
+  summary: SUMMARY_DIR,
+  audio: AUDIO_SUMMARY_DIR,
+  state: LIBRARY_FILE,
+};
 
-/** Each described video, oldest first: its card (description under its cover, with its buttons), then its two slots. */
+/**
+ * Each described video, oldest first: its card (description under its cover, with its buttons), then its two slots.
+ * The cards of sent recordings (`source`) have no cover and no link.
+ */
 export async function summaryItems(
   dir: string = SUMMARY_DIR,
   link: (key: string) => string | undefined = () => undefined,
+  source?: "audio",
 ): Promise<Item[]> {
   const videos = [];
   for (const { dir: folder, info } of await videoFolders(dir)) {
@@ -422,16 +388,18 @@ export async function summaryItems(
       });
   }
   videos.sort((a, b) => a.at - b.at);
-  const items: Item[] = [contents(videos, link)];
+  const items: Item[] = [contents(videos, link, source === "audio")];
   for (const { id, folder, about, title, info } of videos) {
     const shown = await shownSummary(folder, info);
+    const text = await readFile(about, "utf8");
     items.push(
       {
         key: `${id}/about`,
         kind: "text",
-        text: aboutMessage(title, id, await readFile(about, "utf8")),
-        preview: coverUrl(id),
         buttons: cardButtons(id, !!shown),
+        ...(source === "audio"
+          ? { text: aboutMessage(title, text) }
+          : { text: aboutMessage(title, text, id), preview: coverUrl(id) }),
       },
       ...(await slotItems(folder, info, shown)),
     );
@@ -465,7 +433,7 @@ async function migrateSlots(api: Api, state: LibraryState): Promise<void> {
   topic.messages = kept;
 }
 
-/** Syncs the summary topic (`probe`: see `syncTopic`); undefined = no group. */
+/** Syncs the Summary topic and the Audio summary topic (`probe`: see `syncTopic`); undefined = no group. */
 export async function syncSummaries(
   api: Api,
   dirs: Dirs = DIRS,
@@ -475,14 +443,36 @@ export async function syncSummaries(
     api,
     async (state) => {
       await migrateSlots(api, state);
-      const sync = (items: Item[]) =>
-        syncTopic(api, state, SUMMARY_TOPIC, TOPIC, items, dirs.state, options);
-      const synced = await sync(await summaryItems(dirs.summary));
-      // The contents links the descriptions, known only once they are posted: a second pass edits it.
-      const again = await sync(await summaryItems(dirs.summary, synced.link));
+      const sync = async (
+        key: string,
+        topic: { name: string; icon: string },
+        root: string,
+        source?: "audio",
+      ): Promise<Synced> => {
+        const pass = (items: Item[]) =>
+          syncTopic(api, state, key, topic, items, dirs.state, options);
+        const synced = await pass(await summaryItems(root, undefined, source));
+        // The contents links the descriptions, known only once they are posted: a second pass edits it.
+        const again = await pass(await summaryItems(root, synced.link, source));
+        return {
+          ...again,
+          changed: [...new Set([...synced.changed, ...again.changed])],
+        };
+      };
+      const videos = await sync(SUMMARY_TOPIC, TOPIC, dirs.summary);
+      // No topic for recordings until the first one is described.
+      if (!(await summaryItems(dirs.audio, undefined, "audio")).slice(1).length)
+        return videos;
+      const audio = await sync(
+        AUDIO_TOPIC_KEY,
+        AUDIO_TOPIC,
+        dirs.audio,
+        "audio",
+      );
       return {
-        ...again,
-        changed: [...new Set([...synced.changed, ...again.changed])],
+        ...videos,
+        changed: [...videos.changed, ...audio.changed],
+        link: (key) => videos.link(key) ?? audio.link(key),
       };
     },
     dirs.state,
