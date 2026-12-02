@@ -1,12 +1,13 @@
 ---
 paths:
   - "**/*.{js,mjs,cjs,ts,mts,cts}"
+  - "desktop/**"
   - "**/*.py"
 ---
 
 # Libraries
 
-When to use what the platform gives and when to reach for a library. The platform here means Node.js and its built-in modules (`node:fs`, `node:util`, `fetch` and the rest). One library per job.
+When to use what the platform gives and when to reach for a library. The platform here means Node.js and its built-in modules (`node:fs`, `node:util`, `fetch` and the rest). In React code, such as a desktop app's window, it means the browser and React. One library per job.
 
 ## How to choose
 
@@ -24,6 +25,46 @@ A job from a section below uses that section's choice. For a job not listed, ask
 - When Context7 is not available, read the library's official docs.
 - Add a library when the first code needs it (`npm install`, `npm install -D` for one only the tests or tools use).
 - These rules are for new code. Do not rewrite old code to match them until the user asks for that specific rewrite. Then do it one library at a time.
+
+## Components
+
+**Platform:** a plain `<button>` for toggles, a native `<select>` for a short list of options.
+
+**Library:** shadcn/ui for menus, popovers, windows, confirmations, radio groups, bottom panels and search suggestions. The platform covers only part of these: focus, keyboard navigation and positioning stay on you.
+
+## Forms
+
+**Platform:** a native `<form>`, enough for a few independent fields.
+
+## Validation
+
+**Platform:** field attributes help the user; they protect nothing, as the code that receives the data (a server, a desktop app's main process) can get anything.
+
+**Library:** Zod for data from outside the code: request bodies, server action arguments, query values, IPC messages. Do not check these by hand or cast them.
+
+- Validate at the edge of a route, action or IPC handler; code behind it gets typed data and does not check again.
+- Keep the library out of client code unless a form needs it, so the browser does not download it.
+- Validate a third-party API's response only where a wrong answer would do real harm.
+
+## URL state
+
+**Platform:** `URLSearchParams` for building a one-off link or an address for a request.
+
+## Data
+
+**Platform:** a single request with nothing shared or saved around it is a plain call: `fetch` in a web app, the preload's function in a desktop window, whose data comes over IPC.
+
+## Client state
+
+**Platform:** the URL for what a link should keep, `useState` for one component, Context for a few components under one provider. Data from the server does not go in a hand-written store.
+
+**Library:** Zustand, when state is shared by distant components and Context re-renders are measured as a real slowdown, or when the state streams in from outside React (IPC events, a WebSocket) and parts of the screen far apart read it: then from the start.
+
+## Notifications
+
+**Platform:** an error shows in place as `role="alert"`, through one shared component.
+
+**Library:** Sonner, when a message must outlive the place it came from. Do not add a second toast library.
 
 ## Dates and numbers
 

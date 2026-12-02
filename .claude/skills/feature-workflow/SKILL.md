@@ -37,6 +37,16 @@ Ask the user only about what the spec leaves open, not about how to execute.
 
 Use `superpowers:test-driven-development`: write the tests, watch them fail in the unit tests (`npm test` or `uv run pytest`), then implement.
 
+## Screens (with `react-practices`)
+
+For a task that builds or changes a screen, before writing its components:
+
+- Invoke the `frontend-design` skill with a one-line brief: the product, its audience and the look to aim for (a reference app or site).
+- Invoke the `shadcn` skill when `.claude/skills/shadcn` exists.
+- Follow the `vercel-react-best-practices` and `vercel-composition-patterns` skills.
+
+After, review the screen with the `web-design-guidelines` skill, then do the browser check.
+
 ## Browser check (with `playwright` or `electron-app`)
 
 With `playwright`: drive the feature on the running dev server with the `playwright-cli` skill and confirm the `- expect:` outcomes.
