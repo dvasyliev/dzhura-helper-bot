@@ -105,4 +105,18 @@ describe("useDzhura.apply", () => {
 
     expect(useDzhura.getState().typing).toBeUndefined();
   });
+
+  it("queues toasts and alerts until they are dismissed", () => {
+    const { apply, dismissNotice } = useDzhura.getState();
+
+    apply({ type: "toast", text: "one", alert: false });
+    apply({ type: "toast", text: "two", alert: true });
+    const [first, second] = useDzhura.getState().notices;
+    expect(first).toMatchObject({ text: "one", alert: false });
+    expect(second).toMatchObject({ text: "two", alert: true });
+    expect(first?.id).not.toBe(second?.id);
+
+    dismissNotice(first?.id ?? -1);
+    expect(useDzhura.getState().notices.map((n) => n.text)).toEqual(["two"]);
+  });
 });

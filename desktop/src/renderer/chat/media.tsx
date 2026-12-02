@@ -61,12 +61,12 @@ function Attachment({ file }: { file: MirrorFile }) {
           src={src}
           controls
           preload="metadata"
-          className="h-60 max-w-full rounded-lg bg-black"
+          className="h-60 min-w-64 max-w-full rounded-lg bg-black"
         />
       );
     case "audio":
       return (
-        <div className="flex flex-col gap-1">
+        <div className="flex w-80 max-w-full flex-col gap-1">
           <span className="truncate text-sm">{file.name}</span>
           {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- the owner's own recordings have no caption tracks */}
           <audio src={src} controls preload="metadata" className="w-full" />

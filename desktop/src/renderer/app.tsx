@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import type { MirrorMessage } from "../../../src/lib/mirror/protocol";
 import { MessageList } from "@/chat";
+import { Composer, FileDrop } from "@/composer";
 import { AppSidebar, entryTitle } from "@/sidebar";
 import { useDzhura } from "@/shared/store";
+import { CrashPanel, StatusLine, Toasts } from "@/status";
 import {
   SidebarInset,
   SidebarProvider,
@@ -31,14 +33,20 @@ function Main() {
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
         <SidebarTrigger />
         <h1 className="truncate text-sm font-medium">{title}</h1>
+        <StatusLine className="ml-auto" />
       </header>
+      <CrashPanel />
       <MessageList
         key={selected}
         messages={messages}
         topic={chat ? undefined : selected}
       />
-      {/* Only the chat takes input; Task 12 puts the composer here. */}
-      {chat && <footer data-testid="composer-slot" />}
+      {/* Only the chat takes input. */}
+      {chat && (
+        <footer data-testid="composer-slot" className="shrink-0 px-4 pb-4">
+          <Composer />
+        </footer>
+      )}
     </SidebarInset>
   );
 }
@@ -50,6 +58,8 @@ export function App() {
     <SidebarProvider>
       <AppSidebar />
       <Main />
+      <FileDrop />
+      <Toasts />
     </SidebarProvider>
   );
 }
