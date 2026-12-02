@@ -1,10 +1,11 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CHANNELS } from "../shared/channels";
 import type { DzhuraApi, WindowEvent } from "../shared/types";
 
 const api: DzhuraApi = {
   send: (m) => ipcRenderer.send(CHANNELS.send, m),
-  dropFile: (path) => ipcRenderer.send(CHANNELS.dropFile, path),
+  dropFile: (file) =>
+    ipcRenderer.send(CHANNELS.dropFile, webUtils.getPathForFile(file)),
   pickFile: () => ipcRenderer.send(CHANNELS.pickFile),
   openFile: (path, reveal) => ipcRenderer.send(CHANNELS.openFile, path, reveal),
   restart: () => ipcRenderer.send(CHANNELS.restart),

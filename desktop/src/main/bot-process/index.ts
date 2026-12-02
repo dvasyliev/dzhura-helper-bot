@@ -53,7 +53,8 @@ function killGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
 export class BotProcess extends EventEmitter {
   state: BotState = "stopped";
   private readonly projectDir: string;
-  private readonly local: boolean;
+  /** Whether the bot runs on the local Bot API server; takes effect at the next start. */
+  local: boolean;
   private readonly spawn: typeof nodeSpawn;
   private child: ChildProcess | undefined;
   private stopping = false;

@@ -18,7 +18,7 @@ export type WindowEvent =
 /** The one object the preload exposes as `window.dzhura`. */
 export type DzhuraApi = {
   send(m: FromWindow): void;
-  dropFile(path: string): void;
+  dropFile(file: File): void;
   pickFile(): void;
   openFile(path: string, reveal: boolean): void;
   restart(): void;
