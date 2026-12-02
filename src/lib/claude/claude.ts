@@ -82,6 +82,9 @@ export function limitReset(output: Output, now: Date): Date | undefined {
   return new Date(now.getTime() + FALLBACK_WAIT_MS);
 }
 
+/** How much Claude thinks before it answers; the model's own default when not given. */
+export type Effort = "low" | "medium" | "high";
+
 /** Longest wait for one reply; a longer one is taken as hung. */
 const TIMEOUT_MS = 20 * 60_000;
 
@@ -94,6 +97,7 @@ function attempt(
   input: string,
   onUsage: ((usage: Usage, model?: string) => void) | undefined,
   model: string,
+  effort: Effort | undefined,
   timeoutMs: number,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -105,6 +109,7 @@ function attempt(
         "-p",
         "--model",
         model,
+        ...(effort ? ["--effort", effort] : []),
         "--tools",
         "",
         "--no-session-persistence",
@@ -163,7 +168,7 @@ function attempt(
 
 /**
  * Runs `claude -p` with a system prompt file and `input` on stdin; returns the reply text and hands its usage and model
- * to `onUsage`; `model` defaults to sonnet. A failed run (exit, timeout, bad output) is tried once more after a short
+ * to `onUsage`; `model` defaults to sonnet, `effort` to the model's own. A failed run (exit, timeout, bad output) is tried once more after a short
  * random wait, each try with its own `timeoutMs`; a usage limit is never retried: the caller waits for its reset, nor
  * a stopped job.
  */
@@ -173,15 +178,24 @@ export function runClaude(
   onUsage?: (usage: Usage, model?: string) => void,
   {
     model = "sonnet",
+    effort,
     timeoutMs = TIMEOUT_MS,
     retryMs = 2000,
-  }: { model?: string; timeoutMs?: number; retryMs?: number } = {},
+  }: {
+    model?: string;
+    effort?: Effort;
+    timeoutMs?: number;
+    retryMs?: number;
+  } = {},
 ): Promise<string> {
-  return pRetry(() => attempt(promptFile, input, onUsage, model, timeoutMs), {
-    retries: 1,
-    minTimeout: retryMs,
-    randomize: true,
-    shouldRetry: ({ error }) =>
-      !(error instanceof LimitError || error instanceof StoppedError),
-  });
+  return pRetry(
+    () => attempt(promptFile, input, onUsage, model, effort, timeoutMs),
+    {
+      retries: 1,
+      minTimeout: retryMs,
+      randomize: true,
+      shouldRetry: ({ error }) =>
+        !(error instanceof LimitError || error instanceof StoppedError),
+    },
+  );
 }

@@ -38,6 +38,7 @@ import {
   type Version,
 } from "../../lib/library/summary.ts";
 import { LimitError, runClaude } from "../../lib/claude/claude.ts";
+import { proofread } from "./proofread.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
 import { deliver, deliverLater, type Delivered } from "./deliver.ts";
@@ -357,13 +358,11 @@ async function write(
     }
     title = info.title;
     await line.step(name);
-    let reply = await writeLevel(
-      level,
-      info,
-      transcript,
-      (prompt, input) => runClaude(prompt, input, meter.add),
-      language,
-    );
+    const run: typeof runClaude = (prompt, input, _onUsage, options) =>
+      runClaude(prompt, input, meter.add, options);
+    let reply = await writeLevel(level, info, transcript, run, language);
+    // Misheard names and terms are fixed before the text is published or voiced.
+    reply = await proofread(info, transcript, reply, run);
     if (audio && what === "about") {
       // The recording is titled from what it says; its folder takes the title.
       const split = splitTitle(reply);
