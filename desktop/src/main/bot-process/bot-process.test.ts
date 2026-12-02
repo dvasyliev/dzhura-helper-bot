@@ -23,6 +23,16 @@ class FakeChild extends EventEmitter {
 /** pgrep finds nothing: it exits with code 1. */
 const noMatch = () => Object.assign(new Error("no match"), { code: 1 });
 
+/** The child is over as Node reports it: `exit`, then `close` once its pipes are drained. */
+function ends(
+  child: FakeChild,
+  code: number | null,
+  signal: NodeJS.Signals | null,
+) {
+  child.emit("exit", code, signal);
+  child.emit("close", code, signal);
+}
+
 function setup(local = false) {
   const child = new FakeChild();
   const spawn = vi.fn((..._args: unknown[]) => child);
@@ -197,7 +207,7 @@ describe("start", () => {
     bot.on("message", (m: unknown) => seen.push(m));
     await bot.start();
     const restarting = bot.restart();
-    first.emit("close", 0, null);
+    ends(first, 0, null);
     await restarting;
 
     first.emit("message", { type: "status", status: "old" });
@@ -266,7 +276,7 @@ describe("stop", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(killed).toHaveBeenCalledWith(-4242, "SIGKILL");
 
-    child.emit("close", null, "SIGKILL");
+    ends(child, null, "SIGKILL");
     await stopping;
     expect(states.at(-1)).toBe("stopped");
   });
@@ -277,7 +287,7 @@ describe("stop", () => {
     await bot.start();
 
     const stopping = bot.stop();
-    child.emit("close", 0, null);
+    ends(child, 0, null);
     await stopping;
     await vi.advanceTimersByTimeAsync(20_000);
 
@@ -292,7 +302,7 @@ describe("stop", () => {
     await bot.start();
     const first = bot.stop();
     const second = bot.stop();
-    child.emit("close", 0, null);
+    ends(child, 0, null);
     await Promise.all([first, second]);
     expect(killed).toHaveBeenCalledTimes(1);
   });
@@ -304,7 +314,7 @@ describe("stop", () => {
       throw Object.assign(new Error("no such process"), { code: "ESRCH" });
     });
     const stopping = bot.stop();
-    child.emit("close", 0, null);
+    ends(child, 0, null);
     await expect(stopping).resolves.toBeUndefined();
 
     const other = setup();
@@ -319,7 +329,7 @@ describe("stop", () => {
     const { bot, child, spawn } = setup();
     await bot.start();
     const restarting = bot.restart();
-    child.emit("close", 0, null);
+    ends(child, 0, null);
     await restarting;
     expect(spawn).toHaveBeenCalledTimes(2);
   });
@@ -331,7 +341,7 @@ describe("an exit nobody asked for", () => {
     await bot.start();
     child.stderr.emit("data", Buffer.from("TypeError: x is undefined\n"));
 
-    child.emit("close", 1, null);
+    ends(child, 1, null);
     await vi.waitFor(() => expect(states.at(-1)).toBe("crashed"));
 
     expect(bot.log()).toEqual([
@@ -355,12 +365,25 @@ describe("an exit nobody asked for", () => {
     expect(logAtCrash).toContain("Error: the real reason");
   });
 
+  it("still crashes when close never comes (the local server holds the pipes)", async () => {
+    vi.useFakeTimers();
+    const { bot, child, states } = setup();
+    await bot.start();
+    child.emit("exit", 1, null);
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(states.at(-1)).toBe("starting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(states.at(-1)).toBe("crashed");
+    expect(bot.log().at(-1)).toBe("Bot exited (code 1)");
+  });
+
   it("sets taken-over when another tsx src/index.ts runs", async () => {
     const { bot, child, states } = setup();
     await bot.start();
     run.mockResolvedValue("999\n"); // pgrep finds a bot after ours exited
 
-    child.emit("close", 143, "SIGTERM");
+    ends(child, 143, "SIGTERM");
     await vi.waitFor(() => expect(states.at(-1)).toBe("taken-over"));
   });
 

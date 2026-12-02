@@ -17,6 +17,8 @@ const KILL_AFTER_MS = 10_000;
 const LOG_LINES = 50;
 const TAKE_OVER_POLL_MS = 200;
 const TAKE_OVER_POLLS = 50;
+/** How long an exit waits for the last output: the local Bot API server or a job can hold the pipes open for good. */
+const DRAIN_MS = 500;
 
 /** Whether pgrep/pkill found no process: they exit with code 1 then, which is an answer, not a failure. */
 function isNoMatch(error: unknown): boolean {
@@ -31,6 +33,30 @@ async function otherBotRuns(): Promise<boolean> {
     if (isNoMatch(error)) return false;
     throw error;
   }
+}
+
+/** Resolves when the child's stdout and stderr have both ended, or its `close` came. */
+function outputEnded(child: ChildProcess): Promise<void> {
+  const ended = (stream: NodeJS.ReadableStream | null) =>
+    new Promise<void>((resolve) => {
+      if (!stream) return resolve();
+      stream.once("end", () => resolve());
+      stream.once("close", () => resolve());
+    });
+  return Promise.race([
+    Promise.all([ended(child.stdout), ended(child.stderr)]).then(() => {}),
+    new Promise<void>((resolve) => child.once("close", () => resolve())),
+  ]);
+}
+
+/** Waits for `drained`, at most `DRAIN_MS`. */
+async function withinDrainTime(drained: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    drained,
+    new Promise<void>((resolve) => (timer = setTimeout(resolve, DRAIN_MS))),
+  ]);
+  clearTimeout(timer);
 }
 
 function killGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
@@ -200,8 +226,11 @@ export class BotProcess extends EventEmitter {
       this.finish(child);
       this.setState("crashed");
     });
-    // `close`, not `exit`: it comes after stdout and stderr have drained, so the crash's last lines are in the log
-    child.on("close", (code, signal) => void this.onExit(child, code, signal));
+    // Set up now: the pipes can end before the exit is reported.
+    const drained = outputEnded(child);
+    child.on("exit", (code, signal) => {
+      void this.onExit(child, code, signal, drained);
+    });
   }
 
   private onOutput(stream: "stdout" | "stderr", chunk: Buffer): void {
@@ -214,8 +243,10 @@ export class BotProcess extends EventEmitter {
     child: ChildProcess,
     code: number | null,
     signal: NodeJS.Signals | null,
+    drained: Promise<void>,
   ): Promise<void> {
     if (this.child !== child) return;
+    await withinDrainTime(drained); // the crash's last lines, when they come at all
     const asked = this.stopping;
     this.finish(child);
     for (const stream of ["stdout", "stderr"] as const) {
