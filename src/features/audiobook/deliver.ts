@@ -91,7 +91,10 @@ export async function voiceBook(
       if (!done) {
         done = await sendDone(api, chatId, synced, book, voice, [...unshown]);
         if (done) unshown.length = 0;
-      } else if (done.id !== undefined) showFiles(done.id, unshown.splice(0));
+      } else {
+        if (done.id !== undefined) showFiles(done.id, [...unshown]);
+        unshown.length = 0; // without a «Done» id there is nothing to show them under
+      }
     }
   };
   try {

@@ -15,6 +15,20 @@ describe("showFiles", () => {
     expect(show).toHaveBeenCalledWith(7, ["a.mp3", "b.mp3"]);
   });
 
+  it("logs a failure of the function instead of throwing it", () => {
+    const error = new Error("boom");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    setShowFiles(() => {
+      throw error;
+    });
+    expect(() => showFiles(7, ["a.mp3"])).not.toThrow();
+    expect(log).toHaveBeenCalledWith(
+      "Showing files under message 7 failed:",
+      error,
+    );
+    log.mockRestore();
+  });
+
   it("does nothing again after the function is cleared", () => {
     const show = vi.fn();
     setShowFiles(show);

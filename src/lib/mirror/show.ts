@@ -7,7 +7,14 @@ export function setShowFiles(
   show = fn;
 }
 
-/** Attaches the result files at `paths` to the «Done» message `messageId`, for the app to play; nothing until set. */
+/**
+ * Attaches the result files at `paths` to the «Done» message `messageId`, for the app to play; nothing until set.
+ * A failure is logged, never thrown: showing files must not break the feature that sent the message.
+ */
 export function showFiles(messageId: number, paths: string[]): void {
-  show?.(messageId, paths);
+  try {
+    show?.(messageId, paths);
+  } catch (error) {
+    console.error(`Showing files under message ${messageId} failed:`, error);
+  }
 }
