@@ -41,6 +41,23 @@ export type SyncOptions = {
   progress?: (done: number, total: number) => void;
 };
 
+let onSynced: ((topic: SyncedTopic) => void) | undefined;
+
+/** What a finished sync left in a topic: `posted[i]` is the message of `items[i]`. */
+export type SyncedTopic = {
+  key: string;
+  name: string;
+  items: Item[];
+  posted: Posted[];
+};
+
+/** Sets who is told when a topic has been synced; the mirror sets it, so the library does not import it. */
+export function onTopicSynced(
+  fn: ((topic: SyncedTopic) => void) | undefined,
+): void {
+  onSynced = fn;
+}
+
 /** A link to a forum topic. */
 function topicLink(chatId: number, threadId: number): string {
   const id = String(chatId).replace(/^-100/, "");
@@ -374,6 +391,13 @@ export async function syncTopic(
     topic = await createTopic();
     total = done + wanted.length;
     await sendFrom(0);
+  }
+
+  try {
+    onSynced?.({ key, name, items: wanted, posted: [...topic.messages] });
+  } catch (error) {
+    // a broken listener must not fail a sync that already reached Telegram
+    console.error(`Reporting topic "${key}" failed:`, error);
   }
 
   return {

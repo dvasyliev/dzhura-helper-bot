@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Bot } from "grammy";
 import type { InlineKeyboardButton, Message, Update } from "grammy/types";
 import { readdirOrEmpty, statOrUndefined } from "../fs/absent.ts";
+import { loadState } from "../library/state.ts";
 import { escape, HTML } from "../text/format.ts";
 import { markFromApp } from "./incoming.ts";
 import { APP_ID_PREFIX, registerAppFile } from "./outgoing.ts";
@@ -130,7 +131,24 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
       });
     },
 
-    async press(messageId: number, data: string): Promise<void> {
+    /** `topic`: the library topic key of a group message; its group chat and thread come from the library state. */
+    async press(
+      messageId: number,
+      data: string,
+      topic?: string,
+    ): Promise<void> {
+      if (topic !== undefined) {
+        await feed({
+          callback_query: {
+            id: `${APP_ID_PREFIX}${counter}`,
+            from,
+            chat_instance: "app",
+            data,
+            message: await topicMessage(messageId, topic),
+          },
+        });
+        return;
+      }
       const recorded = record.get(messageId);
       const body = recorded?.html;
       await feed({
@@ -160,6 +178,21 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
         },
       });
     },
+  };
+}
+
+/** A message of library topic `topic` in the library group, as the bot would get it with a pressed button. */
+async function topicMessage(messageId: number, topic: string) {
+  const state = await loadState();
+  const threadId = state.topics[topic]?.threadId;
+  if (state.chatId === undefined || threadId === undefined)
+    throw new Error(`The library topic "${topic}" is not in the group`);
+  return {
+    message_id: messageId,
+    date: 0,
+    chat: { id: state.chatId, type: "supergroup" as const, title: "Library" },
+    message_thread_id: threadId,
+    is_topic_message: true as const,
   };
 }
 

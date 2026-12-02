@@ -1,6 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
+import { SavedFile } from "./saved-file.ts";
 import { readJsonOrUndefined } from "../fs/json.ts";
 import {
   messageSchema,
@@ -15,9 +14,11 @@ const FILE_SCHEMA = z.array(messageSchema);
 export class ChatRecord {
   private readonly messages = new Map<number, MirrorMessage>();
   private readonly listeners: ((change: ToApp) => void)[] = [];
-  private writing: Promise<void> = Promise.resolve();
+  private readonly saved: SavedFile;
 
-  constructor(private readonly file = "data/mirror/history.json") {}
+  constructor(private readonly file = "data/mirror/history.json") {
+    this.saved = new SavedFile(file, () => this.all());
+  }
 
   /** Reads the saved chat. A damaged file is logged; a missing or damaged one starts the record empty. */
   async load(): Promise<void> {
@@ -71,11 +72,11 @@ export class ChatRecord {
 
   /** Resolves when every change so far is on disk. */
   flush(): Promise<void> {
-    return this.writing;
+    return this.saved.flush();
   }
 
   private changed(change: ToApp): void {
-    this.save();
+    this.saved.save();
     for (const listener of this.listeners) {
       try {
         listener(change);
@@ -84,18 +85,5 @@ export class ChatRecord {
         console.error(`mirror: a listener failed on ${change.type}:`, error);
       }
     }
-  }
-
-  /** Writes one after another, so an older save never lands over a newer one. */
-  private save(): void {
-    this.writing = this.writing.then(async () => {
-      try {
-        await mkdir(path.dirname(this.file), { recursive: true });
-        await writeFile(this.file, JSON.stringify(this.all()));
-      } catch (error) {
-        // a failed save must not stop the chain or the bot; the next change saves everything again
-        console.error(`${this.file} not saved:`, error);
-      }
-    });
   }
 }

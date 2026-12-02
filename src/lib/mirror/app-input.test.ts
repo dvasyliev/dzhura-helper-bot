@@ -18,6 +18,12 @@ const sent = vi.hoisted(
 );
 const dirs = vi.hoisted(() => ({ books: "", video: "" }));
 const nextMessageId = vi.hoisted(() => ({ value: 50 }));
+const library = vi.hoisted(() => ({
+  state: { topics: {} } as {
+    chatId?: number;
+    topics: Record<string, { threadId: number }>;
+  },
+}));
 
 // A Telegram that answers every call and remembers it, so no request leaves the test.
 vi.mock("grammy", async (importOriginal) => {
@@ -46,6 +52,10 @@ vi.mock("grammy", async (importOriginal) => {
   return { ...grammy, Bot: FakeBot };
 });
 
+vi.mock("../library/state.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../library/state.ts")>()),
+  loadState: async () => library.state,
+}));
 vi.mock("../book/epub.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../book/epub.ts")>()),
   parseEpub: vi.fn(async () => ({
@@ -108,6 +118,7 @@ beforeEach(async () => {
     return handle(update);
   };
   input = appInput(bot, record, 7);
+  library.state = { topics: {} };
 });
 
 afterEach(async () => {
@@ -281,6 +292,34 @@ describe("press", () => {
     expect(message).toMatchObject({ message_id: 999, chat: { id: 7 } });
     expect(message).not.toHaveProperty("reply_markup");
     expect(message).not.toHaveProperty("text");
+  });
+});
+
+describe("press on a library topic", () => {
+  it('press(15, "karaoke:make:x", "karaoke") feeds a callback_query whose message has the group chat and the topic message_thread_id', async () => {
+    library.state = {
+      chatId: -1001,
+      topics: { karaoke: { threadId: 9 }, other: { threadId: 4 } },
+    };
+    await input.press(15, "karaoke:make:x", "karaoke");
+    expect(fed[0]?.callback_query).toMatchObject({
+      data: "karaoke:make:x",
+      from: { id: 7 },
+      message: {
+        message_id: 15,
+        chat: { id: -1001, type: "supergroup" },
+        message_thread_id: 9,
+        is_topic_message: true,
+      },
+    });
+  });
+
+  it("names the topic when it or the group is missing", async () => {
+    library.state = { chatId: -1001, topics: {} };
+    await expect(input.press(15, "x", "karaoke")).rejects.toThrow("karaoke");
+    library.state = { topics: { karaoke: { threadId: 9 } } };
+    await expect(input.press(15, "x", "karaoke")).rejects.toThrow("karaoke");
+    expect(fed).toEqual([]);
   });
 });
 
