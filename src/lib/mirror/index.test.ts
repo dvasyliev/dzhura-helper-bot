@@ -166,4 +166,49 @@ describe("handle", () => {
       },
     ]);
   });
+
+  it("answers resend with the history, the topics and the last commands", async () => {
+    await writeFile(
+      path.join(dir, "history.json"),
+      JSON.stringify([message(1)]),
+    );
+    const { handle } = await mirror.attach(refusingBot());
+    const commands = [{ command: "start", description: "Menu" }];
+    const prev = vi.fn(async () => ({ ok: true, result: true }));
+    await mirror.outgoing(prev as never, "setMyCommands", {
+      commands,
+    } as never);
+    sent = [];
+    await handle({ type: "resend" });
+    expect(sent).toEqual([
+      { type: "history", messages: [message(1)] },
+      { type: "topics", topics: [] },
+      { type: "commands", commands },
+    ]);
+  });
+
+  it("says the bot failed, not that the message was not sent, when the feature throws", async () => {
+    const bot = {
+      api: {
+        sendMessage: vi.fn(async () => ({ message_id: 9, date: 1 })),
+      },
+      handleUpdate: vi.fn().mockRejectedValue(new Error("boom")),
+    } as unknown as Bot;
+    const { handle } = await mirror.attach(bot);
+    sent = [];
+    await handle({ type: "text", text: "hi" });
+    await handle({ type: "press", messageId: 9, data: "x" });
+    expect(sent.filter((m) => m.type === "toast")).toEqual([
+      {
+        type: "toast",
+        text: "The bot failed on your message: boom",
+        alert: true,
+      },
+      {
+        type: "toast",
+        text: "The bot failed on that button: boom",
+        alert: true,
+      },
+    ]);
+  });
 });

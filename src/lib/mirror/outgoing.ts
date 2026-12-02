@@ -5,6 +5,9 @@ import type { InlineKeyboardButton, Message } from "grammy/types";
 import type { MirrorButton, MirrorFile, ToApp } from "./protocol.ts";
 import type { ChatRecord } from "./record.ts";
 
+/** How the owner's text or file from the Mac starts in Telegram; the app input records those posts as the owner's itself. */
+export const APP_POST_PREFIX = "💻 ";
+
 /** Ids of Telegram objects that only exist in the app (a pressed button, an uploaded file). They never go to Telegram. */
 export const APP_ID_PREFIX = "app:";
 
@@ -112,7 +115,9 @@ export function recordOutgoing(
         ?.message_id,
     };
     if (method === "sendMessage") {
-      record.upsert({ ...base, html: args.text as string });
+      const html = args.text as string;
+      if (html.startsWith(APP_POST_PREFIX)) return; // the owner's, recorded by the app input
+      record.upsert({ ...base, html });
       return;
     }
     if (!isSendFile(method)) return;

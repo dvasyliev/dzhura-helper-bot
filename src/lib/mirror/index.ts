@@ -4,7 +4,7 @@ import { statOrUndefined } from "../fs/absent.ts";
 import { queueBusy } from "../jobs/jobs.ts";
 import { loadState } from "../library/state.ts";
 import { onTopicSynced } from "../library/topic/topic.ts";
-import { appInput, cleanInbox } from "./app-input.ts";
+import { appInput, cleanInbox, FeatureFailed } from "./app-input.ts";
 import { recordOutgoing } from "./outgoing.ts";
 import { fromAppSchema, type MirrorFile, type ToApp } from "./protocol.ts";
 import { ChatRecord } from "./record.ts";
@@ -35,6 +35,13 @@ const FAILED = {
   press: "Button press failed",
 } as const;
 
+/** The same, when the message reached Telegram and the feature then failed on it. */
+const FEATURE_FAILED = {
+  text: "The bot failed on your message",
+  file: "The bot failed on your file",
+  press: "The bot failed on that button",
+} as const;
+
 /**
  * The owner's chat and the library topics for the Mac app, sent through `send`. Built before the bot, which takes its
  * `record` and `outgoing`; `attach` then starts it with the bot. `sync`: the /publish sync, run once in the background
@@ -49,12 +56,24 @@ export function createMirror(
   const record = new ChatRecord(path.join(dir, "history.json"));
   const topicsFile = path.join(dir, "topics.json");
   const topics = new TopicRecord(topicsFile);
+  /** The last command list the bot set, sent again when the window reloads. */
+  let commands: ToApp | undefined;
   const outgoing = recordOutgoing(
     record,
     ownerId,
-    send,
+    (m) => {
+      if (m.type === "commands") commands = m;
+      send(m);
+    },
     path.join(dir, "media"),
   );
+
+  /** Everything a fresh window needs: the chat, the topics and the commands. */
+  function sendAll(): void {
+    send({ type: "history", messages: record.all() });
+    send({ type: "topics", topics: topics.all() });
+    if (commands) send(commands);
+  }
 
   /** Runs the first /publish sync when there are no saved topics and the group is set; a failure is only logged. */
   async function firstSync(noTopics: boolean): Promise<void> {
@@ -73,8 +92,7 @@ export function createMirror(
       send({ type: "topic", topic: topics.set(key, name, items, posted) }),
     );
     await cleanInbox(path.join(dir, "inbox"));
-    send({ type: "history", messages: record.all() });
-    send({ type: "topics", topics: topics.all() });
+    sendAll();
     record.onChange(send);
     firstSync(noTopics).catch((error: unknown) =>
       console.error("mirror: the first library sync failed:", error),
@@ -97,17 +115,22 @@ export function createMirror(
         });
         return;
       }
+      if (message.type === "resend") {
+        sendAll();
+        return;
+      }
       try {
         if (message.type === "text") await input.text(message.text);
         else if (message.type === "file")
-          await input.file(message.path, message.name);
+          await input.file(message.path, message.name, message.sourceMtimeMs);
         else await input.press(message.messageId, message.data, message.topic);
       } catch (error) {
         console.error(`mirror: the app's ${message.type} failed:`, error);
         const reason = error instanceof Error ? error.message : String(error);
+        const what = error instanceof FeatureFailed ? FEATURE_FAILED : FAILED;
         send({
           type: "toast",
-          text: `${FAILED[message.type]}: ${reason}`,
+          text: `${what[message.type]}: ${reason}`,
           alert: true,
         });
       }

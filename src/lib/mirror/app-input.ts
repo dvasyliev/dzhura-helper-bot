@@ -7,9 +7,16 @@ import { readdirOrEmpty, statOrUndefined } from "../fs/absent.ts";
 import { loadState } from "../library/state.ts";
 import { escape, HTML } from "../text/format.ts";
 import { markFromApp } from "./incoming.ts";
-import { APP_ID_PREFIX, registerAppFile } from "./outgoing.ts";
+import { APP_ID_PREFIX, APP_POST_PREFIX, registerAppFile } from "./outgoing.ts";
 import type { MirrorFile, MirrorMessage } from "./protocol.ts";
 import type { ChatRecord } from "./record.ts";
+
+/** A feature failed on an update from the app; the message itself reached Telegram. */
+export class FeatureFailed extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
 
 /** Update ids from the app start here, far above the ones Telegram counts, so the two never meet. */
 const FIRST_UPDATE_ID = 2 ** 31;
@@ -54,14 +61,21 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
   const from = { id: ownerId, is_bot: false, first_name: "Owner" };
   let counter = 0;
 
-  /** Feeds `update` to the bot, marked so the incoming recorder does not record it a second time. */
-  function feed(update: Omit<Update, "update_id">): Promise<void> {
+  /** Feeds `update` to the bot, marked so the incoming recorder does not record it a second time. A failure is a `FeatureFailed`. */
+  async function feed(update: Omit<Update, "update_id">): Promise<void> {
     const updateId = FIRST_UPDATE_ID + counter++;
     markFromApp(updateId);
-    return bot.handleUpdate({ update_id: updateId, ...update });
+    try {
+      await bot.handleUpdate({ update_id: updateId, ...update });
+    } catch (error) {
+      throw new FeatureFailed(error);
+    }
   }
 
-  /** Posts `html` to the owner's chat and records it as the owner's message from the Mac, not as an edit. */
+  /**
+   * Posts `html` (it starts with `APP_POST_PREFIX`, so the outgoing recorder leaves it alone) to the owner's chat and
+   * records it as the owner's message from the Mac, not as an edit.
+   */
   async function post(
     html: string,
     row: Pick<MirrorMessage, "text" | "files">,
@@ -79,7 +93,9 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
 
   return {
     async text(text: string): Promise<void> {
-      const message = await post(`💻 ${escape(text)}`, { text });
+      const message = await post(`${APP_POST_PREFIX}${escape(text)}`, {
+        text,
+      });
       await feed({
         message: {
           message_id: message.message_id,
@@ -100,13 +116,20 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
       });
     },
 
-    /** `filePath` is in the inbox already; the feature that downloads it takes the file away. */
-    async file(filePath: string, name: string): Promise<void> {
+    /**
+     * `filePath` is in the inbox already; the feature that downloads it takes the file away. `sourceMtimeMs`: the dropped
+     * file's own mtime, so the same file dropped twice gets the same id (each inbox copy has a new mtime).
+     */
+    async file(
+      filePath: string,
+      name: string,
+      sourceMtimeMs: number,
+    ): Promise<void> {
       const info = await stat(filePath);
       const mime = MIME[path.extname(name).toLowerCase()] ?? OCTET_STREAM;
       const megabytes = (info.size / (1024 * 1024)).toFixed(1);
       const message = await post(
-        `💻 file from Mac: ${escape(name)}, ${megabytes} MB`,
+        `${APP_POST_PREFIX}file from Mac: ${escape(name)}, ${megabytes} MB`,
         { files: [{ path: filePath, name, kind: kindOf(mime) }] },
       );
       const fileId = `${APP_ID_PREFIX}${counter}`;
@@ -121,7 +144,7 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
           document: {
             file_id: fileId,
             file_unique_id: createHash("sha256")
-              .update(`${name}${info.size}${info.mtimeMs}`)
+              .update(`${name}|${info.size}|${sourceMtimeMs}`)
               .digest("hex")
               .slice(0, 16),
             file_name: name,

@@ -73,30 +73,36 @@ const mirror =
 const bot = createBot(config.botToken, missing, server?.apiRoot, mirror);
 reportAiTo(bot.api);
 // The local server goes only after the bot has stopped: stopping confirms the last update through it.
+let stopped = false;
 const stop = async () => {
+  stopped = true; // a stop during startup keeps the bot from starting after it
   await bot.stop();
   server?.stop();
 };
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
+link?.onDisconnect(() => void stop()); // the app quit
+if (link && !process.connected) void stop(); // it quit while the bot was getting ready
+// getMe first: the app shows the bot as running once it has the history, so the bot must be able to take updates by then
+await bot.init();
 if (link && mirror) {
   const { handle } = await mirror.attach(bot);
   link.onMessage((m) => void handle(m)); // handle logs and shows its own failures
-  link.onDisconnect(() => void stop()); // the app quit
 }
 // The karaoke and summary topics are laid out by the code: a restart shows a new layout at once.
 const syncLibrary = async () => {
   await syncKaraoke(bot.api);
   await syncSummaries(bot.api);
 };
-await bot.start({
-  onStart: (me) => {
-    console.log(`@${me.username} started`);
-    syncLibrary().catch((error) => {
-      console.error(
-        "Syncing the karaoke and summary topics at start failed:",
-        error,
-      );
-    });
-  },
-});
+if (!stopped)
+  await bot.start({
+    onStart: (me) => {
+      console.log(`@${me.username} started`);
+      syncLibrary().catch((error) => {
+        console.error(
+          "Syncing the karaoke and summary topics at start failed:",
+          error,
+        );
+      });
+    },
+  });

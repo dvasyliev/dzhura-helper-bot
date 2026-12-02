@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Update } from "grammy/types";
+import type { ToApp } from "./protocol.ts";
 
 const sent = vi.hoisted(
   () => [] as { method: string; payload: Record<string, unknown> }[],
@@ -165,6 +166,17 @@ describe("text", () => {
     expect(row).not.toHaveProperty("html");
   });
 
+  it("never shows the owner's text as a bot message, even for a moment", async () => {
+    const changes: ToApp[] = [];
+    record.onChange((change) => changes.push(change));
+    await input.text("hello");
+    const mine = changes.filter(
+      (c) => c.type === "upsert" && c.message.id === 50,
+    );
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ message: { from: "owner", via: "mac" } });
+  });
+
   it("marks every update it feeds as from the app, counting up from 2^31", async () => {
     await input.text("one");
     await input.text("two");
@@ -185,7 +197,7 @@ describe("file", () => {
 
   it("takes a 50 MB epub on the cloud Bot API, reads it and removes it from the inbox", async () => {
     const file = await inboxFile("big.epub", 50 * 1024 * 1024);
-    await input.file(file, "big.epub");
+    await input.file(file, "big.epub", 1000);
     expect(texts()[0]).toBe("💻 file from Mac: big.epub, 50.0 MB");
     expect(parseEpub).toHaveBeenCalled();
     expect(texts().join("\n")).not.toContain("over 20 MB");
@@ -208,7 +220,7 @@ describe("file", () => {
 
   it("sends an .mp3 to the audio summary", async () => {
     const file = await inboxFile("song.mp3");
-    await input.file(file, "song.mp3");
+    await input.file(file, "song.mp3", 1000);
     const document = fed[0]?.message?.document;
     expect(document?.mime_type).toBe("audio/mpeg");
     expect(texts()[1]).toBe(`described ${document?.file_unique_id}`);
@@ -217,24 +229,29 @@ describe("file", () => {
 
   it("answers a notes.txt with «I don't know what to do with this»", async () => {
     const file = await inboxFile("notes.txt");
-    await input.file(file, "notes.txt");
+    await input.file(file, "notes.txt", 1000);
     expect(fed[0]?.message?.document?.mime_type).toBe(
       "application/octet-stream",
     );
     expect(texts()[1]).toContain("I don't know what to do with this");
   });
 
-  it("gives the same file the same file_unique_id and another file another", async () => {
-    const a = await inboxFile("a.txt", 3);
+  it("gives a file dropped twice the same file_unique_id and another file another", async () => {
+    // Each drop is a new inbox copy with its own mtime; the id comes from the source on the Mac.
+    const first = await inboxFile("1-a.txt", 3);
+    const second = await inboxFile("2-a.txt", 3);
+    await utimes(second, new Date(2_000_000), new Date(2_000_000));
     const b = await inboxFile("b.txt", 4);
-    await input.file(a, "a.txt");
-    await input.file(a, "a.txt");
-    await input.file(b, "b.txt");
-    const [one, two, three] = fed.map(
+    await input.file(first, "a.txt", 1000);
+    await input.file(second, "a.txt", 1000);
+    await input.file(b, "b.txt", 1000);
+    await input.file(first, "a.txt", 2000);
+    const [one, two, three, four] = fed.map(
       (u) => u.message?.document?.file_unique_id,
     );
     expect(one).toBe(two);
     expect(one).not.toBe(three);
+    expect(one).not.toBe(four);
     expect(one).toHaveLength(16);
   });
 });

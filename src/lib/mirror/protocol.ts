@@ -47,12 +47,16 @@ export type ToApp =
   | { type: "topics"; topics: MirrorTopic[] }
   | { type: "topic"; topic: MirrorTopic };
 
-/** What the app sends to the bot. `topic` on a press: the topic key of a group message. */
+/**
+ * What the app sends to the bot. `file`: `path` is the inbox copy, `sourceMtimeMs` the dropped file's own mtime. `topic` on
+ * a press: the topic key of a group message. `resend`: the window reloaded and needs the history, topics and commands again.
+ */
 export type FromApp =
   | { type: "text"; text: string }
-  | { type: "file"; path: string; name: string }
+  | { type: "file"; path: string; name: string; sourceMtimeMs: number }
   | { type: "press"; messageId: number; data: string; topic?: string }
-  | { type: "queue"; requestId: string };
+  | { type: "queue"; requestId: string }
+  | { type: "resend" };
 
 const fileSchema = z.object({
   path: z.string(),
@@ -91,7 +95,13 @@ export const pressSchema = z.object({
 /** Checks what comes from the app: it is outside the code. */
 export const fromAppSchema: z.ZodType<FromApp> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
-  z.object({ type: z.literal("file"), path: z.string(), name: z.string() }),
+  z.object({
+    type: z.literal("file"),
+    path: z.string(),
+    name: z.string(),
+    sourceMtimeMs: z.number(),
+  }),
   pressSchema,
   z.object({ type: z.literal("queue"), requestId: z.string() }),
+  z.object({ type: z.literal("resend") }),
 ]);
