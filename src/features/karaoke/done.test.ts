@@ -22,6 +22,22 @@ enableYoutube({ clientId: "id", clientSecret: "secret", playlistId: "list" });
 const VIDEO = "data/karaoke/Song/Song (Karaoke).mp4";
 const FULL = "data/karaoke/Song/Song (Karaoke) full.mp4";
 
+/** A bot API whose `sendMessage` keeps what was sent (as message 21); the other calls (typing, edits, deleting the status) just succeed. */
+function fakeApi() {
+  const sendMessage = vi.fn(
+    async (_chat: number, _text: string, _options?: object) => ({
+      message_id: 21,
+    }),
+  );
+  return new Proxy(
+    { sendMessage },
+    {
+      get: (target, name) =>
+        Reflect.get(target, name) ?? vi.fn(async () => true),
+    },
+  );
+}
+
 /** A karaoke made while the library group exists; returns what `showFiles` got, for the «Done» message 21. */
 async function madeWithGroup(video: string, full: string) {
   vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
@@ -33,14 +49,7 @@ async function madeWithGroup(video: string, full: string) {
   });
   const show = vi.fn();
   setShowFiles(show);
-  // The other calls of the flow (typing, edits, deleting the status) just succeed.
-  const api = new Proxy(
-    { sendMessage: vi.fn(async () => ({ message_id: 21 })) },
-    {
-      get: (target, name) =>
-        Reflect.get(target, name) ?? vi.fn(async () => true),
-    },
-  );
+  const api = fakeApi();
   await pressButton(karaoke.composer!, api, "karaoke:make:dQw4w9WgXcQ:music");
   await vi.waitFor(() => expect(show).toHaveBeenCalled());
   return show;
@@ -57,5 +66,55 @@ describe("karaoke «Done» files", () => {
   it("a video that is also the full one is attached once", async () => {
     const show = await madeWithGroup(VIDEO, VIDEO);
     expect(show).toHaveBeenCalledWith(21, [VIDEO]);
+  });
+});
+
+/** The ids of the songs the jobs started since the mock was cleared were for. */
+const started = () =>
+  vi.mocked(runKaraoke).mock.calls.map(([job]) => (job as { id: string }).id);
+
+/** The «Which version?» buttons the last question had. */
+function versionButtons(api: ReturnType<typeof fakeApi>): string[] {
+  const options = api.sendMessage.mock.lastCall?.[2] as {
+    reply_markup: { inline_keyboard: { callback_data: string }[][] };
+  };
+  return options.reply_markup.inline_keyboard
+    .flat()
+    .map((b) => b.callback_data);
+}
+
+describe("karaoke version question", () => {
+  it("makes the song of each question, whichever was asked last and after another started", async () => {
+    vi.mocked(runKaraoke).mockClear();
+    const api = fakeApi();
+    await pressButton(karaoke.composer!, api, "karaoke:open:aaaaaaaaaaa");
+    const first = versionButtons(api);
+    await pressButton(karaoke.composer!, api, "karaoke:open:bbbbbbbbbbb");
+    const second = versionButtons(api);
+    expect(first).toEqual([
+      "karaoke:music:aaaaaaaaaaa",
+      "karaoke:vocals:aaaaaaaaaaa",
+      "karaoke:both:aaaaaaaaaaa",
+    ]);
+    await pressButton(karaoke.composer!, api, first[0]!);
+    await pressButton(karaoke.composer!, api, second[1]!);
+    await vi.waitFor(() =>
+      expect(started()).toEqual(["aaaaaaaaaaa", "bbbbbbbbbbb"]),
+    );
+  });
+
+  it("takes the song of a button without its id from the link its question answers", async () => {
+    vi.mocked(runKaraoke).mockClear();
+    const chat = { id: 7, type: "private", first_name: "Owner" };
+    await pressButton(karaoke.composer!, fakeApi(), "karaoke:music", {
+      chat,
+      reply_to_message: {
+        message_id: 5,
+        date: 0,
+        chat,
+        text: "https://youtu.be/ccccccccccc",
+      },
+    });
+    await vi.waitFor(() => expect(started()).toEqual(["ccccccccccc"]));
   });
 });

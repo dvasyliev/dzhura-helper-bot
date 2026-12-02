@@ -280,7 +280,7 @@ describe("karaoke done message", () => {
     });
     const api = fakeApi();
     await pressButton(karaoke.composer!, api, "karaoke:open:dQw4w9WgXcQ");
-    await pressButton(karaoke.composer!, api, "karaoke:both");
+    await pressButton(karaoke.composer!, api, "karaoke:both:dQw4w9WgXcQ");
     const done = () =>
       api.sendMessage.mock.calls
         .map(([, text]) => text)

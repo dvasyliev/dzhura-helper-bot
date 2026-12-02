@@ -12,6 +12,7 @@ import {
 } from "../../lib/text/format.ts";
 import { startJob, stopKeyboard } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
+import { youtubeId } from "../../lib/video/link.ts";
 import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { leftText } from "../../lib/text/eta.ts";
@@ -99,8 +100,6 @@ async function named(job: KaraokeJob): Promise<Named> {
 }
 
 type Clip = { url: string; id: string };
-/** The link waiting for «music only or with vocals». */
-let pending: Clip | undefined;
 /**
  * The last song that asked for lyrics, re-run with the owner's or the recognized lyrics. Set when it asks, not when a
  * job starts: a job from the queue may start right after it and must not take its lyrics.
@@ -136,13 +135,12 @@ const VERSIONS: Record<string, Version[]> = {
   both: ["music", "vocals"],
 };
 
-/** «Which version?» for the video `id`, with the forecast. */
+/** «Which version?» for the video `id`, with the forecast; each button carries the id, so every question keeps its own song. */
 async function askVersion(ctx: Context, id: string) {
-  pending = { url: `https://www.youtube.com/watch?v=${id}`, id };
   const keyboard = new InlineKeyboard()
-    .text("🎵 Karaoke", "karaoke:music")
-    .text("🎤 Vocals", "karaoke:vocals")
-    .text("🎵🎤 Both", "karaoke:both");
+    .text("🎵 Karaoke", `karaoke:music:${id}`)
+    .text("🎤 Vocals", `karaoke:vocals:${id}`)
+    .text("🎵🎤 Both", `karaoke:both:${id}`);
   return ctx.reply(
     `❓ ${bold("Which version?")}\n\n${quote([estimate({ separated: await isSeparated(id), youtube: uploading() })])}`,
     { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: keyboard },
@@ -156,12 +154,23 @@ composer.callbackQuery(/^karaoke:open:([\w-]{11})$/, async (ctx) => {
   await askVersion(ctx, ctx.match[1]);
 });
 
-composer.callbackQuery(/^karaoke:(music|vocals|both)$/, async (ctx) => {
-  if (!pending) return ctx.answerCallbackQuery("Send the link again.");
-  await answerPress(ctx);
-  await start(ctx, { ...pending, versions: VERSIONS[ctx.match[1]] });
-  await clearButtons(ctx);
-});
+composer.callbackQuery(
+  /^karaoke:(music|vocals|both)(?::([\w-]{11}))?$/,
+  async (ctx) => {
+    // A question sent before the buttons carried the id: the song is in the link it answers.
+    const id =
+      ctx.match[2] ??
+      youtubeId(ctx.callbackQuery.message?.reply_to_message?.text ?? "");
+    if (!id) return ctx.answerCallbackQuery("Send the link again.");
+    await answerPress(ctx);
+    await start(ctx, {
+      url: `https://www.youtube.com/watch?v=${id}`,
+      id,
+      versions: VERSIONS[ctx.match[1]!]!,
+    });
+    await clearButtons(ctx);
+  },
+);
 
 composer.callbackQuery(/^karaoke:mytext:(.+)$/, async (ctx) => {
   if (awaiting?.id !== ctx.match[1])
@@ -304,7 +313,6 @@ async function start(
       )
       .then(() => {}, console.error);
   startJob(ctx.api, jobName(name.what, name.title), work, stopped, onCancel);
-  pending = undefined;
 }
 
 /** Edits the status message per step and sends each karaoke or the lyrics buttons. */
