@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { chmod, mkdir } from "node:fs/promises";
+import { chmod, mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -59,20 +59,22 @@ export async function startServer(credentials: Credentials): Promise<Server> {
   await mkdir(path.join(DIR, "tmp"), { recursive: true });
   await chmod(DIR, 0o700);
   await killOrphan();
+  // The sandbox checks real paths: a symlinked data/ would otherwise fall under the home-folder denial.
+  const [dir, bin] = await Promise.all([realpath(DIR), realpath(BIN)]);
   const child = spawn(
     "sandbox-exec",
     [
       "-p",
-      sandboxProfile({ bin: BIN, dir: DIR, home: homedir() }),
-      BIN,
+      sandboxProfile({ bin, dir, home: homedir() }),
+      bin,
       "--local",
       "--http-ip-address=127.0.0.1",
       `--http-port=${PORT}`,
-      `--dir=${DIR}`,
-      `--temp-dir=${path.join(DIR, "tmp")}`,
+      `--dir=${dir}`,
+      `--temp-dir=${path.join(dir, "tmp")}`,
     ],
     {
-      cwd: DIR, // the sandbox hides the folders above it
+      cwd: dir, // the sandbox hides the folders above it
       stdio: ["ignore", "inherit", "inherit"],
       env: {
         ...process.env,
