@@ -2,7 +2,7 @@
 
 ## Structure
 
-`/start` shows the feature menu: audiobook, translation, PDF to EPUB, karaoke and YouTube summary. Each feature is its own folder in [src/features/](../src/features/) with its own message and button handlers; the menu list and order are in [src/features/index.ts](../src/features/index.ts). A feature with no handlers shows as "(soon)". A sent book or link goes through [src/lib/input/input.ts](../src/lib/input/input.ts) first: the bot reads it once, asks every feature for its actions (`actions` in the feature), and replies with one card of buttons ([src/card.ts](../src/card.ts)); when only one feature can help and its next step is a question or a job (a Ukrainian book's voices, the karaoke version of a music clip, the summary of any other YouTube video), that comes at once. YouTube links are split by category: a video YouTube files under Music gets karaoke, any other video gets the summary; if the bot cannot read the video, it offers both. Heavy jobs run one at a time through [src/lib/jobs/jobs.ts](../src/lib/jobs/jobs.ts); the others wait in a queue, and `/queue` ([src/features/queue/](../src/features/queue/)) lists them with Cancel buttons (a running job has a Stop button). Code shared by features is in [src/lib/](../src/lib/) (books, the Claude runner, voices, the library group, video info and so on). The Python code is one package, [src/dzhura_helper_bot/](../src/dzhura_helper_bot/), with a subpackage per unit (shared environment: `pyproject.toml` at the root); its tests are in `tests/<unit>/`. The features and their status are in the [README](../README.md#features).
+`/start` shows the feature menu: audiobook, translation, PDF to EPUB, karaoke, YouTube summary and audio summary. Each feature is its own folder in [src/features/](../src/features/) with its own message and button handlers; the menu list and order are in [src/features/index.ts](../src/features/index.ts). A feature with no handlers shows as "(soon)". A sent book or link goes through [src/lib/input/input.ts](../src/lib/input/input.ts) first: the bot reads it once, asks every feature for its actions (`actions` in the feature), and replies with one card of buttons ([src/card.ts](../src/card.ts)); when only one feature can help and its next step is a question or a job (a Ukrainian book's voices, the karaoke version of a music clip, the summary of any other YouTube video), that comes at once. YouTube links are split by category: a video YouTube files under Music gets karaoke, any other video gets the summary; if the bot cannot read the video, it offers both. Heavy jobs run one at a time through [src/lib/jobs/jobs.ts](../src/lib/jobs/jobs.ts); the others wait in a queue, and `/queue` ([src/features/queue/](../src/features/queue/)) lists them with Cancel buttons (a running job has a Stop button). Code shared by features is in [src/lib/](../src/lib/) (books, the Claude runner, voices, the library group, video info and so on). The Python code is one package, [src/dzhura_helper_bot/](../src/dzhura_helper_bot/), with a subpackage per unit (shared environment: `pyproject.toml` at the root); its tests are in `tests/<unit>/`. The features and their status are in the [README](../README.md#features). `npm start -- --local` runs the bot on a Bot API server of its own (see [The local Bot API server](#the-local-bot-api-server)).
 
 ## The book card
 
@@ -127,6 +127,17 @@ data/summary/<channel> - <title>/
 
 Code: [src/features/summary/](../src/features/summary/) (buttons and jobs), [src/lib/library/summary.ts](../src/lib/library/summary.ts) (folders, menus, the topic), [src/lib/video/](../src/lib/video/) (link, info, message text). Python tests: `uv run pytest tests/summary`.
 
+## How a recording is summarised
+
+"🎙 Audio summary" (`/audio_summary`): you send a voice message, an audio, a video or a video note (or an audio or video file as a document), up to 20 MB on the cloud Bot API, any size with [the local server](#the-local-bot-api-server). The bot saves it as `source.<ext>` in a new folder in `data/audio-summary/`, named after the file (or "Voice message") until Claude titles it, and from there it is [the summary of a video](#how-a-youtube-video-is-summarised) with these differences:
+
+- **Transcript**: Whisper listens to the file itself ("Listening to the recording…"), and the language it hears is saved in `meta.json`: an English recording gets English versions too.
+- **Description**: one Claude call ([prompt-about-audio.md](../src/features/summary/prompt-about-audio.md)) writes a Ukrainian title (the first line) and the description; the folder is renamed to the title (` (<id>)` added when that name is taken).
+- **No link**: the card has no link or cover, and the times in the summaries are plain `[m:ss]`.
+- **The same file again** (Telegram's `file_unique_id`, which is the folder's id) shows the card made before instead of starting over.
+
+Code: [src/features/audio-summary/](../src/features/audio-summary/) (takes the message, makes the folder), then the summary feature's `describe`.
+
 ## The library group
 
 Results go to a Telegram group instead of the private chat. The private chat stays the control panel (buttons, progress, questions, the stress report); when something lands in the group, the job's Done message links to it (see [Status messages](#status-messages)). Code: [src/lib/library/](../src/lib/library/) (the sync); [src/features/library/](../src/features/library/) is the `/publish` command (a folder with no menu item).
@@ -137,6 +148,7 @@ The group is a forum (Topics on) that only the bot writes in. It mirrors `data/`
 - **One topic per book**, named `Author — Title`, with a pinned contents message (the book's cover with the same card as in the chat: language, chapters, year, pages, a short description, how many chapters are voiced in which voice, whether a translation exists), the original file, the Ukrainian EPUB if translated, then for each voice a `🎧 <voice>` header and its tracks, each its own message with its caption, a book part's message before its first track. While a book is voiced, each chapter is posted once it is voiced. A translated book stays in its original's topic.
 - **One topic `🎤 Karaoke`**: a pinned contents message (`🎤 Karaoke · N songs`, each song's name linking its card), then a card per song: the cover, the song's name and the original clip's link, and a button per version. A version uploaded to YouTube opens there; one not made yet has a "Make" button (`🎵 Make Karaoke`, `🎤 Make Vocals`), and while a job makes it, its step (`⏳ Vocals 3/7`). No video is posted in the group: a version made but not on YouTube gets the "Make" button, which makes and uploads it again.
 - **One topic `Summary`**: a pinned contents message (`📝 Summary · N videos`, each title linked to its card), then per video its card (description, cover preview, buttons "📝 Summary" / "🎧 Audio"), a summary slot (the `.md` document) and an audio slot. See [the summary](#how-a-youtube-video-is-summarised).
+- **One topic `Audio summary`** (🎙), the same as `Summary` for sent recordings, made with the first one. See [the recording summary](#how-a-recording-is-summarised).
 - **Changes** (a re-voiced chapter, a new translation) replace the file in its message. If a chapter is missing in the middle, the messages from there are deleted and sent again (files already in Telegram are re-sent by `file_id`, not uploaded twice).
 - **Limits**: a file over 50 MB is skipped and its path is sent to the private chat once. Telegram allows about 20 messages a minute in a group, so a long book takes a few minutes; the bot waits when Telegram says "slow down".
 - **State** is in `data/library.json` (group id, topic and message ids, each file's `file_id`, size and time). The group id is saved by itself when you add the bot; no environment variable is needed.
@@ -166,9 +178,18 @@ Voicing, karaoke, EPUB and summary audio show the time alone (`⏱ 7 min`). Each
 
 Python tests: `uv run pytest tests/audiobook`.
 
+## The local Bot API server
+
+The cloud Bot API lets a bot download only 20 MB. `npm start -- --local` ([src/lib/bot-api/](../src/lib/bot-api/)) runs the bot on [telegram-bot-api](https://github.com/tdlib/telegram-bot-api) on the Mac, which takes any size:
+
+1. **Build**: when `data/bot-api-bin/telegram-bot-api` is missing or does not start, [scripts/bot-api-build.sh](../scripts/bot-api-build.sh) builds a pinned commit with OpenSSL linked in (10–20 minutes).
+2. **Start**: the server is a child of the bot, on `127.0.0.1:8081` only, with `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` passed in its environment. It runs in a `sandbox-exec` sandbox ([sandbox.ts](../src/lib/bot-api/sandbox.ts)): no reading or writing in the home folder except its working folder `data/bot-api/` (mode 700) and its binary's folder, no writing anywhere else. A server left by a killed bot is ended first.
+3. **Move**: the first `--local` start logs the bot out of the cloud (`logOut`); `npm start` without the flag starts the server once more, logs the bot out of it and waits out the rest of Telegram's 10 minutes before the cloud takes it back. Which server the bot is on: `data/bot-api.json`.
+4. **Files**: `getFile` gives a path on disk; the bot reads the file and deletes it there, so `data/bot-api/` does not grow.
+
 ## Telegram limits
 
-- A book file (EPUB, PDF) up to 20 MB (the bot can't download a larger file).
+- A book file (EPUB, PDF) or a recording up to 20 MB on the cloud Bot API; any size with [the local server](#the-local-bot-api-server).
 - Audio up to 50 MB (≈100 min at 64 kbps): a chapter longer than 90 minutes arrives in parts `001 Title (1)`, `001 Title (2)`.
 - Karaoke video up to 50 MB: a long clip is compressed harder; if sending fails, the bot sends the file's path on the Mac.
 - A summary message is cut to Telegram's 4096 characters.
