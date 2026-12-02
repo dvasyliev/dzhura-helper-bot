@@ -5,11 +5,14 @@
     "vitest.config.*",
     "src/main/**/*",
     "src/preload/**/*",
-    "src/shared/**/*"
+    "src/shared/**/*",
+    "../src/lib/mirror/protocol.ts"
   ],
   "compilerOptions": {
     "composite": true,
     "noEmit": true,
-    "types": ["electron-vite/node"]
+    "types": [
+      "electron-vite/node"
+    ]
   }
 }

@@ -1,3 +1,4 @@
+appId: dev.dvasyliev.dzhura
 directories:
   output: dist
 # Only the build output: in a workspace, electron-builder would also pack the root's dependencies.

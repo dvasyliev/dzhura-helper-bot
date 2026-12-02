@@ -2,7 +2,12 @@
   "$schema": "../node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "oxc", "jsx-a11y", "import"],
   "env": { "browser": true },
-  "ignorePatterns": ["out", "dist"],
+  "ignorePatterns": [
+    "out",
+    "dist",
+    "src/renderer/shared/ui",
+    "src/renderer/shared/hooks"
+  ],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
