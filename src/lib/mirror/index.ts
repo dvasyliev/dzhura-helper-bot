@@ -56,23 +56,26 @@ export function createMirror(
   const record = new ChatRecord(path.join(dir, "history.json"));
   const topicsFile = path.join(dir, "topics.json");
   const topics = new TopicRecord(topicsFile);
-  /** The last command list the bot set, sent again when the window reloads. */
+  /** The last command list the bot set and the last online status, sent again when the window reloads. */
   let commands: ToApp | undefined;
+  let status: ToApp | undefined;
   const outgoing = recordOutgoing(
     record,
     ownerId,
     (m) => {
       if (m.type === "commands") commands = m;
+      if (m.type === "status") status = m;
       send(m);
     },
     path.join(dir, "media"),
   );
 
-  /** Everything a fresh window needs: the chat, the topics and the commands. */
+  /** Everything a fresh window needs: the chat, the topics, the commands and whether the bot reaches Telegram. */
   function sendAll(): void {
     send({ type: "history", messages: record.all() });
     send({ type: "topics", topics: topics.all() });
     if (commands) send(commands);
+    if (status) send(status);
   }
 
   /** Runs the first /publish sync when there are no saved topics and the group is set; a failure is only logged. */

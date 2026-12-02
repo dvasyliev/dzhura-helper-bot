@@ -1,7 +1,7 @@
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Bot } from "grammy";
+import { HttpError, type Bot } from "grammy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SyncedTopic } from "../library/topic/topic.ts";
 import { createMirror } from "./index.ts";
@@ -187,6 +187,19 @@ describe("handle", () => {
       { type: "topics", topics: [] },
       { type: "commands", commands },
     ]);
+  });
+
+  it("answers resend with the last online status too, so a reload keeps «No connection»", async () => {
+    const { handle } = await mirror.attach(refusingBot());
+    const prev = vi
+      .fn()
+      .mockRejectedValue(new HttpError("offline", new Error()));
+    await expect(
+      mirror.outgoing(prev as never, "getUpdates", {} as never),
+    ).rejects.toThrow();
+    sent = [];
+    await handle({ type: "resend" });
+    expect(sent).toContainEqual({ type: "status", status: "offline" });
   });
 
   it("says the bot failed, not that the message was not sent, when the feature throws", async () => {
