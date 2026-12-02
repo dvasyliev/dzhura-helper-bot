@@ -1,7 +1,9 @@
-/** A line that ends a sentence; a heading or a bullet without it gets a «.», so the voice pauses after it. */
+/** A line that ends a sentence. */
 const END = /[.!?…:;»"”)]$/;
-/** A heading that starts with a video time: «### [4:21](https://youtu.be/…) Title», a section of the summary. */
-const SECTION = /^#{1,6}\s+\[(?:\d+:)?\d+:\d\d\]\(/;
+/** A time in the summary: «[4:21](https://youtu.be/…)» for a video, a plain «[4:21]» for a recording. */
+const TIME = /\s*\[(?:\d+:)?\d+:\d\d\](?:\([^)]*\))?/g;
+/** A heading that starts with a time: «### [4:21](https://youtu.be/…) Title» or «### [4:21] Title», a section of the summary. */
+const SECTION = /^#{1,6}\s+\[(?:\d+:)?\d+:\d\d\](?:\(|\s)/;
 
 /** A section of the speech: its title and the index of its heading among the text's lines. */
 export type SpeechSection = { title: string; line: number };
@@ -24,7 +26,7 @@ export function speech(md: string): {
     // «Channel · https://youtu.be/…» under the title.
     if (raw.includes("https://youtu.be/") && !/^(?:- |#)/.test(raw)) continue;
     const line = raw
-      .replace(/\[(?:\d+:)?\d+:\d\d\]\([^)]*\)/g, "")
+      .replace(TIME, "")
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/^#+\s*|^\s*[-*]\s+/, "")
       .replace(/[*`]/g, "")
@@ -34,7 +36,10 @@ export function speech(md: string): {
     if (!line && (!lines.length || !lines.at(-1))) continue;
     if (line && SECTION.test(raw))
       sections.push({ title: line, line: lines.length });
-    lines.push(line && !END.test(line) ? `${line}.` : line);
+    // A heading keeps no «.»: the voice then pauses longer after it (PAUSE_HEADING in tts/audio.py), so the sections
+    // stand apart. A bullet without one gets it, so the voice pauses after it.
+    const heading = /^#{1,6}\s/.test(raw);
+    lines.push(line && !heading && !END.test(line) ? `${line}.` : line);
   }
   if (!lines.at(-1)) lines.pop();
   return { text: lines.join("\n"), sections };
