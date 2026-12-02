@@ -298,7 +298,7 @@ async function show(
         const started = Date.now();
         await speak(dir, version, toVoice);
         setMaking(keys.audio, false);
-        const link = await deliver(
+        const { link, files } = await deliver(
           api,
           ownerId(),
           id,
@@ -310,6 +310,7 @@ async function show(
           versionName(version, "Audio"),
           link,
           spentText({ ms: Date.now() - started }),
+          files,
         );
       }
     } finally {
@@ -385,7 +386,7 @@ async function write(
   } finally {
     setMaking(`${id}/summary`, false);
   }
-  const link = await deliver(
+  const { link, files } = await deliver(
     api,
     ownerId(),
     id,
@@ -395,7 +396,7 @@ async function write(
   );
   const label = language === "uk" ? "" : ` (${language.toUpperCase()})`;
   const record = meter.record(`${operation}${label} · ${title}`, link);
-  await line.finish(name, link, spentText(record));
+  await line.finish(name, link, spentText(record), files);
   await reportAi(record, { message: false });
 }
 

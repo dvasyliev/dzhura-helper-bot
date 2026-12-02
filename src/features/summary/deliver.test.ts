@@ -82,6 +82,29 @@ describe("deliver", () => {
     vi.mocked(syncSummaries).mockReset();
   });
 
+  it("with a group and no announce returns the link and the slot's files, for the caller's Done line", async () => {
+    const root = await described();
+    await withAudio(root);
+    vi.mocked(syncSummaries).mockResolvedValueOnce({
+      changed: [],
+      link: () => "https://t.me/c/1/2/4",
+    });
+    const api = fakeApi();
+    const delivered = await deliver(
+      api as unknown as Api,
+      5,
+      "lecture0000",
+      "audio",
+      root,
+      false,
+    );
+    expect(delivered).toEqual({
+      link: "https://t.me/c/1/2/4",
+      files: [join(root, "Lecture", "brief - Oksana.mp3")],
+    });
+    expect(api.sendMessage).not.toHaveBeenCalled();
+  });
+
   it("without a group sends the card here with its buttons, and no placeholders", async () => {
     vi.mocked(syncSummaries).mockResolvedValueOnce(undefined);
     const api = fakeApi();
