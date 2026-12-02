@@ -84,6 +84,18 @@ describe("recordIncoming", () => {
     ]);
   });
 
+  it.each([
+    [{ photo: [{ file_id: "p" }] }, { name: "photo.jpg", kind: "photo" }],
+    [{ sticker: { file_id: "s" } }, { name: "sticker", kind: "photo" }],
+    [{ video_note: { file_id: "n" } }, { name: "video note", kind: "video" }],
+  ])(
+    "%o is recorded by name, so it is not an empty bubble",
+    async (media, file) => {
+      await receive({ update_id: 1, message: message(media) });
+      expect(record.get(5)?.files).toEqual([{ path: "", ...file }]);
+    },
+  );
+
   it("an update from the app is not recorded twice", async () => {
     markFromApp(7);
     expect(isFromApp({ update_id: 7 } as Update)).toBe(true);

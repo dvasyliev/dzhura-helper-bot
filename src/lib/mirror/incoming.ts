@@ -35,6 +35,10 @@ function fileOf(message: Message): MirrorFile | undefined {
       kind: "video",
     };
   if (message.voice) return { path: "", name: "voice.ogg", kind: "audio" };
+  if (message.photo) return { path: "", name: "photo.jpg", kind: "photo" };
+  if (message.sticker) return { path: "", name: "sticker", kind: "photo" };
+  if (message.video_note)
+    return { path: "", name: "video note", kind: "video" };
   return undefined;
 }
 
