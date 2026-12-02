@@ -34,6 +34,8 @@ type Job = {
   onCancel?: () => Promise<unknown>;
   /** The «In queue» message, once sent. */
   messageId?: number;
+  /** The «In queue» message was given by the caller: the job takes it over when it starts. */
+  reused: boolean;
   /** Sends and edits of the «In queue» message, one after another. */
   updates: Promise<void>;
   /** Stops the job once it runs. */
@@ -100,9 +102,10 @@ function runNext(): void {
   const job = waiting.shift();
   running = job;
   if (!job) return;
-  changeMessage(job, "deleting", (chatId, messageId) =>
-    job.api.deleteMessage(chatId, messageId),
-  );
+  if (!job.reused)
+    changeMessage(job, "deleting", (chatId, messageId) =>
+      job.api.deleteMessage(chatId, messageId),
+    );
   movePlaces(0);
   const { signal } = job.stop;
   void withOrigin(job.origin, () =>
@@ -131,6 +134,8 @@ async function sayStopped(job: Job): Promise<void> {
 /**
  * Runs `job` now when no job runs, else queues it and replies to the update's message with its place. The job
  * and `onError` run with the origin of the update that started it; `onCancel` runs if it is cancelled while waiting.
+ * With `messageId` (a message of the owner's chat, such as the question the job answers) that message becomes the
+ * «In queue» one instead of a new one, and is left to the job when it starts.
  */
 export function startJob(
   api: Api,
@@ -138,6 +143,7 @@ export function startJob(
   job: () => Promise<unknown>,
   onError: (error: unknown) => Promise<unknown>,
   onCancel?: () => Promise<unknown>,
+  messageId?: number,
 ): void {
   const queued: Job = {
     id: nextId++,
@@ -147,12 +153,21 @@ export function startJob(
     run: job,
     onError,
     onCancel,
+    messageId,
+    reused: messageId !== undefined,
     updates: Promise.resolve(),
     stop: new AbortController(),
   };
   waiting.push(queued);
   if (!running) return runNext();
   const text = queuedText(queued, waiting.length + 1); // the running job is 1st
+  if (queued.reused)
+    return changeMessage(queued, "editing", (chatId, id) =>
+      api.editMessageText(chatId, id, text, {
+        ...HTML,
+        reply_markup: cancelKeyboard(queued),
+      }),
+    );
   const extra = {
     ...HTML,
     ...replyToOrigin(ownerId()),

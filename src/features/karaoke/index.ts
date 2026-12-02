@@ -163,12 +163,22 @@ composer.callbackQuery(
       youtubeId(ctx.callbackQuery.message?.reply_to_message?.text ?? "");
     if (!id) return ctx.answerCallbackQuery("Send the link again.");
     await answerPress(ctx);
-    await start(ctx, {
-      url: `https://www.youtube.com/watch?v=${id}`,
-      id,
-      versions: VERSIONS[ctx.match[1]!]!,
-    });
+    // First: the queue's Cancel or the status's Stop button takes the question's place.
     await clearButtons(ctx);
+    const chatId = ctx.chat!.id;
+    const question =
+      chatId === ownerId() ? ctx.callbackQuery.message?.message_id : undefined;
+    await start(
+      ctx,
+      {
+        url: `https://www.youtube.com/watch?v=${id}`,
+        id,
+        versions: VERSIONS[ctx.match[1]!]!,
+      },
+      chatId,
+      undefined,
+      question,
+    );
   },
 );
 
@@ -262,13 +272,15 @@ export const karaoke: Feature = {
 
 /**
  * Runs the job in the background in `chatId` (now or after the jobs queued before it), editing one status
- * message, and sends the result or asks for lyrics; `onCancel` runs if it is cancelled while waiting.
+ * message, and sends the result or asks for lyrics; `onCancel` runs if it is cancelled while waiting. `question` (a
+ * message in the owner's chat) becomes the «In queue» message and then the status, instead of new messages.
  */
 async function start(
   ctx: Context,
   job: KaraokeJob,
   chatId = ctx.chat!.id,
   onCancel?: () => Promise<void>,
+  question?: number,
 ): Promise<void> {
   const expected = expectedMinutes({
     separated: await isSeparated(job.id),
@@ -288,20 +300,21 @@ async function start(
     const started = Date.now();
     // Steps take very different times, so the time left is the estimate less the time gone.
     const left = () => Math.max(0, expected - (Date.now() - started) / 60_000);
-    const status = await ctx.api.sendMessage(
+    const statusId = await showStatus(
+      ctx,
       chatId,
       stepText("download", left(), name),
-      { ...HTML, reply_markup: stopKeyboard() },
+      question,
     );
     const working = () =>
       void ctx.api.sendChatAction(chatId, "record_video").catch(() => {}); // only the «recording» hint; the job does not need it
     working();
     const ticker = setInterval(working, ACTION_EVERY_MS);
     try {
-      await follow(ctx, chatId, status.message_id, job, left, name, started);
+      await follow(ctx, chatId, statusId, job, left, name, started);
     } finally {
       clearInterval(ticker);
-      await ctx.api.deleteMessage(chatId, status.message_id).catch(() => {}); // a leftover status line is harmless
+      await ctx.api.deleteMessage(chatId, statusId).catch(() => {}); // a leftover status line is harmless
     }
   };
   const stopped = (error: unknown) =>
@@ -312,7 +325,36 @@ async function start(
         { ...HTML, ...replyToOrigin(chatId) },
       )
       .then(() => {}, console.error);
-  startJob(ctx.api, jobName(name.what, name.title), work, stopped, onCancel);
+  startJob(
+    ctx.api,
+    jobName(name.what, name.title),
+    work,
+    stopped,
+    onCancel,
+    question,
+  );
+}
+
+/** The job's status message with its Stop button: the `question` turned into it, else (none, or it can't be edited) a new one. */
+async function showStatus(
+  ctx: Context,
+  chatId: number,
+  text: string,
+  question: number | undefined,
+): Promise<number> {
+  const extra = { ...HTML, reply_markup: stopKeyboard() };
+  if (question !== undefined) {
+    try {
+      await ctx.api.editMessageText(chatId, question, text, extra);
+      return question;
+    } catch (error) {
+      console.error(
+        "Karaoke: turning the question into the status failed:",
+        error,
+      );
+    }
+  }
+  return (await ctx.api.sendMessage(chatId, text, extra)).message_id;
 }
 
 /** Edits the status message per step and sends each karaoke or the lyrics buttons. */

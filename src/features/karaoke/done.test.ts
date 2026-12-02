@@ -30,7 +30,7 @@ function fakeApi() {
     }),
   );
   return new Proxy(
-    { sendMessage },
+    { sendMessage, editMessageText: vi.fn(async () => true) },
     {
       get: (target, name) =>
         Reflect.get(target, name) ?? vi.fn(async () => true),
@@ -101,6 +101,30 @@ describe("karaoke version question", () => {
     await vi.waitFor(() =>
       expect(started()).toEqual(["aaaaaaaaaaa", "bbbbbbbbbbb"]),
     );
+  });
+
+  it("turns the question into the job's status, with its Stop button, instead of sending a new message", async () => {
+    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
+      yield { step: "separate" };
+    });
+    const api = fakeApi();
+    const chat = { id: 7, type: "private", first_name: "Owner" };
+    await pressButton(karaoke.composer!, api, "karaoke:both:aaaaaaaaaaa", {
+      chat,
+    });
+    await vi.waitFor(() =>
+      expect(api.editMessageText).toHaveBeenCalledWith(
+        7,
+        9,
+        expect.stringContaining("Separating the vocals"),
+        expect.anything(),
+      ),
+    );
+    // startJob's 6th argument: the message its «In queue» line is shown in.
+    const startArgs = fakes.jobsMock.startJob.mock.lastCall as unknown[];
+    expect(startArgs[5]).toBe(9);
+    const sent = api.sendMessage.mock.calls.map(([, text]) => text);
+    expect(sent.filter((text) => text.includes("Processing"))).toEqual([]);
   });
 
   it("takes the song of a button without its id from the link its question answers", async () => {
