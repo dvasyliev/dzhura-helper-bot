@@ -1,4 +1,11 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { HttpError, type Bot } from "grammy";
@@ -86,6 +93,119 @@ describe("createMirror", () => {
     });
     // the topic is saved in the background: wait for it before the folder goes
     await vi.waitFor(() => access(path.join(dir, "topics.json")));
+  });
+
+  describe("a bot edit in the library group", () => {
+    const card = (id: number, text: string): MirrorMessage => ({
+      ...message(id),
+      buttons: [[{ text, data: `summary:${text}:x` }]],
+    });
+    const prev = vi.fn(async () => ({ ok: true, result: true }));
+    const topicsFile = () => path.join(dir, "topics.json");
+    /** Saved topics "summary" (messages 5 and 6) and "karaoke" (message 8), then the mirror attached in group -100. */
+    async function attachWithTopics(): Promise<void> {
+      const topic = (key: string, messages: MirrorMessage[]) => ({
+        key,
+        name: key,
+        book: false,
+        messages,
+      });
+      await writeFile(
+        topicsFile(),
+        JSON.stringify([
+          topic("summary", [card(5, "Text"), card(6, "Audio")]),
+          topic("karaoke", [card(8, "Make")]),
+        ]),
+      );
+      libraryState.chatId = -100;
+      await mirror.attach(refusingBot());
+      sent = [];
+    }
+    const savedTopics = async () =>
+      JSON.parse(await readFile(topicsFile(), "utf8")) as {
+        key: string;
+        messages: MirrorMessage[];
+      }[];
+
+    it("gives the topic message its new buttons, saves them and sends only that topic", async () => {
+      await attachWithTopics();
+      const buttons = [[{ text: "Brief", data: "summary:pick:x" }]];
+      await mirror.outgoing(prev as never, "editMessageReplyMarkup", {
+        chat_id: -100,
+        message_id: 5,
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "Brief", callback_data: "summary:pick:x" }],
+          ],
+        },
+      } as never);
+      expect(sent).toEqual([
+        {
+          type: "topic",
+          topic: expect.objectContaining({
+            key: "summary",
+            messages: [{ ...card(5, "Text"), buttons }, card(6, "Audio")],
+          }),
+        },
+      ]);
+      await vi.waitFor(async () =>
+        expect((await savedTopics())[0]?.messages[0]?.buttons).toEqual(buttons),
+      );
+    });
+
+    it("patches the text of an edited topic message", async () => {
+      await attachWithTopics();
+      await mirror.outgoing(prev as never, "editMessageText", {
+        chat_id: -100,
+        message_id: 8,
+        text: "<b>New</b>",
+      } as never);
+      expect(sent).toEqual([
+        {
+          type: "topic",
+          topic: expect.objectContaining({
+            key: "karaoke",
+            messages: [{ ...message(8), html: "<b>New</b>" }],
+          }),
+        },
+      ]);
+      await vi.waitFor(async () =>
+        expect((await savedTopics())[1]?.messages[0]?.html).toBe("<b>New</b>"),
+      );
+    });
+
+    it("removes a deleted message from its topic", async () => {
+      await attachWithTopics();
+      await mirror.outgoing(prev as never, "deleteMessage", {
+        chat_id: -100,
+        message_id: 6,
+      } as never);
+      expect(sent).toEqual([
+        {
+          type: "topic",
+          topic: expect.objectContaining({
+            key: "summary",
+            messages: [card(5, "Text")],
+          }),
+        },
+      ]);
+      await vi.waitFor(async () =>
+        expect((await savedTopics())[0]?.messages).toEqual([card(5, "Text")]),
+      );
+    });
+
+    it("ignores a message no topic holds, and the same id in another chat", async () => {
+      await attachWithTopics();
+      await mirror.outgoing(prev as never, "editMessageReplyMarkup", {
+        chat_id: -100,
+        message_id: 99,
+      } as never);
+      await mirror.outgoing(prev as never, "deleteMessage", {
+        chat_id: -555,
+        message_id: 5,
+      } as never);
+      expect(sent).toEqual([]);
+    });
   });
 
   it("shows result files under their message, by kind, with absolute paths", async () => {

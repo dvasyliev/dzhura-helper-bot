@@ -99,6 +99,35 @@ describe("recordOutgoing", () => {
     expect(record.all()).toEqual([]);
   });
 
+  it("an edit or delete in another chat goes to otherChat; its failure is logged and the call still succeeds", async () => {
+    const otherChat = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("broken library.json"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    transform = recordOutgoing(record, OWNER, () => {}, dir, otherChat);
+    await call("editMessageReplyMarkup", {
+      chat_id: LIBRARY,
+      message_id: 5,
+      reply_markup: { inline_keyboard: [[{ text: "A", callback_data: "a" }]] },
+    });
+    const response = await call("deleteMessage", {
+      chat_id: LIBRARY,
+      message_id: 6,
+    });
+    await call("sendMessage", { chat_id: LIBRARY, text: "x" });
+    expect(otherChat.mock.calls).toEqual([
+      [LIBRARY, 5, { buttons: [[{ text: "A", data: "a" }]] }],
+      [LIBRARY, 6, "delete"],
+    ]);
+    expect(response).toEqual({ ok: true, result: true });
+    expect(log).toHaveBeenCalledWith(
+      "mirror: deleteMessage of message 6 not recorded:",
+      expect.any(Error),
+    );
+    log.mockRestore();
+  });
+
   it('sendVideo with new InputFile("data/x/song.mp4") records an absolute path ending data/x/song.mp4, kind "video"', async () => {
     await call("sendVideo", {
       chat_id: OWNER,

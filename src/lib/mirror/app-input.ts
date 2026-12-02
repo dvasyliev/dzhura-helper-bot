@@ -10,6 +10,7 @@ import { markFromApp } from "./incoming.ts";
 import { APP_ID_PREFIX, APP_POST_PREFIX, registerAppFile } from "./outgoing.ts";
 import type { MirrorFile, MirrorMessage } from "./protocol.ts";
 import type { ChatRecord } from "./record.ts";
+import type { TopicRecord } from "./topics.ts";
 
 /** A feature failed on an update from the app; the message itself reached Telegram. */
 export class FeatureFailed extends Error {
@@ -52,11 +53,29 @@ function keyboardOf(
   );
 }
 
+/** A recorded message's text or caption and its keyboard, as Telegram would show them back to the bot. */
+function contentOf(recorded: MirrorMessage | undefined) {
+  const body = recorded?.html;
+  return {
+    ...(body !== undefined &&
+      (recorded?.files?.length ? { caption: body } : { text: body })),
+    ...(recorded?.buttons && {
+      reply_markup: { inline_keyboard: keyboardOf(recorded.buttons) },
+    }),
+  };
+}
+
 /**
  * What the app does in the owner's chat. Each action is posted to Telegram, so the phone shows it, then fed to the bot as
- * an update from the owner, so the features run as if it came from the phone.
+ * an update from the owner, so the features run as if it came from the phone. `topics`: the library topics, whose
+ * messages a press in a topic shows to the bot.
  */
-export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
+export function appInput(
+  bot: Bot,
+  record: ChatRecord,
+  ownerId: number,
+  topics?: TopicRecord,
+) {
   const chat = { id: ownerId, type: "private" as const, first_name: "Owner" };
   const from = { id: ownerId, is_bot: false, first_name: "Owner" };
   let counter = 0;
@@ -167,13 +186,16 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
             from,
             chat_instance: "app",
             data,
-            message: await topicMessage(messageId, topic),
+            message: await topicMessage(
+              messageId,
+              topic,
+              topics?.message(messageId),
+            ),
           },
         });
         return;
       }
       const recorded = record.get(messageId);
-      const body = recorded?.html;
       await feed({
         callback_query: {
           id: `${APP_ID_PREFIX}${counter}`,
@@ -184,11 +206,7 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
             message_id: messageId,
             date: recorded?.date ?? 0,
             chat,
-            ...(body !== undefined &&
-              (recorded?.files?.length ? { caption: body } : { text: body })),
-            ...(recorded?.buttons && {
-              reply_markup: { inline_keyboard: keyboardOf(recorded.buttons) },
-            }),
+            ...contentOf(recorded),
             ...(recorded?.replyTo !== undefined && {
               reply_to_message: {
                 message_id: recorded.replyTo,
@@ -204,16 +222,21 @@ export function appInput(bot: Bot, record: ChatRecord, ownerId: number) {
   };
 }
 
-/** A message of library topic `topic` in the library group, as the bot would get it with a pressed button. */
-async function topicMessage(messageId: number, topic: string) {
+/** Message `messageId` of library topic `topic` in the library group, as the bot would get it with a pressed button. */
+async function topicMessage(
+  messageId: number,
+  topic: string,
+  recorded: MirrorMessage | undefined,
+) {
   const state = await loadState();
   const threadId = state.topics[topic]?.threadId;
   if (state.chatId === undefined || threadId === undefined)
     throw new Error(`The library topic "${topic}" is not in the group`);
   return {
     message_id: messageId,
-    date: 0,
+    date: recorded?.date ?? 0,
     chat: { id: state.chatId, type: "supergroup" as const, title: "Library" },
+    ...contentOf(recorded),
     message_thread_id: threadId,
     is_topic_message: true as const,
   };

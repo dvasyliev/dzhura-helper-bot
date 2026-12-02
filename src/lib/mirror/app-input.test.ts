@@ -93,9 +93,11 @@ const { recordOutgoing, appFile } = await import("./outgoing.ts");
 const { isFromApp } = await import("./incoming.ts");
 const { parseEpub } = await import("../book/epub.ts");
 const { appInput, cleanInbox } = await import("./app-input.ts");
+const { TopicRecord } = await import("./topics.ts");
 
 let dir: string;
 let record: InstanceType<typeof ChatRecord>;
+let topics: InstanceType<typeof TopicRecord>;
 let input: ReturnType<typeof appInput>;
 let fed: Update[];
 
@@ -118,7 +120,8 @@ beforeEach(async () => {
     fed.push(update);
     return handle(update);
   };
-  input = appInput(bot, record, 7);
+  topics = new TopicRecord(path.join(dir, "topics.json"));
+  input = appInput(bot, record, 7, topics);
   library.state = { topics: {} };
 });
 
@@ -327,6 +330,37 @@ describe("press on a library topic", () => {
         chat: { id: -1001, type: "supergroup" },
         message_thread_id: 9,
         is_topic_message: true,
+      },
+    });
+  });
+
+  it("gives the pressed topic message its current text and buttons", async () => {
+    library.state = { chatId: -1001, topics: { karaoke: { threadId: 9 } } };
+    topics.set(
+      "karaoke",
+      "Karaoke",
+      [
+        {
+          key: "song",
+          kind: "text",
+          text: "<b>Song</b>",
+          buttons: [{ text: "Make", data: "karaoke:make:x" }],
+        },
+      ],
+      [{ key: "song", messageId: 15, kind: "text", version: "v" }],
+    );
+    topics.patch(15, {
+      buttons: [[{ text: "Brief", data: "karaoke:brief:x" }]],
+    });
+    await topics.flush();
+    await input.press(15, "karaoke:brief:x", "karaoke");
+    expect(fed[0]?.callback_query?.message).toMatchObject({
+      chat: { id: -1001 },
+      text: "<b>Song</b>",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Brief", callback_data: "karaoke:brief:x" }],
+        ],
       },
     });
   });

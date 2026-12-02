@@ -2,7 +2,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { HttpError, InputFile, type Transformer } from "grammy";
 import type { InlineKeyboardButton, Message } from "grammy/types";
-import type { MirrorButton, MirrorFile, ToApp } from "./protocol.ts";
+import type {
+  MirrorButton,
+  MirrorFile,
+  MirrorMessage,
+  ToApp,
+} from "./protocol.ts";
 import type { ChatRecord } from "./record.ts";
 
 /** How the owner's text or file from the Mac starts in Telegram; the app input records those posts as the owner's itself. */
@@ -38,6 +43,9 @@ type SendFileMethod = keyof typeof SEND_FILE;
 const isSendFile = (method: string): method is SendFileMethod =>
   method in SEND_FILE;
 
+/** A change the bot made to one of its messages: the new parts, or `"delete"`. */
+export type MessageChange = Partial<MirrorMessage> | "delete";
+
 /** What the bot's reply to the app looks like when Telegram was never asked. */
 const answered = (result: unknown) => ({ ok: true, result }) as never;
 
@@ -54,6 +62,22 @@ function buttonsOf(markup: unknown): MirrorButton[][] | undefined {
   );
 }
 
+/** What edit `method` changes in a message; undefined for a call that edits no text, caption or keyboard. */
+function editChange(
+  method: string,
+  args: Record<string, unknown>,
+): Partial<MirrorMessage> | undefined {
+  const buttons = buttonsOf(args.reply_markup); // an edit without a keyboard removes it
+  if (method === "editMessageText")
+    return { html: args.text as string, buttons };
+  if (method === "editMessageCaption")
+    return { html: args.caption as string | undefined, buttons };
+  if (method === "editMessageMedia")
+    return { html: (args.media as { caption?: string }).caption, buttons };
+  if (method === "editMessageReplyMarkup") return { buttons };
+  return undefined;
+}
+
 function fileIdOf(
   message: Message,
   kind: MirrorFile["kind"],
@@ -64,13 +88,19 @@ function fileIdOf(
 
 /**
  * Records what the bot sends to the owner's chat and answers the app's own ids (`app:...`) without Telegram. `mediaDir`:
- * where a file sent from memory is saved, so the app can open it.
+ * where a file sent from memory is saved, so the app can open it. `otherChat`: told of each edit or delete the bot makes
+ * in another chat (the library group); a failure there is logged, the bot's call still succeeds.
  */
 export function recordOutgoing(
   record: ChatRecord,
   ownerChatId: number,
   emit: (message: ToApp) => void,
   mediaDir = "data/mirror/media",
+  otherChat?: (
+    chatId: unknown,
+    messageId: number,
+    change: MessageChange,
+  ) => Promise<void>,
 ): Transformer {
   /** Files sent so far by their Telegram id: a message sent again by id shows the same file. */
   const sentFiles = new Map<string, MirrorFile>();
@@ -132,19 +162,24 @@ export function recordOutgoing(
     });
   }
 
-  function recordEdit(method: string, args: Record<string, unknown>): void {
-    const id = args.message_id as number;
-    const buttons = buttonsOf(args.reply_markup); // an edit without a keyboard removes it
-    if (method === "editMessageText")
-      record.patch(id, { html: args.text as string, buttons });
-    else if (method === "editMessageCaption")
-      record.patch(id, { html: args.caption as string | undefined, buttons });
-    else if (method === "editMessageMedia")
-      record.patch(id, {
-        html: (args.media as { caption?: string }).caption,
-        buttons,
-      });
-    else if (method === "editMessageReplyMarkup") record.patch(id, { buttons });
+  /** Tells `otherChat` of an edit or delete outside the owner's chat. */
+  async function recordOther(
+    method: string,
+    args: Record<string, unknown>,
+  ): Promise<void> {
+    const change =
+      method === "deleteMessage" ? "delete" : editChange(method, args);
+    if (!otherChat || !change) return;
+    const messageId = args.message_id as number;
+    try {
+      await otherChat(args.chat_id, messageId, change);
+    } catch (error) {
+      // Telegram took the call: only the app's copy is behind
+      console.error(
+        `mirror: ${method} of message ${messageId} not recorded:`,
+        error,
+      );
+    }
   }
 
   return async (prev, method, payload, signal) => {
@@ -196,14 +231,19 @@ export function recordOutgoing(
         type: "commands",
         commands: args.commands as { command: string; description: string }[],
       });
-    if (args.chat_id !== ownerChatId) return response;
+    if (args.chat_id !== ownerChatId) {
+      await recordOther(method, args);
+      return response;
+    }
 
     if (method === "sendChatAction")
       emit({ type: "typing", action: args.action as string });
     else if (method === "deleteMessage")
       record.delete(args.message_id as number);
-    else if (method.startsWith("edit")) recordEdit(method, args);
-    else if (method === "sendMessage" || isSendFile(method))
+    else if (method.startsWith("edit")) {
+      const change = editChange(method, args);
+      if (change) record.patch(args.message_id as number, change);
+    } else if (method === "sendMessage" || isSendFile(method))
       await recordSent(method, args, response.result as Message);
     return response;
   };

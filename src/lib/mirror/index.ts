@@ -5,7 +5,7 @@ import { queueBusy } from "../jobs/jobs.ts";
 import { loadState } from "../library/state.ts";
 import { onTopicSynced } from "../library/topic/topic.ts";
 import { appInput, cleanInbox, FeatureFailed } from "./app-input.ts";
-import { recordOutgoing } from "./outgoing.ts";
+import { recordOutgoing, type MessageChange } from "./outgoing.ts";
 import { fromAppSchema, type MirrorFile, type ToApp } from "./protocol.ts";
 import { ChatRecord } from "./record.ts";
 import { setShowFiles } from "./show.ts";
@@ -59,6 +59,21 @@ export function createMirror(
   /** The last command list the bot set and the last online status, sent again when the window reloads. */
   let commands: ToApp | undefined;
   let status: ToApp | undefined;
+
+  /** Applies the bot's edit or delete of message `messageId` to its library topic, when `chatId` is the library group. */
+  async function changeTopic(
+    chatId: unknown,
+    messageId: number,
+    change: MessageChange,
+  ): Promise<void> {
+    if (chatId === undefined || chatId !== (await loadState()).chatId) return;
+    const topic =
+      change === "delete"
+        ? topics.delete(messageId)
+        : topics.patch(messageId, change);
+    if (topic) send({ type: "topic", topic });
+  }
+
   const outgoing = recordOutgoing(
     record,
     ownerId,
@@ -68,6 +83,7 @@ export function createMirror(
       send(m);
     },
     path.join(dir, "media"),
+    changeTopic,
   );
 
   /** Everything a fresh window needs: the chat, the topics, the commands and whether the bot reaches Telegram. */
@@ -101,7 +117,7 @@ export function createMirror(
       console.error("mirror: the first library sync failed:", error),
     );
 
-    const input = appInput(bot, record, ownerId);
+    const input = appInput(bot, record, ownerId, topics);
     /** Runs a message from the app; a failure is logged and shown in the window, never thrown. */
     async function handle(m: unknown): Promise<void> {
       const parsed = fromAppSchema.safeParse(m);

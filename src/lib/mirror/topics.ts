@@ -79,6 +79,47 @@ export class TopicRecord {
     return topic;
   }
 
+  /** Message `messageId` of whichever topic holds it. */
+  message(messageId: number): MirrorMessage | undefined {
+    for (const topic of this.topics.values()) {
+      const found = topic.messages.find((m) => m.id === messageId);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  /** Merges `change` into message `messageId`; returns its topic, or undefined when no topic holds it. */
+  patch(
+    messageId: number,
+    change: Partial<MirrorMessage>,
+  ): MirrorTopic | undefined {
+    return this.change(messageId, (messages) =>
+      messages.map((m) => (m.id === messageId ? { ...m, ...change } : m)),
+    );
+  }
+
+  /** Removes message `messageId`; returns its topic, or undefined when no topic holds it. */
+  delete(messageId: number): MirrorTopic | undefined {
+    return this.change(messageId, (messages) =>
+      messages.filter((m) => m.id !== messageId),
+    );
+  }
+
+  /** Replaces the messages of the topic holding `messageId` with `edit` of them, and saves. */
+  private change(
+    messageId: number,
+    edit: (messages: MirrorMessage[]) => MirrorMessage[],
+  ): MirrorTopic | undefined {
+    for (const topic of this.topics.values()) {
+      if (!topic.messages.some((m) => m.id === messageId)) continue;
+      const changed = { ...topic, messages: edit(topic.messages) };
+      this.topics.set(topic.key, changed);
+      this.saved.save();
+      return changed;
+    }
+    return undefined;
+  }
+
   /** Resolves when every change so far is on disk. */
   flush(): Promise<void> {
     return this.saved.flush();
