@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { MirrorTopic } from "../../../../src/lib/mirror/protocol";
 import { SidebarProvider } from "@/shared/ui/sidebar";
@@ -26,9 +26,9 @@ beforeEach(() => {
   });
 });
 
-function renderSidebar() {
+function renderSidebar(defaultOpen = true) {
   return render(
-    <SidebarProvider>
+    <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar />
     </SidebarProvider>,
   );
@@ -39,7 +39,9 @@ describe("AppSidebar", () => {
     const { container } = renderSidebar();
 
     const labels = Array.from(
-      container.querySelectorAll('[data-sidebar="menu-button"]'),
+      container.querySelectorAll(
+        '[data-sidebar="content"] [data-sidebar="menu-button"]',
+      ),
     ).map((el) => el.textContent);
     expect(labels).toEqual([
       "Chat with agent",
@@ -58,6 +60,43 @@ describe("AppSidebar", () => {
     const header = container.querySelector('[data-sidebar="header"]');
     expect(header?.textContent).toBe("Джура");
     expect(header?.querySelector("img")?.getAttribute("alt")).toBe("Джура");
+  });
+
+  it("puts the logo in a menu row, the same size as an entry icon", () => {
+    const { container } = renderSidebar();
+
+    const header = container.querySelector('[data-sidebar="header"]');
+    const row = header?.querySelector('[data-sidebar="menu-button"]');
+    expect(row?.tagName).not.toBe("BUTTON");
+    const logo = row?.querySelector("img");
+    expect(logo?.getAttribute("alt")).toBe("Джура");
+    const entry = container.querySelector(
+      '[data-sidebar="content"] [data-sidebar="menu-button"]',
+    );
+    // The shadcn button sizes its svg icons to size-4.
+    expect(entry?.className).toContain("[&_svg]:size-4");
+    expect(logo?.classList.contains("size-4")).toBe(true);
+  });
+
+  it("collapses to an icon rail", () => {
+    const { container } = renderSidebar(false);
+
+    const sidebar = container.querySelector('[data-slot="sidebar"]');
+    expect(sidebar?.getAttribute("data-collapsible")).toBe("icon");
+  });
+
+  it("shows an entry's name in a tooltip in the rail", async () => {
+    const { baseElement } = renderSidebar(false);
+
+    // Base UI opens a tooltip on keyboard focus.
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    fireEvent.focus(screen.getByRole("button", { name: "Zeta book" }));
+
+    await waitFor(() =>
+      expect(
+        baseElement.querySelector('[data-slot="tooltip-content"]')?.textContent,
+      ).toBe("Zeta book"),
+    );
   });
 
   it("keeps the chat in its own group, apart from the topics", () => {

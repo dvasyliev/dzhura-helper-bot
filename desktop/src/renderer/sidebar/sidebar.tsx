@@ -43,6 +43,7 @@ function Entry({
       <SidebarMenuButton
         isActive={active}
         aria-current={active ? "true" : undefined}
+        tooltip={title}
         onClick={() => select(entryKey)}
       >
         {icon}
@@ -57,12 +58,20 @@ export function AppSidebar() {
   const books = useMemo(() => bookTopics(topics), [topics]);
 
   return (
-    <Sidebar>
+    <Sidebar collapsible="icon">
       <SidebarHeader>
-        <div className="flex items-center gap-2 px-2 py-1">
-          <img src={logo} alt="Джура" className="size-7 rounded-md" />
-          <span className="text-sm font-semibold">Джура</span>
-        </div>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            {/* A label, not a link: the row only shows the logo and name. */}
+            <SidebarMenuButton
+              render={<div />}
+              className="pointer-events-none font-semibold"
+            >
+              <img src={logo} alt="Джура" className="size-4 rounded-sm" />
+              <span>Джура</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
