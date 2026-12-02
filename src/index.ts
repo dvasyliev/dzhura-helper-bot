@@ -60,8 +60,13 @@ const server = await connect(config.botToken, flags.local, {
 setLocalApi(server !== undefined);
 const bot = createBot(config.botToken, missing, server?.apiRoot);
 reportAiTo(bot.api);
-process.once("SIGINT", () => bot.stop());
-process.once("SIGTERM", () => bot.stop());
+// The local server goes only after the bot has stopped: stopping confirms the last update through it.
+const stop = async () => {
+  await bot.stop();
+  server?.stop();
+};
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);
 // The karaoke and summary topics are laid out by the code: a restart shows a new layout at once.
 const syncLibrary = async () => {
   await syncKaraoke(bot.api);
@@ -78,4 +83,3 @@ await bot.start({
     });
   },
 });
-server?.stop();
