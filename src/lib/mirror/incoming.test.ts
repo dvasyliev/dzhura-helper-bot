@@ -92,6 +92,17 @@ describe("recordIncoming", () => {
     expect(next).toHaveBeenCalledOnce();
   });
 
+  it("next() still runs when a record listener throws", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    record.onChange(() => {
+      throw new Error("window destroyed");
+    });
+    await receive({ update_id: 1, message: message({ text: "hi" }) });
+    expect(record.get(5)?.text).toBe("hi");
+    expect(next).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
   it("a message in the library group is not recorded", async () => {
     await receive({
       update_id: 1,

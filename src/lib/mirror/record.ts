@@ -76,7 +76,14 @@ export class ChatRecord {
 
   private changed(change: ToApp): void {
     this.save();
-    for (const listener of this.listeners) listener(change);
+    for (const listener of this.listeners) {
+      try {
+        listener(change);
+      } catch (error) {
+        // a broken listener (a closed window) must not fail the bot's send or the owner's update
+        console.error(`mirror: a listener failed on ${change.type}:`, error);
+      }
+    }
   }
 
   /** Writes one after another, so an older save never lands over a newer one. */

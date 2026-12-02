@@ -100,6 +100,24 @@ describe("ChatRecord", () => {
     expect(changes).toHaveLength(1);
   });
 
+  it("a listener that throws is logged and does not stop the change or the other listeners", async () => {
+    const record = open();
+    const failure = new Error("window destroyed");
+    record.onChange(() => {
+      throw failure;
+    });
+    const changes = recorded(record);
+    expect(() => record.upsert(message(1))).not.toThrow();
+    expect(record.get(1)).toEqual(message(1));
+    expect(changes).toEqual([{ type: "upsert", message: message(1) }]);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("upsert"),
+      failure,
+    );
+    await record.flush();
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual([message(1)]);
+  });
+
   it("a new ChatRecord on the same file has the same messages after load", async () => {
     const record = open();
     record.upsert(message(1));
