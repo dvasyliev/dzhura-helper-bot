@@ -4,7 +4,10 @@ import {
   enableYoutube,
   youtubeOff,
 } from "./features/karaoke/index.ts";
+import { parseArgs } from "node:util";
 import { config } from "./lib/config/config.ts";
+import { connect } from "./lib/bot-api/connect.ts";
+import { setLocalApi } from "./lib/bot-api/local.ts";
 import { reportAiTo } from "./lib/claude/ai-usage.ts";
 import { setOwnerId } from "./lib/telegram/owner.ts";
 import { createBot } from "./bot.ts";
@@ -46,7 +49,16 @@ if (missing.size)
   console.warn(
     `Not installed: ${[...missing].join(", ")}; the menu marks the features that need them.`,
   );
-const bot = createBot(config.botToken, missing);
+// `npm start -- --local`: the local Bot API server (no 20 MB download limit); without it, the cloud one.
+const { values: flags } = parseArgs({
+  options: { local: { type: "boolean", default: false } },
+});
+const server = await connect(config.botToken, flags.local, {
+  apiId: config.telegramApiId,
+  apiHash: config.telegramApiHash,
+});
+setLocalApi(server !== undefined);
+const bot = createBot(config.botToken, missing, server?.apiRoot);
 reportAiTo(bot.api);
 process.once("SIGINT", () => bot.stop());
 process.once("SIGTERM", () => bot.stop());
@@ -66,3 +78,4 @@ await bot.start({
     });
   },
 });
+server?.stop();

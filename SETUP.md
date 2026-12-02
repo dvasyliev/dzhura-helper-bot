@@ -132,6 +132,17 @@ Check in Telegram:
 
 - [YouTube upload for karaoke](docs/youtube-upload.md): karaoke goes to your channel as unlisted videos instead of files in Telegram.
 - [Library group](docs/library-group.md): everything the bot makes goes to a Telegram group with a topic per book.
+- Files over 20 MB: `npm start -- --local` (below).
+
+### Files over 20 MB: the local Bot API server
+
+Telegram lets a bot download only 20 MB from its cloud. `npm start -- --local` runs the bot on a [Bot API server](https://github.com/tdlib/telegram-bot-api) of its own on the Mac, which takes files of any size.
+
+1. On [my.telegram.org](https://my.telegram.org) → API development tools, create an app; put its `api_id` and `api_hash` into `.env` as `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`.
+2. `npm start -- --local`. The first time it builds the server (`scripts/bot-api-build.sh`, 10–20 minutes, into `data/bot-api-bin/`) and logs the bot out of the cloud.
+3. `npm start` without the flag brings the bot back to the cloud. Telegram takes it back only 10 minutes after it left, so the bot may wait a few minutes first.
+
+The server starts and stops with the bot. It listens on `127.0.0.1` only and runs in a macOS sandbox: it can read and write only `data/bot-api/` (files land there and are deleted once the bot has read them), and nothing else in your home folder.
 
 ---
 
@@ -157,6 +168,9 @@ uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs && uv sync
 # Telegram (required)
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_OWNER_ID=
+# Only for `npm start -- --local`, files over 20 MB (my.telegram.org → API development tools)
+TELEGRAM_API_ID=
+TELEGRAM_API_HASH=
 
 # YouTube upload for karaoke (optional, docs/youtube-upload.md)
 GOOGLE_CLIENT_ID=
@@ -173,6 +187,7 @@ GENIUS_CLIENT_ACCESS_TOKEN=
 |---|---|
 | Books, audio, karaoke, summaries | `data/` in the project |
 | YouTube sign-in | `data/youtube.json` |
+| Local Bot API server: binary, working folder, which server the bot is on | `data/bot-api-bin/`, `data/bot-api/`, `data/bot-api.json` |
 | Library group (ids of the group, topics and messages) | `data/library.json` |
 | Python libraries | `.venv/` in the project |
 | Voice models, Whisper | `~/.cache/huggingface/hub` |

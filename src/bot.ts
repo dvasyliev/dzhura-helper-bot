@@ -13,9 +13,16 @@ import { receiveBook, type Input } from "./lib/input/input.ts";
 import { bookSearch } from "./lib/input/search.ts";
 import { missingFor, type Tool } from "./lib/tools/tools.ts";
 
-/** `missing`: the programs not installed on this Mac; the menu marks the features that need them. */
-export function createBot(token: string, missing: ReadonlySet<Tool>): Bot {
-  const bot = new Bot(token);
+/**
+ * `missing`: the programs not installed on this Mac; the menu marks the features that need them. `apiRoot`: a local Bot
+ * API server instead of the cloud one.
+ */
+export function createBot(
+  token: string,
+  missing: ReadonlySet<Tool>,
+  apiRoot?: string,
+): Bot {
+  const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
   // Waits out rate limits and network drops, but gives up after a few tries so a job can't hang forever.
   bot.api.config.use(autoRetry({ maxDelaySeconds: 300, maxRetryAttempts: 5 }));
 

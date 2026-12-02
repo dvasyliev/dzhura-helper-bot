@@ -41,7 +41,7 @@ Send a link to a YouTube video and get a summary in Ukrainian (and in English fo
 
 ### 🎙 Recording → Summary → Voice-over
 
-Send a voice message, an audio or a video (up to 20 MB). Whisper writes down what is said on the Mac, Claude gives it a title and a description, and the same summaries and voice-over as for a YouTube video are a button away.
+Send a voice message, an audio or a video (up to 20 MB, or any size with the [local Bot API server](SETUP.md#files-over-20-mb-the-local-bot-api-server)). Whisper writes down what is said on the Mac, Claude gives it a title and a description, and the same summaries and voice-over as for a YouTube video are a button away.
 
 ### 📚 Book → Translation → Audiobook
 

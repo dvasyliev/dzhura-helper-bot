@@ -3,11 +3,7 @@ import type { Message } from "grammy/types";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Feature } from "../../lib/feature/types.ts";
-import {
-  download,
-  MAX_DOWNLOAD_BYTES,
-  TOO_BIG,
-} from "../../lib/input/input.ts";
+import { download, TOO_BIG, tooBig } from "../../lib/input/input.ts";
 import {
   AUDIO_SUMMARY_DIR,
   findVideo,
@@ -53,7 +49,7 @@ composer.on("message", async (ctx, next) => {
   if (!sent) return next();
   const reply = (text: string) =>
     ctx.reply(text, { ...HTML, ...replyToOrigin(ctx.chat.id) });
-  if ((sent.size ?? 0) > MAX_DOWNLOAD_BYTES) return reply(TOO_BIG);
+  if (tooBig(sent.size)) return reply(TOO_BIG);
   try {
     // Sent before: its folder holds the file, and the card when it was described.
     if (!(await findVideo(sent.id))) {

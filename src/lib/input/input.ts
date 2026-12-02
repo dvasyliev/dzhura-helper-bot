@@ -1,5 +1,7 @@
 import type { Context } from "grammy";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { localApi } from "../bot-api/local.ts";
 import { notify } from "../telegram/notify.ts";
 import { placeSource, readPdf } from "../book/pdf.ts";
 import { bookDir, bookName, safeFilename } from "../shelf/names.ts";
@@ -25,8 +27,14 @@ export function linkInput(text: string): Input | undefined {
   return url ? { kind: "link", url } : undefined;
 }
 
-export const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024; // Telegram Bot API getFile limit
-/** The reply to a file over MAX_DOWNLOAD_BYTES. */
+const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024; // cloud Bot API getFile limit
+
+/** Whether the bot can't download a sent file of `size` bytes: over 20 MB on the cloud Bot API; the local server takes any. */
+export function tooBig(size: number | undefined): boolean {
+  return !localApi() && (size ?? 0) > MAX_DOWNLOAD_BYTES;
+}
+
+/** The reply to a file that is tooBig. */
 export const TOO_BIG = `⚠️ ${bold("The file is over 20 MB")}\nTelegram doesn't let bots download it.`;
 const NO_CHAPTER = `⚠️ ${bold("Found no chapter with text in the book")}`;
 const SCAN = `⚠️ ${bold("This PDF looks like a scan")}\nI can read only PDFs with a text layer for now.`;
@@ -51,7 +59,7 @@ export async function receiveBook(
   const name = doc?.file_name ?? "";
   const type = isBookFile(name);
   if (!doc || !type) return false;
-  if ((doc.file_size ?? 0) > MAX_DOWNLOAD_BYTES) {
+  if (tooBig(doc.file_size)) {
     await ctx.reply(TOO_BIG, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
     return true;
   }
@@ -95,9 +103,17 @@ export function bookInput(
   };
 }
 
-/** The file of the message in `ctx`, up to MAX_DOWNLOAD_BYTES. */
+/**
+ * The file of the message in `ctx`. The local Bot API server has saved it already and gives its absolute path: it is
+ * read and deleted there, so the server's folder does not grow (the server downloads it again if asked).
+ */
 export async function download(ctx: Context): Promise<Buffer> {
   const file = await ctx.getFile();
+  if (file.file_path && path.isAbsolute(file.file_path)) {
+    const data = await readFile(file.file_path);
+    await rm(file.file_path);
+    return data;
+  }
   const res = await fetch(
     `https://api.telegram.org/file/bot${ctx.api.token}/${file.file_path}`,
     { signal: AbortSignal.timeout(5 * 60_000) },
