@@ -2,7 +2,7 @@ import type { MirrorTopic } from "../../../../src/lib/mirror/protocol";
 
 /** The chat entry's key in the store. */
 export const CHAT_KEY = "chat";
-export const CHAT_TITLE = "Джура";
+export const CHAT_TITLE = "Chat with agent";
 
 /** The topics every library has, in the order the sidebar shows them. */
 export const FIXED_TOPICS = [

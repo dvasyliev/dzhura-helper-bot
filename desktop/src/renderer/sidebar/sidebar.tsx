@@ -6,6 +6,7 @@ import {
   MicVocal,
 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
+import logo from "@/shared/logo.svg";
 import { useDzhura } from "@/shared/store";
 import {
   Sidebar,
@@ -13,6 +14,7 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
+  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -56,6 +58,12 @@ export function AppSidebar() {
 
   return (
     <Sidebar>
+      <SidebarHeader>
+        <div className="flex items-center gap-2 px-2 py-1">
+          <img src={logo} alt="Джура" className="size-7 rounded-md" />
+          <span className="text-sm font-semibold">Джура</span>
+        </div>
+      </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
@@ -65,6 +73,12 @@ export function AppSidebar() {
                 title={CHAT_TITLE}
                 icon={<MessageCircle />}
               />
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupContent>
+            <SidebarMenu>
               {FIXED_TOPICS.map((t) => (
                 <Entry
                   key={t.key}

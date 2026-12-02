@@ -35,14 +35,14 @@ function renderSidebar() {
 }
 
 describe("AppSidebar", () => {
-  it("lists Джура, the three fixed topics in order, then Books sorted by name", () => {
+  it("lists Chat with agent, the three fixed topics in order, then Books sorted by name", () => {
     const { container } = renderSidebar();
 
     const labels = Array.from(
       container.querySelectorAll('[data-sidebar="menu-button"]'),
     ).map((el) => el.textContent);
     expect(labels).toEqual([
-      "Джура",
+      "Chat with agent",
       "YouTube summary",
       "Audio summary",
       "Karaoke videos",
@@ -52,16 +52,32 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Books")).toBeTruthy();
   });
 
+  it("shows the app logo and name in a header", () => {
+    const { container } = renderSidebar();
+
+    const header = container.querySelector('[data-sidebar="header"]');
+    expect(header?.textContent).toBe("Джура");
+    expect(header?.querySelector("img")?.getAttribute("alt")).toBe("Джура");
+  });
+
+  it("keeps the chat in its own group, apart from the topics", () => {
+    const { container } = renderSidebar();
+
+    const groups = container.querySelectorAll('[data-sidebar="group"]');
+    expect(groups).toHaveLength(3);
+    expect(groups[0]?.textContent).toBe("Chat with agent");
+  });
+
   it("highlights the selected entry and selects on click", () => {
     renderSidebar();
     const current = (name: string) =>
       screen.getByRole("button", { name }).getAttribute("aria-current");
-    expect(current("Джура")).toBe("true");
+    expect(current("Chat with agent")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: "Zeta book" }));
 
     expect(useDzhura.getState().selected).toBe("zeta");
     expect(current("Zeta book")).toBe("true");
-    expect(current("Джура")).toBeNull();
+    expect(current("Chat with agent")).toBeNull();
   });
 });
