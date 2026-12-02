@@ -1,0 +1,35 @@
+{
+  "name": "dzhura-helper-bot-desktop",
+  "productName": "dzhura-helper-bot",
+  "version": "0.0.1",
+  "description": "",
+  "private": true,
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "install-electron && env -u ELECTRON_RUN_AS_NODE electron-vite dev --remoteDebuggingPort 9333",
+    "build": "env -u ELECTRON_RUN_AS_NODE electron-vite build",
+    "dist": "env -u ELECTRON_RUN_AS_NODE electron-vite build && env -u ELECTRON_RUN_AS_NODE electron-builder",
+    "typecheck": "tsc -b",
+    "lint": "oxlint --deny-warnings",
+    "lint:file": "oxlint --deny-warnings --no-error-on-unmatched-pattern",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@electron-toolkit/tsconfig": "2.0.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "jsdom": "31.0.1",
+    "oxlint": "1.95.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "4.1.12"
+  }
+}

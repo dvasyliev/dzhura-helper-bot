@@ -1,0 +1,16 @@
+directories:
+  output: dist
+# Only the build output: in a workspace, electron-builder would also pack the root's dependencies.
+files:
+  - out/**
+  - "!node_modules/**"
+mac:
+  target: dmg
+  # Ad-hoc signing: the fuses change the binary, and macOS kills an unsigned one on Apple Silicon.
+  identity: "-"
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true

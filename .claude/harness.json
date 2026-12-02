@@ -3,7 +3,8 @@
   "version": "2.4.0",
   "stacks": [
     "node",
-    "python"
+    "python",
+    "electron"
   ],
   "srcDirs": {
     "node": [
@@ -11,15 +12,21 @@
     ],
     "python": [
       "src"
+    ],
+    "electron": [
+      "desktop/src"
     ]
   },
   "modules": [
     "core",
+    "electron-app",
     "tsc",
+    "electron-tsc",
     "basedpyright",
     "prettier",
     "feature-workflow",
     "oxlint",
+    "electron-oxlint",
     "ruff",
     "file-size",
     "knip",
@@ -29,10 +36,12 @@
     "dupes",
     "env-sync",
     "vitest",
+    "electron-vitest",
     "pytest",
     "commitlint",
     "pre-commit",
     "sync-deps",
+    "react-practices",
     "node-practices",
     "python-practices",
     "context7",
@@ -58,6 +67,10 @@
       "command": "npm run -s typecheck"
     },
     {
+      "name": "types-desktop",
+      "command": "npm run -s -w desktop typecheck"
+    },
+    {
       "name": "basedpyright",
       "command": "uv run basedpyright"
     },
@@ -68,6 +81,10 @@
     {
       "name": "lint",
       "command": "npm run -s lint"
+    },
+    {
+      "name": "lint-desktop",
+      "command": "npm run -s -w desktop lint"
     },
     {
       "name": "ruff-format",
@@ -110,6 +127,10 @@
       "command": "npm run -s test"
     },
     {
+      "name": "test-desktop",
+      "command": "npm run -s -w desktop test"
+    },
+    {
       "name": "pytest",
       "command": "uv run pytest || [ $? -eq 5 ]"
     }
@@ -143,6 +164,22 @@
         "mjs"
       ],
       "blocking": true
+    },
+    {
+      "name": "lint-desktop",
+      "command": "npm run -s -w desktop lint:file --",
+      "extensions": [
+        "ts",
+        "tsx",
+        "mts",
+        "js",
+        "jsx",
+        "mjs"
+      ],
+      "blocking": true,
+      "paths": [
+        "desktop/"
+      ]
     },
     {
       "name": "ruff",
@@ -184,6 +221,13 @@
     ".claude/rules/structure-node.md",
     ".claude/rules/python.md",
     ".claude/rules/structure-python.md",
+    ".claude/rules/structure-electron.md",
+    "desktop/electron-builder.yml",
+    "desktop/electron.vite.config.ts",
+    ".claude/rules/electron.md",
+    "desktop/tsconfig.json",
+    "desktop/tsconfig.node.json",
+    "desktop/tsconfig.web.json",
     "pyrightconfig.json",
     ".prettierignore",
     ".worktreeinclude",
@@ -193,6 +237,7 @@
     ".claude/skills/improve-harness/SKILL.md",
     ".claude/skills/improve-harness/references/symptoms.md",
     ".oxlintrc.json",
+    "desktop/.oxlintrc.json",
     "ruff.toml",
     ".claude/checks/file-size.sh",
     "knip.json",
@@ -201,6 +246,7 @@
     ".claude/rules/environment-variables.md",
     ".claude/rules/tests-unit.md",
     "vitest.config.mts",
+    "desktop/vitest.config.mts",
     ".coveragerc",
     "pytest.ini",
     ".claude/rules/tests-python.md",
@@ -216,8 +262,12 @@
     ".claude/rules/external-requests.md",
     ".claude/rules/external-requests-python.md",
     ".claude/rules/libraries.md",
+    ".claude/skills/electron",
     ".dependency-cruiser-known-violations.json",
     ".claude/skills/committing-with-commitlint",
+    ".claude/skills/vercel-react-best-practices",
+    ".claude/skills/vercel-composition-patterns",
+    ".claude/skills/web-design-guidelines",
     ".claude/skills/nodejs-backend-patterns",
     ".claude/skills/modern-javascript-patterns",
     ".claude/skills/javascript-testing-patterns",
@@ -234,6 +284,9 @@
     "package.json": {
       "scripts": {
         "check": ".claude/hooks/check-all.sh --force",
+        "app:dev": "npm run -w desktop dev",
+        "app:build": "npm run -w desktop build",
+        "app:dist": "npm run -w desktop dist",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "format:file": "prettier --write",
@@ -242,9 +295,23 @@
         "knip": "knip --no-progress --reporter compact",
         "deps": "depcruise src --config .dependency-cruiser.cjs --ignore-known --output-type err",
         "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
-        "dupes": "jscpd src --threshold 0 --reporters console --format \"javascript,typescript,jsx,tsx,python\"",
+        "dupes": "jscpd src desktop/src --threshold 0 --reporters console --format \"javascript,typescript,jsx,tsx,python\"",
         "env-sync": "bash .claude/checks/env-sync.sh",
         "prepare": "git config core.hooksPath .githooks"
+      },
+      "workspaces": [
+        "desktop"
+      ]
+    },
+    "desktop/package.json": {
+      "scripts": {
+        "dev": "install-electron && env -u ELECTRON_RUN_AS_NODE electron-vite dev --remoteDebuggingPort 9333",
+        "build": "env -u ELECTRON_RUN_AS_NODE electron-vite build",
+        "dist": "env -u ELECTRON_RUN_AS_NODE electron-vite build && env -u ELECTRON_RUN_AS_NODE electron-builder",
+        "typecheck": "tsc -b",
+        "lint": "oxlint --deny-warnings",
+        "lint:file": "oxlint --deny-warnings --no-error-on-unmatched-pattern",
+        "test": "vitest run --passWithNoTests"
       }
     },
     ".claude/settings.json": {
@@ -314,7 +381,10 @@
   ],
   "gitignore": [
     "/.coverage",
-    "/.claude/worktrees/"
+    "/.claude/worktrees/",
+    "desktop/out/",
+    "desktop/dist/",
+    "desktop/*.tsbuildinfo"
   ],
   "base": {
     "CLAUDE.md": "# CLAUDE.md\n\nThis file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.\n\n## What this is\n\n<One paragraph: what the app does and its stack.>\n\n## Architecture\n\n<The decisions an agent must know before changing code: where data comes from, which folder owns what, what never to do.>\n",
@@ -360,6 +430,15 @@
     ".dependency-cruiser.cjs": "const fs = require(\"node:fs\");\n\n// Setup writes this: the folders whose subfolders are units (features, modules, ...), as a path\n// regex. Change it when the project's units live in other folders; a \"src/\" prefix is optional.\n// Use only non-capturing groups (?:...): a (...) group breaks the rules.\nconst UNITS = \"(?:src/)?(?:features|modules|domains|commands|routes|jobs)/\";\n// Setup writes this: the folders of code every unit may use (shared, lib, ...), as a path regex.\n// Change it when the project's shared code lives in other folders.\nconst SHARED = \"(?:src/)?(?:shared|lib|common)/\";\n\nmodule.exports = {\n  forbidden: [\n    {\n      name: \"no-circular\",\n      comment:\n        \"Modules must not import each other in a circle (see structure.md).\",\n      severity: \"error\",\n      from: {},\n      to: { circular: true },\n    },\n    {\n      name: \"shared-not-to-units\",\n      comment:\n        \"Shared code must not import a unit, only the other way round (see structure.md).\",\n      severity: \"error\",\n      from: { path: `^${SHARED}` },\n      to: { path: `^${UNITS}` },\n    },\n    {\n      name: \"units-through-entry\",\n      comment:\n        \"A unit is imported only through its public entry, its index file (see structure.md).\",\n      severity: \"error\",\n      from: { path: `^(${UNITS})([^/]+)/` },\n      to: {\n        path: \"^$1\",\n        pathNot: [\"^$1$2/\", \"^$1[^/]+/index\\\\.[cm]?[jt]sx?$\"],\n      },\n    },\n    {\n      name: \"units-independent\",\n      comment:\n        \"A unit should not import another unit at all (see structure.md). Raise this to error for full isolation.\",\n      severity: \"warn\",\n      from: { path: `^(${UNITS})([^/]+)/` },\n      to: { path: \"^$1\", pathNot: \"^$1$2/\" },\n    },\n  ],\n  options: {\n    parser: \"swc\",\n    doNotFollow: { path: \"node_modules\" },\n    exclude: { path: \"(^|/)(node_modules|dist|build|coverage)/|(^|/)\\\\.\" },\n    ...(fs.existsSync(\"tsconfig.json\")\n      ? { tsConfig: { fileName: \"tsconfig.json\" } }\n      : {}),\n    cache: {\n      folder: \"node_modules/.cache/dependency-cruiser\",\n      strategy: \"content\",\n    },\n  },\n};\n",
     ".claude/hooks/node-version.sh": "# Sourced by the hooks from the project folder: puts the Node version the project asks for (.nvmrc, else\n# .node-version) first on PATH, when the node on PATH is another one and that version is installed with nvm or fnm.\n# volta and mise switch through their shims and need nothing here. Sets node_wanted to the version asked for,\n# and node_switched to the bin folder it put on PATH, if any.\n# Only a plain version (24, v24.18, 24.18.1) is matched, whole parts at a time; aliases and ranges are skipped.\n\nnode_wanted=\"\"\nnode_switched=\"\"\nfor node_file in .nvmrc .node-version; do\n  [ -f \"$node_file\" ] || continue\n  node_wanted=$(head -n 1 \"$node_file\" | tr -d '\\r ')\n  node_wanted=${node_wanted#v}\n  break\ndone\nif printf '%s' \"$node_wanted\" | grep -Eq '^[0-9]+(\\.[0-9]+){0,2}$'; then\n  node_have=$(node --version 2>/dev/null)\n  case \"${node_have#v}.\" in\n  \"$node_wanted.\"*) ;;\n  *)\n    # The newest install that matches, from nvm's or fnm's folder.\n    for node_bin in $(\n      ls -d \"${NVM_DIR:-$HOME/.nvm}/versions/node/v$node_wanted\"*/bin \\\n        \"${FNM_DIR:-$HOME/.local/share/fnm}/node-versions/v$node_wanted\"*/installation/bin 2>/dev/null |\n        awk -F/ -v w=\"$node_wanted\" '{ for (i = 1; i <= NF; i++) if ($i ~ /^v[0-9]/) v = substr($i, 2); if ((v \".\") ~ (\"^\" w \"\\\\.\")) print v \"\\t\" $0 }' |\n        sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 | cut -f2\n    ); do\n      [ -x \"$node_bin/node\" ] && PATH=\"$node_bin:$PATH\" && export PATH && node_switched=\"$node_bin\"\n    done\n    ;;\n  esac\nelse\n  node_wanted=\"\"\nfi\n",
     ".claude/checks/env-sync.sh": "#!/usr/bin/env bash\n# Fails when the env files and the code disagree on which variables exist:\n# - .env.example sets the same variables as the local env file (.env.local, else .env);\n# - every variable the code reads is in .env.example, unless the project sets it itself\n#   (in a package.json script, `process.env.NAME = ...`, or a `NAME:` key in a *.config.* file).\n# Reads only the variable names, never their values.\nset -uo pipefail\n\nexample=.env.example\nlocal_file=\"\"\nfor f in .env.local .env; do\n  if [ -f \"$f\" ]; then local_file=$f; break; fi\ndone\n\n# Variables the tools set themselves; the code may read them without listing them.\nbuiltin='^(NODE_ENV|CI|PORT|HOME|PATH|TZ|NEXT_RUNTIME|NEXT_PHASE|MODE|DEV|PROD|SSR|BASE_URL|VERCEL_.*|npm_.*)$'\n\nnames() { perl -ne 'print \"$1\\n\" if /^\\s*(?:export\\s+)?([A-Za-z_]\\w*)\\s*=/' \"$1\"; }\n\nsource_files() {\n  git ls-files -co --exclude-standard -z -- \"$@\"\n}\n\nread_names() {\n  source_files '*.js' '*.jsx' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.mts' '*.cts' '*.py' |\n    xargs -0 perl -0777 -ne '\n      my $c = $_;\n      print \"$1\\n\" while $c =~ /process\\.env\\.([A-Za-z_]\\w*)/g;\n      print \"$1\\n\" while $c =~ /process\\.env\\[\\s*[\"\\x27]([A-Za-z_]\\w*)[\"\\x27]\\s*\\]/g;\n      print \"$1\\n\" while $c =~ /import\\.meta\\.env\\.([A-Za-z_]\\w*)/g;\n      print \"$1\\n\" while $c =~ /os\\.(?:environ\\.get|getenv)\\(\\s*[\"\\x27]([A-Za-z_]\\w*)/g;\n      print \"$1\\n\" while $c =~ /os\\.environ\\[\\s*[\"\\x27]([A-Za-z_]\\w*)/g;\n      while ($c =~ /\\{([^{}]*)\\}\\s*=\\s*process\\.env\\b/g) {\n        # `NAME: _x` drops the variable (to pass the rest on), it does not read it.\n        for my $part (split /,/, $1) { print \"$1\\n\" if $part =~ /^\\s*([A-Za-z_]\\w*)/ && $part !~ /:\\s*_/ }\n      }' 2>/dev/null |\n    grep -Ev \"$builtin\" | sort -u\n}\n\n# Variables the project sets for itself, so no env file needs them.\nset_by_project() {\n  {\n    [ -f package.json ] && perl -ne 'print \"$1\\n\" while /(?:^|[\\s\"])([A-Z_][A-Z0-9_]*)=/g' package.json\n    source_files '*.js' '*.mjs' '*.cjs' '*.ts' '*.mts' '*.cts' '*.py' |\n      xargs -0 perl -ne 'print \"$1\\n\" while /process\\.env\\.([A-Za-z_]\\w*)\\s*=[^=]/g; print \"$1\\n\" while /os\\.environ\\[\\s*[\"\\x27]([A-Za-z_]\\w*)[\"\\x27]\\s*\\]\\s*=[^=]/g' 2>/dev/null\n    source_files '*.config.*' |\n      xargs -0 perl -ne 'print \"$1\\n\" while /\\b([A-Z][A-Z0-9_]*)\\s*:/g' 2>/dev/null\n  } | sort -u\n}\n\nreads=$(read_names)\nif [ ! -f \"$example\" ]; then\n  if [ -z \"$local_file\" ] && [ -z \"$reads\" ]; then exit 0; fi\n  echo \"$example is missing: list there every variable of the local env file, without values.\"\n  exit 1\nfi\n\nstatus=0\nlisted=$(names \"$example\")\nif [ -n \"$local_file\" ]; then\n  local_names=$(names \"$local_file\")\n  for name in $(comm -23 <(sort -u <<<\"$local_names\") <(sort -u <<<\"$listed\")); do\n    echo \"$local_file has $name, which $example lacks: add it there.\"\n    status=1\n  done\n  for name in $(comm -13 <(sort -u <<<\"$local_names\") <(sort -u <<<\"$listed\")); do\n    echo \"$example has $name, which $local_file lacks: add it there, or remove it from $example.\"\n    status=1\n  done\nfi\nfor name in $(comm -23 <(echo \"$reads\") <(sort -u <<<\"$listed\") | comm -23 - <(set_by_project)); do\n  echo \"The code reads $name, which $example lacks: add it there and to $local_file.\"\n  status=1\ndone\nexit $status\n",
-    ".claude/rules/environment-variables.md": "# Environment variables\n\nHow to keep the env files:\n\n- **Same variables, same order:** `.env.example` is the local env file (`.env.local` or `.env`) without values, under the same group comments. Change both in the change that adds, renames or removes a variable; the `env-sync` check compares only the names. A variable the project sets itself (in a `package.json` script or a test config) goes in neither.\n- **Groups:** the variables of one provider sit together under one short comment: what the group is for and where its secrets come from. No comment per variable.\n- **Names:** start with the provider's prefix, written as the provider writes it (`STRIPE_`, `UPSTASH_REDIS_`, `AI_GATEWAY_`); the app's own settings start with `APP_`. A name a library or the host reads by itself stays as it is. Never use a host's reserved prefix (`VERCEL_`, `CF_`).\n\n## Secrets\n\nNever read or edit a secret env file, print a secret or write it anywhere, or ask the user to paste one into the chat. A script that needs one loads it the way the project's code does. To change the local file, tell the user which lines to add, rename or remove.\n"
+    ".claude/rules/environment-variables.md": "# Environment variables\n\nHow to keep the env files:\n\n- **Same variables, same order:** `.env.example` is the local env file (`.env.local` or `.env`) without values, under the same group comments. Change both in the change that adds, renames or removes a variable; the `env-sync` check compares only the names. A variable the project sets itself (in a `package.json` script or a test config) goes in neither.\n- **Groups:** the variables of one provider sit together under one short comment: what the group is for and where its secrets come from. No comment per variable.\n- **Names:** start with the provider's prefix, written as the provider writes it (`STRIPE_`, `UPSTASH_REDIS_`, `AI_GATEWAY_`); the app's own settings start with `APP_`. A name a library or the host reads by itself stays as it is. Never use a host's reserved prefix (`VERCEL_`, `CF_`).\n\n## Secrets\n\nNever read or edit a secret env file, print a secret or write it anywhere, or ask the user to paste one into the chat. A script that needs one loads it the way the project's code does. To change the local file, tell the user which lines to add, rename or remove.\n",
+    ".claude/rules/structure-electron.md": "---\npaths:\n  - \"desktop/**\"\n---\n\n# Structure in Electron\n\nHow `structure.md` applies to the desktop app in `desktop/`. Paths below start at `desktop/src/`.\n\n- **Processes:** `main/` holds the code that uses Node and Electron; `preload/` is the bridge, the only API the window gets; `renderer/` is the React window, browser code only; `shared/` holds types and pure code both sides use, such as the IPC message shapes.\n- **Units:** inside `renderer/` and inside `main/`, one folder per unit (`renderer/<unit>/`, `main/<unit>/`) with that process's own shared code beside them in `renderer/shared/` and `main/shared/`, as `structure.md` says. `src/shared/` is another thing: code both processes use. A unit's public entry is its `index.ts`; other units import only it.\n- **Preload:** exposes one object through `contextBridge.exposeInMainWorld`, one function per channel. Never expose `ipcRenderer` itself.\n- **Imports:** `shared/` imports nothing from `main/`, `preload/` or `renderer/`.\n- **Dependencies:** `desktop/package.json` holds only `devDependencies`, since everything is bundled, and lists every package desktop code imports, the validation library included.\n- **Tests:** a unit test sits next to its file (`<name>.test.ts`, `<name>.test.tsx` in the window).\n",
+    "desktop/electron-builder.yml": "directories:\n  output: dist\n# Only the build output: in a workspace, electron-builder would also pack the root's dependencies.\nfiles:\n  - out/**\n  - \"!node_modules/**\"\nmac:\n  target: dmg\n  # Ad-hoc signing: the fuses change the binary, and macOS kills an unsigned one on Apple Silicon.\n  identity: \"-\"\nelectronFuses:\n  runAsNode: false\n  enableNodeOptionsEnvironmentVariable: false\n  enableNodeCliInspectArguments: false\n  onlyLoadAppFromAsar: true\n  enableEmbeddedAsarIntegrityValidation: true\n",
+    "desktop/electron.vite.config.ts": "import react from \"@vitejs/plugin-react\";\nimport { defineConfig } from \"electron-vite\";\n\nexport default defineConfig({\n  // Main and preload bundle every dependency: the packaged app loads nothing\n  // from node_modules, and a sandboxed preload cannot load packages.\n  main: { build: { externalizeDeps: false } },\n  preload: { build: { externalizeDeps: false } },\n  renderer: { plugins: [react()] },\n});\n",
+    ".claude/rules/electron.md": "---\npaths:\n  - \"desktop/**\"\n---\n\n# Electron\n\nWhat the desktop app's configs cannot hold. Where code goes is in `structure-electron.md`.\n\n## Windows\n\n- `BrowserWindow`: leave `contextIsolation`, `sandbox` and `nodeIntegration: false` at their defaults. Never set `webSecurity: false`, `allowRunningInsecureContent`, `experimentalFeatures` or `enableBlinkFeatures`.\n- A window loads only the app's own UI: the dev server URL in dev, the built files otherwise. Cancel `will-navigate` and deny in `setWindowOpenHandler`; open links with `shell.openExternal`, only after checking the scheme against an allow-list (`https:`, `mailto:`).\n- `session.setPermissionRequestHandler` denies by default; allow a permission only where a feature needs it.\n- The renderer's `index.html` sets a Content-Security-Policy with `script-src 'self'`.\n\n## IPC\n\n- A fixed list of channels, named in shared code. Every handler checks that `event.senderFrame` belongs to the app's window, and validates its payload with the project's validation library before using it.\n\n## Files and processes\n\n- Files shown in the window go through a custom protocol (`protocol.handle`) limited to one folder: resolve the requested path with `realpath` and refuse it outside the folder. Register the scheme as privileged with `stream: true`, so audio and video can seek. Never `file://`.\n- A child process main starts runs in its own process group (`detached: true`). Stop it by signalling the group, then kill the group after a time limit. A child that talks over the IPC channel exits on `disconnect`, so it never outlives a crashed app.\n\n## Builds\n\n- Set `appId` once, in `desktop/electron-builder.yml`, before the first build people keep: changing it later moves the app's user data folder.\n- Never add a `build` key to `desktop/package.json`: electron-builder then ignores `electron-builder.yml`.\n- Dependabot or the author bumps `electron`; nothing else changes its version.\n- Anything that starts Electron removes `ELECTRON_RUN_AS_NODE` from its environment (`env -u ELECTRON_RUN_AS_NODE`); with it set, Electron runs as plain Node and opens no window.\n- To distribute the app, replace the ad-hoc signing identity (`identity: \"-\"`) with a Developer ID and add notarization. Never ship `identity: null` on macOS: the app does not start.\n",
+    "desktop/tsconfig.json": "{\n  \"files\": [],\n  \"references\": [\n    { \"path\": \"./tsconfig.node.json\" },\n    { \"path\": \"./tsconfig.web.json\" }\n  ]\n}\n",
+    "desktop/tsconfig.node.json": "{\n  \"extends\": \"@electron-toolkit/tsconfig/tsconfig.node.json\",\n  \"include\": [\n    \"electron.vite.config.*\",\n    \"vitest.config.*\",\n    \"src/main/**/*\",\n    \"src/preload/**/*\",\n    \"src/shared/**/*\"\n  ],\n  \"compilerOptions\": {\n    \"composite\": true,\n    \"noEmit\": true,\n    \"types\": [\"electron-vite/node\"]\n  }\n}\n",
+    "desktop/tsconfig.web.json": "{\n  \"extends\": \"@electron-toolkit/tsconfig/tsconfig.web.json\",\n  \"include\": [\"src/renderer/**/*\", \"src/preload/*.d.ts\", \"src/shared/**/*\"],\n  \"compilerOptions\": {\n    \"composite\": true,\n    \"noEmit\": true,\n    \"jsx\": \"react-jsx\"\n  }\n}\n",
+    "desktop/.oxlintrc.json": "{\n  \"$schema\": \"../node_modules/oxlint/configuration_schema.json\",\n  \"plugins\": [\"react\", \"typescript\", \"oxc\", \"jsx-a11y\", \"import\"],\n  \"env\": { \"browser\": true },\n  \"ignorePatterns\": [\"out\", \"dist\"],\n  \"rules\": {\n    \"react/rules-of-hooks\": \"error\",\n    \"react/exhaustive-deps\": \"error\",\n    \"typescript/consistent-type-imports\": \"error\",\n    \"import/no-cycle\": \"error\",\n    \"max-lines\": [\n      \"error\",\n      { \"max\": 400, \"skipBlankLines\": true, \"skipComments\": true }\n    ]\n  },\n  \"overrides\": [\n    {\n      \"files\": [\"src/renderer/**\"],\n      \"rules\": {\n        \"no-restricted-imports\": [\n          \"error\",\n          {\n            \"paths\": [\n              {\n                \"name\": \"electron\",\n                \"message\": \"The window gets Node and Electron only through the preload API.\"\n              },\n              {\n                \"name\": \"fs\",\n                \"message\": \"The window gets Node and Electron only through the preload API.\"\n              },\n              {\n                \"name\": \"path\",\n                \"message\": \"The window gets Node and Electron only through the preload API.\"\n              },\n              {\n                \"name\": \"child_process\",\n                \"message\": \"The window gets Node and Electron only through the preload API.\"\n              },\n              {\n                \"name\": \"os\",\n                \"message\": \"The window gets Node and Electron only through the preload API.\"\n              }\n            ],\n            \"patterns\": [\n              {\n                \"group\": [\"node:*\", \"**/main/**\", \"**/preload/**\"],\n                \"message\": \"The window gets Node and Electron only through the preload API.\"\n              }\n            ]\n          }\n        ]\n      }\n    }\n  ]\n}\n",
+    "desktop/vitest.config.mts": "import react from \"@vitejs/plugin-react\";\nimport { defineConfig } from \"vitest/config\";\n\nexport default defineConfig({\n  test: {\n    // Main, preload and shared code run in plain Node; the window's code in a\n    // fake browser.\n    projects: [\n      {\n        test: {\n          name: \"main\",\n          environment: \"node\",\n          include: [\"src/{main,preload,shared}/**/*.test.ts\"],\n        },\n      },\n      {\n        plugins: [react()],\n        test: {\n          name: \"renderer\",\n          environment: \"jsdom\",\n          include: [\"src/renderer/**/*.test.{ts,tsx}\"],\n        },\n      },\n    ],\n  },\n});\n"
   }
 }

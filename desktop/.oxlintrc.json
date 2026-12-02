@@ -1,0 +1,56 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc", "jsx-a11y", "import"],
+  "env": { "browser": true },
+  "ignorePatterns": ["out", "dist"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "typescript/consistent-type-imports": "error",
+    "import/no-cycle": "error",
+    "max-lines": [
+      "error",
+      { "max": 400, "skipBlankLines": true, "skipComments": true }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/renderer/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "electron",
+                "message": "The window gets Node and Electron only through the preload API."
+              },
+              {
+                "name": "fs",
+                "message": "The window gets Node and Electron only through the preload API."
+              },
+              {
+                "name": "path",
+                "message": "The window gets Node and Electron only through the preload API."
+              },
+              {
+                "name": "child_process",
+                "message": "The window gets Node and Electron only through the preload API."
+              },
+              {
+                "name": "os",
+                "message": "The window gets Node and Electron only through the preload API."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["node:*", "**/main/**", "**/preload/**"],
+                "message": "The window gets Node and Electron only through the preload API."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
