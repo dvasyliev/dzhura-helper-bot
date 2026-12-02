@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.23.0 (2026-12-02)
+
+### Features
+
+- fix misheard names and terms before a summary is published or voiced (d2805aa)
+
+### Fixes
+
+- stop the local Bot API server only after the bot has stopped (d9dddd1)
+- voice summaries without times, with pauses between sections (8322f13)
+
 ## 0.22.0 (2026-12-02)
 
 ### Features
