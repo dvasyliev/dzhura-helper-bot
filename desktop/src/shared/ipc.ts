@@ -2,6 +2,7 @@ import { z } from "zod";
 // The bot owns the message shape: one schema for both sides, so they cannot drift.
 import {
   messageSchema,
+  pressSchema,
   type MirrorTopic,
   type ToApp,
 } from "../../../src/lib/mirror/protocol";
@@ -42,10 +43,6 @@ export const toAppSchema: z.ZodType<ToApp> = z.discriminatedUnion("type", [
 /** What the window sends to main; a file is a dropped path. */
 export const fromWindowSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
-  z.object({
-    type: z.literal("press"),
-    messageId: z.number(),
-    data: z.string(),
-  }),
+  pressSchema,
   z.object({ type: z.literal("file"), path: z.string(), name: z.string() }),
 ]);

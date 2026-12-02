@@ -60,6 +60,7 @@ describe("fromWindowSchema", () => {
     for (const m of [
       { type: "text", text: "hi" },
       { type: "press", messageId: 4, data: "go" },
+      { type: "press", messageId: 4, data: "go", topic: "karaoke" },
       { type: "file", path: "/x/a.epub", name: "a.epub" },
     ]) {
       expect(fromWindowSchema.parse(m)).toEqual(m);

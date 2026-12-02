@@ -11,10 +11,8 @@ import {
 import { basename, extname, isAbsolute, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { protocol, shell } from "electron";
+import { FILE_SCHEME } from "../../shared/file-url";
 
-const SCHEME = "dzhura-file";
-/** `standard` URLs need a host; the file's absolute path is the one encoded path segment after it. */
-const HOST = "file";
 const INBOX = ["data", "mirror", "inbox"];
 
 /** What the window plays or shows from data/: audio, video, images and documents the features make. */
@@ -41,7 +39,7 @@ const OCTET_STREAM = "application/octet-stream";
 export function registerFileScheme(): void {
   protocol.registerSchemesAsPrivileged([
     {
-      scheme: SCHEME,
+      scheme: FILE_SCHEME,
       privileges: {
         standard: true,
         secure: true,
@@ -50,11 +48,6 @@ export function registerFileScheme(): void {
       },
     },
   ]);
-}
-
-/** The window's address for a local file. An empty path (a file only the phone has) gives an address `handleFiles` refuses. */
-export function fileUrl(path: string): string {
-  return `${SCHEME}://${HOST}/${encodeURIComponent(path)}`;
 }
 
 /**
@@ -137,7 +130,7 @@ async function serve(dataDir: string, request: Request): Promise<Response> {
 
 /** Serves the files of `dataDir`, and nothing else, at `dzhura-file:` addresses. Call after the app is ready. */
 export function handleFiles(dataDir: string): void {
-  protocol.handle(SCHEME, (request) => serve(dataDir, request));
+  protocol.handle(FILE_SCHEME, (request) => serve(dataDir, request));
 }
 
 /**

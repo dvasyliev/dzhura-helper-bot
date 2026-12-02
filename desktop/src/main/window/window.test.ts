@@ -13,6 +13,7 @@ describe("isAllowedExternal", () => {
   it.each([
     ["https://t.me/x", true],
     ["mailto:a@b", true],
+    ["tg://resolve?domain=x", true],
     ["http://x", false],
     ["file:///etc", false],
     ["javascript:alert(1)", false],

@@ -1,17 +1,55 @@
+import { useEffect } from "react";
+import type { MirrorMessage } from "../../../src/lib/mirror/protocol";
+import { MessageList } from "@/chat";
+import { AppSidebar, entryTitle } from "@/sidebar";
+import { useDzhura } from "@/shared/store";
 import {
-  Sidebar,
-  SidebarContent,
   SidebarInset,
   SidebarProvider,
+  SidebarTrigger,
 } from "@/shared/ui/sidebar";
 
+const NO_MESSAGES: MirrorMessage[] = [];
+
+/** The messages of the selected entry: the chat, or one topic. */
+function useShownMessages(): MirrorMessage[] {
+  return useDzhura((s) =>
+    s.selected === "chat"
+      ? s.messages
+      : (s.topics.find((t) => t.key === s.selected)?.messages ?? NO_MESSAGES),
+  );
+}
+
+function Main() {
+  const selected = useDzhura((s) => s.selected);
+  const title = useDzhura((s) => entryTitle(s.selected, s.topics));
+  const messages = useShownMessages();
+  const chat = selected === "chat";
+
+  return (
+    <SidebarInset className="h-svh min-w-0">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <SidebarTrigger />
+        <h1 className="truncate text-sm font-medium">{title}</h1>
+      </header>
+      <MessageList
+        key={selected}
+        messages={messages}
+        topic={chat ? undefined : selected}
+      />
+      {/* Only the chat takes input; Task 12 puts the composer here. */}
+      {chat && <footer data-testid="composer-slot" />}
+    </SidebarInset>
+  );
+}
+
 export function App() {
+  useEffect(() => window.dzhura.onEvent(useDzhura.getState().apply), []);
+
   return (
     <SidebarProvider>
-      <Sidebar>
-        <SidebarContent />
-      </Sidebar>
-      <SidebarInset />
+      <AppSidebar />
+      <Main />
     </SidebarProvider>
   );
 }

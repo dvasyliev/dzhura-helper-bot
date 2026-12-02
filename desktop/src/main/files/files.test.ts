@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fileUrl } from "../../shared/file-url";
 
 // The real module is Electron itself, which only runs inside Electron.
 const electron = vi.hoisted(() => ({
@@ -22,7 +23,6 @@ vi.mock("electron", () => electron);
 
 const {
   copyToInbox,
-  fileUrl,
   handleFiles,
   openFile,
   registerFileScheme,

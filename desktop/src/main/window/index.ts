@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { app, BrowserWindow, shell } from "electron";
 
-const ALLOWED_EXTERNAL_PROTOCOLS = new Set(["https:", "mailto:"]);
+const ALLOWED_EXTERNAL_PROTOCOLS = new Set(["https:", "mailto:", "tg:"]);
 
-/** Links the window may hand to the system: web pages and mail, nothing that runs or reads files. */
+/** Links the window may hand to the system: web pages, mail and Telegram links, nothing that runs or reads files. */
 export function isAllowedExternal(url: string): boolean {
   try {
     return ALLOWED_EXTERNAL_PROTOCOLS.has(new URL(url).protocol);

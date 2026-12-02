@@ -128,3 +128,55 @@
     @apply font-sans;
     }
 }
+
+/* The bot's Telegram HTML inside a message (chat/html.ts keeps only these tags). */
+@layer components {
+  .message-html {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .message-html :is(b, strong) {
+    font-weight: 600;
+  }
+  .message-html :is(i, em) {
+    font-style: italic;
+  }
+  .message-html :is(u, ins) {
+    text-decoration: underline;
+  }
+  .message-html :is(s, strike, del) {
+    text-decoration: line-through;
+  }
+  .message-html a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .message-html :is(code, pre) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.875em;
+    background: color-mix(in oklch, currentColor 10%, transparent);
+    border-radius: 0.375rem;
+  }
+  .message-html code {
+    padding: 0.1em 0.35em;
+  }
+  .message-html pre {
+    padding: 0.5rem 0.75rem;
+    overflow-x: auto;
+  }
+  .message-html pre code {
+    padding: 0;
+    background: none;
+  }
+  .message-html blockquote {
+    border-left: 2px solid color-mix(in oklch, currentColor 40%, transparent);
+    padding-left: 0.75rem;
+  }
+  .message-html .tg-spoiler:not([data-revealed]) {
+    cursor: pointer;
+    border-radius: 0.25rem;
+    color: transparent;
+    background: var(--muted-foreground);
+    user-select: none;
+  }
+}

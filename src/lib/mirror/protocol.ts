@@ -80,15 +80,18 @@ export const messageSchema: z.ZodType<MirrorMessage> = z.object({
   edited: z.boolean().optional(),
 });
 
+/** A press on a button; the app's window sends the same shape to its main process. */
+export const pressSchema = z.object({
+  type: z.literal("press"),
+  messageId: z.number(),
+  data: z.string(),
+  topic: z.string().optional(),
+});
+
 /** Checks what comes from the app: it is outside the code. */
 export const fromAppSchema: z.ZodType<FromApp> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("file"), path: z.string(), name: z.string() }),
-  z.object({
-    type: z.literal("press"),
-    messageId: z.number(),
-    data: z.string(),
-    topic: z.string().optional(),
-  }),
+  pressSchema,
   z.object({ type: z.literal("queue"), requestId: z.string() }),
 ]);
