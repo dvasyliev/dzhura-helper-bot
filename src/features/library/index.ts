@@ -83,7 +83,7 @@ export async function publish(
   const books = await Promise.all(folders.map((folder) => tryLoadBook(folder)));
   const rows: Rows = {
     summaries: { name: "Summaries", state: "waiting" },
-    karaoke: { name: "Karaoke", state: "waiting" },
+    karaoke: { name: "Karaoke videos", state: "waiting" },
     books: folders.map((folder, i): Row => {
       const book = books[i];
       return { name: book ? topicName(book) : folder, state: "waiting" };

@@ -81,7 +81,7 @@ describe("recordings", () => {
     let next = 1;
     const api = {
       createForumTopic: vi.fn(async (_chat: number, name: string) => ({
-        message_thread_id: name === "Summary" ? 9 : 10,
+        message_thread_id: name === "YouTube summary" ? 9 : 10,
       })),
       sendMessage: vi.fn(async () => ({ message_id: next++ })),
       pinChatMessage: vi.fn(async () => true),

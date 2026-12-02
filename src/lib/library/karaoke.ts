@@ -20,7 +20,7 @@ import {
 } from "./topic/topic.ts";
 
 const KARAOKE_TOPIC = "karaoke";
-const TOPIC = { name: "Karaoke", icon: TOPIC_ICONS.karaoke };
+const TOPIC = { name: "Karaoke videos", icon: TOPIC_ICONS.karaoke };
 
 export type Song = {
   folder: string;

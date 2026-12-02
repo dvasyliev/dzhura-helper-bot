@@ -112,7 +112,7 @@ describe("publish", () => {
         "⚠️ <b>Publishing stopped</b> · the library group is unavailable",
         "",
         "☑️ Summaries · no changes",
-        "🔄 Karaoke",
+        "🔄 Karaoke videos",
         "⏳ Books · 0/2",
       ].join("\n"),
       true,
@@ -149,7 +149,7 @@ describe("publish", () => {
     const show = vi.fn(async (_text: string, _final?: boolean) => undefined);
     await publish(api, show);
     const text = show.mock.calls.at(-1)![0];
-    expect(text).toContain("✅ Karaoke · 1 updated");
+    expect(text).toContain("✅ Karaoke videos · 1 updated");
     expect(text).toContain("✅ Summaries · 2 updated");
   });
 

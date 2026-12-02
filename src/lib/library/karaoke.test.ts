@@ -282,7 +282,7 @@ describe("syncKaraoke", () => {
 
     const synced = await syncKaraoke(api as unknown as Api, dirs);
 
-    expect(api.createForumTopic).toHaveBeenCalledWith(-100, "Karaoke", {
+    expect(api.createForumTopic).toHaveBeenCalledWith(-100, "Karaoke videos", {
       icon_custom_emoji_id: "5382003830487523366",
     });
     expect(synced?.changed).toEqual(["contents", "S/song"]);

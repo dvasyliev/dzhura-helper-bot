@@ -366,7 +366,7 @@ describe("syncSummaries", () => {
       })),
     };
     const synced = await syncSummaries(api as unknown as Api, dirs);
-    expect(api.createForumTopic).toHaveBeenCalledWith(-100, "Summary", {
+    expect(api.createForumTopic).toHaveBeenCalledWith(-100, "YouTube summary", {
       icon_custom_emoji_id: "5373251851074415873",
     });
     expect(synced?.changed).toEqual([

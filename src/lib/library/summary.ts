@@ -29,7 +29,7 @@ import {
 } from "./topic/topic.ts";
 
 const SUMMARY_TOPIC = "summary";
-const TOPIC = { name: "Summary", icon: TOPIC_ICONS.summary };
+const TOPIC = { name: "YouTube summary", icon: TOPIC_ICONS.summary };
 const AUDIO_TOPIC_KEY = "audio-summary";
 const AUDIO_TOPIC = { name: "Audio summary", icon: TOPIC_ICONS.audioSummary };
 
