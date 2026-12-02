@@ -51,6 +51,10 @@ Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, t
 
 Send a link to a YouTube song and get a karaoke video with the words lighting up as they are sung: music only, with the singer's vocals, or both.
 
+### 💻 Mac app
+
+A window on your Mac that shows the same chat as Telegram and the library topics: the cards of each book, the karaoke videos and the summaries. A chapter or a karaoke video plays right in the window, with a seek bar. Type a message or press a button and it goes to the bot, and also shows in Telegram on your phone, marked 💻; what you send from the phone shows in the window, marked 📱. Drop a file on the window, even a book over 20 MB, and the bot takes it. A tray icon keeps the bot running with the window closed, and a notification tells you when the bot writes while the window is in the background. The app starts and stops the bot itself. Run it with `npm run app:dev`, or build an installer with `npm run app:dist` ([SETUP.md](SETUP.md#the-mac-app)).
+
 ### Where it runs
 
 Voicing and karaoke run locally on Apple Silicon; translation and summaries go through Claude. Results can also go to a Telegram group of your own, a topic per book: [docs/library-group.md](docs/library-group.md). How each feature works inside: [docs/how-it-works.md](docs/how-it-works.md).

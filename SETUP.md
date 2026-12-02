@@ -132,7 +132,20 @@ Check in Telegram:
 
 - [YouTube upload for karaoke](docs/youtube-upload.md): karaoke goes to your channel as unlisted videos instead of files in Telegram.
 - [Library group](docs/library-group.md): everything the bot makes goes to a Telegram group with a topic per book.
+- [The Mac app](#the-mac-app): the chat and the library in a window.
 - Files over 20 MB: `npm start -- --local` (below).
+
+### The Mac app
+
+A window with the same chat as in Telegram, the library topics and players; see [How it works](docs/how-it-works.md#the-mac-app-and-the-mirror). It starts the bot itself, so do not run `npm start` at the same time (the app offers to take that bot over).
+
+- **Try it:** `npm run app:dev` opens the app in dev mode.
+- **Install it:** `npm run app:dist` builds a DMG in `desktop/dist/`. Open it and drag the app to Applications. The app is not signed by Apple, so the first time right-click it and choose Open.
+- **Node 24** is needed: the app runs the bot on the Node 24 it finds through nvm, fnm or Homebrew (`brew install node@24` if you have none).
+- **First launch:** the app asks for the project folder, the one where `npm run setup` is done and the settings are filled in. It remembers the choice.
+- **Local Bot API server:** the tray menu has a "Local Bot API server" switch, the same as `npm start -- --local` (needs the setup below). Switching restarts the bot.
+
+The app needs no settings of its own.
 
 ### Files over 20 MB: the local Bot API server
 
@@ -189,6 +202,8 @@ GENIUS_CLIENT_ACCESS_TOKEN=
 | YouTube sign-in | `data/youtube.json` |
 | Local Bot API server: binary, working folder, which server the bot is on | `data/bot-api-bin/`, `data/bot-api/`, `data/bot-api.json` |
 | Library group (ids of the group, topics and messages) | `data/library.json` |
+| Mac app: the chat, the library topics, files sent from the window | `data/mirror/` |
+| Mac app: the bot's log | `data/app.log` |
 | Python libraries | `.venv/` in the project |
 | Voice models, Whisper | `~/.cache/huggingface/hub` |
 | Stress model | `~/.cache/accentuk` |
