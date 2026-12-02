@@ -87,7 +87,7 @@ export function translateMinutes(chunks: number): number {
 type Options = {
   dir: string;
   onProgress(p: Progress): Promise<void>;
-  onLimit(resetAt: Date): Promise<void>;
+  onLimit(resetAt: Date): Promise<unknown>;
   run?: Run;
   sleep?: (ms: number) => Promise<void>;
   pandoc?: (md: string, epub: string, cover?: string) => Promise<boolean>;

@@ -7,42 +7,28 @@ import { videoInfo } from "../../lib/video/info.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { withOrigin } from "../../lib/telegram/origin.ts";
 
-vi.mock("../../lib/telegram/owner.ts", () => ({ ownerId: () => 7 }));
-vi.mock("./youtube.ts", () => ({
-  youtube: () => ({
-    publish: vi.fn(async () => ({
-      url: "https://youtu.be/x",
-      inPlaylist: false,
-    })),
-  }),
-}));
-vi.mock("../../lib/library/karaoke.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../lib/library/karaoke.ts")>()),
-  syncKaraoke: vi.fn(async () => undefined),
-  setMaking: vi.fn(),
-  isMaking: vi.fn(() => false),
-}));
-vi.mock("../../lib/jobs/jobs.ts", () => ({
-  startJob: vi.fn((_api: unknown, _name: string, job: () => Promise<void>) => {
-    void job();
-  }),
-  stopKeyboard: () => undefined,
-}));
-vi.mock("./pipeline.ts", () => ({
-  isSeparated: vi.fn(() => false),
-  runKaraoke: vi.fn(async function* () {}),
-}));
-
-vi.mock("../../lib/video/info.ts", async (original) => ({
-  ...(await original<typeof import("../../lib/video/info.ts")>()),
-  videoInfo: vi.fn(async (id: string) =>
-    id === "lecture0000"
-      ? { title: "L", categories: ["Education"], chapters: [] }
-      : id === "unknown0000"
-        ? undefined
-        : { title: "S", categories: ["Music"], chapters: [] },
-  ),
-}));
+vi.mock(
+  "../../lib/telegram/owner.ts",
+  async () => (await import("./index.testing.ts")).ownerMock,
+);
+vi.mock(
+  "./youtube.ts",
+  async () => (await import("./index.testing.ts")).youtubeMock,
+);
+vi.mock("../../lib/library/karaoke.ts", async (original) =>
+  (await import("./index.testing.ts")).libraryMock(await original()),
+);
+vi.mock(
+  "../../lib/jobs/jobs.ts",
+  async () => (await import("./index.testing.ts")).jobsMock,
+);
+vi.mock(
+  "./pipeline.ts",
+  async () => (await import("./index.testing.ts")).pipelineMock,
+);
+vi.mock("../../lib/video/info.ts", async (original) =>
+  (await import("./index.testing.ts")).videoInfoMock(await original()),
+);
 
 enableYoutube({
   clientId: "id",

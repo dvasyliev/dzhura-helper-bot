@@ -29,9 +29,9 @@ type Job = {
   name: string;
   api: Api;
   origin: Origin | undefined;
-  run: () => Promise<void>;
-  onError: (error: unknown) => Promise<void>;
-  onCancel?: () => Promise<void>;
+  run: () => Promise<unknown>;
+  onError: (error: unknown) => Promise<unknown>;
+  onCancel?: () => Promise<unknown>;
   /** The «In queue» message, once sent. */
   messageId?: number;
   /** Sends and edits of the «In queue» message, one after another. */
@@ -135,9 +135,9 @@ async function sayStopped(job: Job): Promise<void> {
 export function startJob(
   api: Api,
   name: string,
-  job: () => Promise<void>,
-  onError: (error: unknown) => Promise<void>,
-  onCancel?: () => Promise<void>,
+  job: () => Promise<unknown>,
+  onError: (error: unknown) => Promise<unknown>,
+  onCancel?: () => Promise<unknown>,
 ): void {
   const queued: Job = {
     id: nextId++,

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { syncBook } from "../../lib/library/books.ts";
 import type { Synced } from "../../lib/library/topic/topic.ts";
 import { voiceBook } from "./deliver.ts";
+import { setShowFiles } from "../../lib/mirror/show.ts";
 import { StoppedError, withJob } from "../../lib/jobs/stop.ts";
 import {
   voiceChapters,
@@ -170,6 +171,29 @@ describe("voiceBook", () => {
       '<b>✅ Done: Audiobook (UA)</b> - <a href="https://t.me/c/1/2/voice:Voice/001.mp3">Book</a>',
       { parse_mode: "HTML" },
     );
+  });
+
+  it("shows the voiced chapter files under the Done message, the later ones as they come", async () => {
+    const show = vi.fn();
+    setShowFiles(show);
+    const api = fakeApi();
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    vi.mocked(syncBook).mockResolvedValueOnce(
+      synced(["voice:Voice", "voice:Voice/001.mp3"]),
+    );
+    api.sendMessage
+      .mockResolvedValueOnce({ message_id: 9 })
+      .mockResolvedValueOnce({ message_id: 10 });
+    await voiceBook(api as unknown as Api, 5, book, voice, many(3), "new", {
+      done: 0,
+      total: 3,
+    });
+    setShowFiles(undefined);
+    expect(show.mock.calls).toEqual([
+      [10, ["/a/001.mp3"]],
+      [10, ["/a/002.mp3"]],
+      [10, ["/a/003.mp3"]],
+    ]);
   });
 
   it("without a group sends each audio with its title and caption", async () => {

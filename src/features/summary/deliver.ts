@@ -39,23 +39,35 @@ export async function deliver(
 ): Promise<string | undefined> {
   const key = `${id}/${what}`;
   const synced = await syncSummaries(api);
+  /** The slot's items (a placeholder has nothing to send); without `root`, from the root of the video or recording `id`. */
+  const ownItems = async () => {
+    const found = root ? undefined : await findVideo(id);
+    const items = await summaryItems(
+      root ?? (found ? path.dirname(found.dir) : SUMMARY_DIR),
+      undefined,
+      found?.info.source,
+    );
+    return items.filter(
+      (i) => i.key === key && (what === "about" || i.kind !== "text"),
+    );
+  };
   if (synced) {
     const link = synced.link(key);
-    if (link && announce)
-      await notify(api, chatId, `✅ ${bold("Done")} → ${escape(link)}`);
+    if (link && announce) {
+      const files = (await ownItems()).flatMap((i) =>
+        i.kind === "text" ? [] : [i.file],
+      );
+      await notify(
+        api,
+        chatId,
+        `✅ ${bold("Done")} → ${escape(link)}`,
+        {},
+        files,
+      );
+    }
     return link;
   }
-  // Without `root`, the root of the video or recording `id`.
-  const found = root ? undefined : await findVideo(id);
-  const items = await summaryItems(
-    root ?? (found ? path.dirname(found.dir) : SUMMARY_DIR),
-    undefined,
-    found?.info.source,
-  );
-  // A slot still a placeholder has nothing to send.
-  const own = items.filter(
-    (i) => i.key === key && (what === "about" || i.kind !== "text"),
-  );
+  const own = await ownItems();
   for (const item of own)
     if (item.kind === "text")
       await api

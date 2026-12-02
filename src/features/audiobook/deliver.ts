@@ -20,6 +20,7 @@ import {
 import { bookPaths } from "../../lib/shelf/names.ts";
 import { voicingMinutes } from "./text.ts";
 import { voiceChapters, type Voice } from "../../lib/tts/voice.ts";
+import { showFiles } from "../../lib/mirror/show.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 import { jobSignal, stopKeyboard } from "../../lib/jobs/jobs.ts";
@@ -54,7 +55,10 @@ export async function voiceBook(
   const parts = bookParts(tracks);
   /** The part whose message the private chat showed last. */
   let shownPart: string | undefined;
-  let linked = false;
+  /** The «Done» message, once sent (`id` is missing when Telegram refused it). */
+  let done: { id?: number } | undefined;
+  /** Voiced files the app does not show under «Done» yet. */
+  const unshown: string[] = [];
   const status =
     progress &&
     (await statusMessage(api, chatId, book, voice, todo, mode, progress));
@@ -82,7 +86,13 @@ export async function voiceBook(
             audioDir: paths.audioDir,
           });
       }
-    else if (!linked) linked = await sendDone(api, chatId, synced, book, voice);
+    else {
+      unshown.push(...batch.flatMap(({ files }) => files));
+      if (!done) {
+        done = await sendDone(api, chatId, synced, book, voice, [...unshown]);
+        if (done) unshown.length = 0;
+      } else if (done.id !== undefined) showFiles(done.id, unshown.splice(0));
+    }
   };
   try {
     try {
@@ -184,25 +194,31 @@ export function audiobookName(voice: Voice): string {
   return withLanguage("Audiobook", voice.language);
 }
 
-/** «✅ Done: Audiobook (UA) - Title», the title linked to the first changed audio message; false when no audio message changed. */
+/**
+ * «✅ Done: Audiobook (UA) - Title», the title linked to the first changed audio message, with the voiced `files`
+ * shown under it in the app; undefined when no audio message changed.
+ */
 async function sendDone(
   api: Api,
   chatId: number,
   synced: Synced,
   book: Book,
   voice: Voice,
-): Promise<boolean> {
+  files: string[],
+): Promise<{ id?: number } | undefined> {
   const key = synced.changed.find(
     (k) => k.startsWith("voice:") && k.includes("/"),
   );
   const link = key && synced.link(key);
-  if (!link) return false;
-  await notify(
+  if (!link) return undefined;
+  const sent = await notify(
     api,
     chatId,
     statusText("done", audiobookName(voice), book.title, link),
+    {},
+    files,
   );
-  return true;
+  return { id: sent?.message_id };
 }
 
 /** Sends a chapter's audio `file` here, titled «001. Chapter», with its caption (see audioCaption). */

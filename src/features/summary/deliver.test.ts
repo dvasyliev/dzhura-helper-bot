@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { syncSummaries } from "../../lib/library/summary.ts";
+import { setShowFiles } from "../../lib/mirror/show.ts";
 import { deliver } from "./deliver.ts";
 
 vi.mock("../../lib/library/summary.ts", async (original) => ({
@@ -23,6 +24,14 @@ describe("deliver", () => {
     await writeFile(join(dir, "about.md"), "Про що.\n");
     await writeFile(join(dir, "brief.md"), "# Lecture\n");
     return root;
+  }
+  /** The brief summary's audio, made and shown. */
+  async function withAudio(root: string): Promise<void> {
+    await writeFile(join(root, "Lecture", "brief - Oksana.mp3"), "abc");
+    await writeFile(
+      join(root, "Lecture", "shown.json"),
+      JSON.stringify({ level: "brief", language: "uk", voice: "Oksana" }),
+    );
   }
   const fakeApi = () => ({
     sendMessage: vi.fn(async () => ({})),
@@ -52,6 +61,27 @@ describe("deliver", () => {
     expect(api.sendAudio).not.toHaveBeenCalled();
   });
 
+  it("with a group the Done message gets the slot's file attached", async () => {
+    const root = await described();
+    await withAudio(root);
+    vi.mocked(syncSummaries).mockResolvedValue({
+      changed: [],
+      link: () => "https://t.me/c/1/2/4",
+    });
+    const show = vi.fn();
+    setShowFiles(show);
+    const api = fakeApi();
+    api.sendMessage.mockResolvedValue({ message_id: 12 });
+    await deliver(api as unknown as Api, 5, "lecture0000", "audio", root);
+    await deliver(api as unknown as Api, 5, "lecture0000", "about", root);
+    setShowFiles(undefined);
+    // «about» is a text card: nothing to attach
+    expect(show.mock.calls).toEqual([
+      [12, [join(root, "Lecture", "brief - Oksana.mp3")]],
+    ]);
+    vi.mocked(syncSummaries).mockReset();
+  });
+
   it("without a group sends the card here with its buttons, and no placeholders", async () => {
     vi.mocked(syncSummaries).mockResolvedValueOnce(undefined);
     const api = fakeApi();
@@ -79,11 +109,7 @@ describe("deliver", () => {
 
   it("without a group sends the shown summary and its audio under the video's name", async () => {
     const root = await described();
-    await writeFile(join(root, "Lecture", "brief - Oksana.mp3"), "abc");
-    await writeFile(
-      join(root, "Lecture", "shown.json"),
-      JSON.stringify({ level: "brief", language: "uk", voice: "Oksana" }),
-    );
+    await withAudio(root);
     vi.mocked(syncSummaries).mockResolvedValue(undefined);
     const api = fakeApi();
     await deliver(api as unknown as Api, 5, "lecture0000", "summary", root);
