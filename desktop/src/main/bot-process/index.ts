@@ -57,6 +57,8 @@ export class BotProcess extends EventEmitter {
   local: boolean;
   private readonly spawn: typeof nodeSpawn;
   private child: ChildProcess | undefined;
+  /** A start that has not spawned yet (it looks for Node 24 and another bot first). */
+  private starting: Promise<void> | undefined;
   private stopping = false;
   private exited: Promise<void> | undefined;
   private resolveExited: (() => void) | undefined;
@@ -80,24 +82,38 @@ export class BotProcess extends EventEmitter {
     return [...this.lines];
   }
 
-  async start(): Promise<void> {
-    if (this.child) return;
+  /** Starts the bot; a call while a start is under way waits for that one instead of starting another. */
+  start(): Promise<void> {
+    if (this.child) return Promise.resolve();
+    this.starting ??= this.begin().finally(() => {
+      this.starting = undefined;
+    });
+    return this.starting;
+  }
+
+  private async begin(): Promise<void> {
     this.setState("starting");
     const home = homedir();
-    const node = await findNode24(home);
-    if (!node) {
-      this.addLines([
-        "Node 24 not found: install it with nvm (nvm install 24)",
-      ]);
+    try {
+      const node = await findNode24(home);
+      if (!node) {
+        this.addLines([
+          "Node 24 not found: install it with nvm (nvm install 24)",
+        ]);
+        this.setState("crashed");
+        return;
+      }
+      if (await otherBotRuns()) {
+        this.setState("taken-over");
+        this.emit("running-elsewhere");
+        return;
+      }
+      this.launch(node, home);
+    } catch (error) {
+      console.error("bot-process: starting the bot failed:", error);
+      this.addLines([`Bot failed to start: ${(error as Error).message}`]);
       this.setState("crashed");
-      return;
     }
-    if (await otherBotRuns()) {
-      this.setState("taken-over");
-      this.emit("running-elsewhere");
-      return;
-    }
-    this.launch(node, home);
   }
 
   /** Replaces a bot started by `npm start`: kills it, waits until it is gone, starts ours. */
@@ -116,6 +132,7 @@ export class BotProcess extends EventEmitter {
 
   /** SIGTERM to the whole process group (tsx runs the bot as its own child), SIGKILL after 10 s. Resolves when the bot has exited. */
   async stop(): Promise<void> {
+    if (this.starting) await this.starting;
     const { child, exited } = this;
     if (!child?.pid || !exited) return;
     if (!this.stopping) {
@@ -168,6 +185,7 @@ export class BotProcess extends EventEmitter {
     child.stdout?.on("data", (chunk: Buffer) => this.onOutput("stdout", chunk));
     child.stderr?.on("data", (chunk: Buffer) => this.onOutput("stderr", chunk));
     child.on("message", (m: unknown) => {
+      if (this.child !== child) return; // an old bot's last words
       if (
         this.state === "starting" &&
         (m as { type?: unknown })?.type === "history"
@@ -177,11 +195,13 @@ export class BotProcess extends EventEmitter {
       this.emit("message", m);
     });
     child.on("error", (error) => {
+      if (this.child !== child) return;
       this.addLines([`Bot failed to start: ${error.message}`]);
       this.finish(child);
       this.setState("crashed");
     });
-    child.on("exit", (code, signal) => void this.onExit(child, code, signal));
+    // `close`, not `exit`: it comes after stdout and stderr have drained, so the crash's last lines are in the log
+    child.on("close", (code, signal) => void this.onExit(child, code, signal));
   }
 
   private onOutput(stream: "stdout" | "stderr", chunk: Buffer): void {

@@ -153,16 +153,56 @@ describe("start", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 
-  it("is crashed with a log line when Node 24 is missing", async () => {
-    findNode24.mockResolvedValue(undefined);
+  it.each([
+    {
+      when: "Node 24 is missing",
+      find: () => findNode24.mockResolvedValue(undefined),
+      line: "Node 24 not found: install it with nvm (nvm install 24)",
+    },
+    {
+      when: "finding Node fails",
+      find: () => findNode24.mockRejectedValue(new Error("EACCES")),
+      line: "Bot failed to start: EACCES",
+    },
+  ])("is crashed with a log line when $when", async ({ find, line }) => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    find();
     const { bot, spawn, states } = setup();
     await bot.start();
 
     expect(spawn).not.toHaveBeenCalled();
     expect(states).toEqual(["starting", "crashed"]);
-    expect(bot.log()).toContain(
-      "Node 24 not found: install it with nvm (nvm install 24)",
-    );
+    expect(bot.log().at(-1)).toBe(line);
+  });
+
+  it("spawns once for two restarts at the same time", async () => {
+    const { bot, spawn } = setup();
+    await Promise.all([bot.restart(), bot.restart()]);
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores messages from a child that is no longer the bot", async () => {
+    const first = new FakeChild();
+    const second = new FakeChild();
+    const spawn = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(second);
+    const bot = new BotProcess({
+      projectDir: "/proj",
+      local: false,
+      spawn: spawn as never,
+    });
+    const seen: unknown[] = [];
+    bot.on("message", (m: unknown) => seen.push(m));
+    await bot.start();
+    const restarting = bot.restart();
+    first.emit("close", 0, null);
+    await restarting;
+
+    first.emit("message", { type: "status", status: "old" });
+    second.emit("message", { type: "status", status: "new" });
+    expect(seen).toEqual([{ type: "status", status: "new" }]);
   });
 
   it("does not spawn a second bot while one runs", async () => {
@@ -226,7 +266,7 @@ describe("stop", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(killed).toHaveBeenCalledWith(-4242, "SIGKILL");
 
-    child.emit("exit", null, "SIGKILL");
+    child.emit("close", null, "SIGKILL");
     await stopping;
     expect(states.at(-1)).toBe("stopped");
   });
@@ -237,7 +277,7 @@ describe("stop", () => {
     await bot.start();
 
     const stopping = bot.stop();
-    child.emit("exit", 0, null);
+    child.emit("close", 0, null);
     await stopping;
     await vi.advanceTimersByTimeAsync(20_000);
 
@@ -252,7 +292,7 @@ describe("stop", () => {
     await bot.start();
     const first = bot.stop();
     const second = bot.stop();
-    child.emit("exit", 0, null);
+    child.emit("close", 0, null);
     await Promise.all([first, second]);
     expect(killed).toHaveBeenCalledTimes(1);
   });
@@ -264,7 +304,7 @@ describe("stop", () => {
       throw Object.assign(new Error("no such process"), { code: "ESRCH" });
     });
     const stopping = bot.stop();
-    child.emit("exit", 0, null);
+    child.emit("close", 0, null);
     await expect(stopping).resolves.toBeUndefined();
 
     const other = setup();
@@ -279,7 +319,7 @@ describe("stop", () => {
     const { bot, child, spawn } = setup();
     await bot.start();
     const restarting = bot.restart();
-    child.emit("exit", 0, null);
+    child.emit("close", 0, null);
     await restarting;
     expect(spawn).toHaveBeenCalledTimes(2);
   });
@@ -291,7 +331,7 @@ describe("an exit nobody asked for", () => {
     await bot.start();
     child.stderr.emit("data", Buffer.from("TypeError: x is undefined\n"));
 
-    child.emit("exit", 1, null);
+    child.emit("close", 1, null);
     await vi.waitFor(() => expect(states.at(-1)).toBe("crashed"));
 
     expect(bot.log()).toEqual([
@@ -300,12 +340,27 @@ describe("an exit nobody asked for", () => {
     ]);
   });
 
+  it("keeps output that arrives after exit but before close", async () => {
+    const { bot, child } = setup();
+    let logAtCrash: string[] = [];
+    bot.on("state", (s: string) => {
+      if (s === "crashed") logAtCrash = bot.log();
+    });
+    await bot.start();
+    child.emit("exit", 1, null);
+    await new Promise((resolve) => setTimeout(resolve, 10)); // the streams drain later
+    child.stderr.emit("data", Buffer.from("Error: the real reason\n"));
+    child.emit("close", 1, null);
+    await vi.waitFor(() => expect(bot.state).toBe("crashed"));
+    expect(logAtCrash).toContain("Error: the real reason");
+  });
+
   it("sets taken-over when another tsx src/index.ts runs", async () => {
     const { bot, child, states } = setup();
     await bot.start();
     run.mockResolvedValue("999\n"); // pgrep finds a bot after ours exited
 
-    child.emit("exit", 143, "SIGTERM");
+    child.emit("close", 143, "SIGTERM");
     await vi.waitFor(() => expect(states.at(-1)).toBe("taken-over"));
   });
 
