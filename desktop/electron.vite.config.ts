@@ -13,7 +13,19 @@ export default defineConfig({
       __DEFAULT_PROJECT_DIR__: JSON.stringify(resolve(__dirname, "..")),
     },
   },
-  preload: { build: { externalizeDeps: false } },
+  // Two preloads: the sidebar's API and Telegram's lock-down, each one file for the sandbox.
+  preload: {
+    build: {
+      externalizeDeps: false,
+      isolatedEntries: true,
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, "src/preload/index.ts"),
+          telegram: resolve(__dirname, "src/preload/telegram.ts"),
+        },
+      },
+    },
+  },
   renderer: {
     plugins: [react(), tailwindcss()],
     resolve: { alias: { "@": resolve(__dirname, "src/renderer") } },

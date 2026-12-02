@@ -1,28 +1,27 @@
-import type { z } from "zod";
-import type { ToApp } from "../../../src/lib/mirror/protocol";
-import type { fromWindowSchema } from "./ipc";
+/** A chat the sidebar lists; `hash` is its address in Telegram Web A (`#<hash>`). */
+export type Entry = {
+  hash: string;
+  title: string;
+  section: "bot" | "topics" | "books";
+};
 
-// Types only, so the window bundle never pulls Zod in: main validates.
-type FromWindow = z.infer<typeof fromWindowSchema>;
-
-/** What the window hears: the bot's events plus the state of the bot process. */
+/** What the sidebar hears from main. */
 export type WindowEvent =
-  | ToApp
   | {
       type: "process";
       state: "starting" | "running" | "stopped" | "taken-over" | "crashed";
       log?: string[];
       local: boolean;
-    };
+    }
+  /** The chats to list and the one Telegram shows. */
+  | { type: "chats"; entries: Entry[]; open?: string };
 
 /** The one object the preload exposes as `window.dzhura`. */
 export type DzhuraApi = {
-  send(m: FromWindow): void;
-  dropFile(file: File): void;
-  pickFile(): void;
-  openFile(path: string, reveal: boolean): void;
+  /** Opens chat `hash` in Telegram. */
+  select(hash: string): void;
   restart(): void;
-  /** Tells main the window listens now: it answers with the state, and the bot sends the chat again. */
+  /** Tells main the sidebar listens now: it answers with the bot's state and the chats. */
   ready(): void;
   onEvent(fn: (e: WindowEvent) => void): () => void;
 };

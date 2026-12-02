@@ -1,48 +1,30 @@
 import { z } from "zod";
-// The bot owns the message shape: one schema for both sides, so they cannot drift.
-import {
-  messageSchema,
-  pressSchema,
-  type MirrorTopic,
-  type ToApp,
-} from "../../../src/lib/mirror/protocol";
+// The bot owns the message shape: one type for both sides, so they cannot drift.
+import type { ToApp } from "../../../src/lib/app-link/protocol";
 
-const topicSchema: z.ZodType<MirrorTopic> = z.object({
-  key: z.string(),
-  name: z.string(),
-  book: z.boolean(),
-  messages: z.array(messageSchema),
+/** The chats the bot reports: its own id and, with a library group, the group and its topics. */
+export const chatsSchema = z.object({
+  type: z.literal("chats"),
+  botId: z.number(),
+  groupId: z.number().optional(),
+  topics: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      threadId: z.number(),
+      book: z.boolean(),
+    }),
+  ),
 });
 
-/** What the bot sends to the window: the `ToApp` union of `src/lib/mirror/protocol.ts`. */
+export type Chats = z.infer<typeof chatsSchema>;
+
+/** What the bot sends to the app: the `ToApp` union of `src/lib/app-link/protocol.ts`. */
 export const toAppSchema: z.ZodType<ToApp> = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("history"), messages: z.array(messageSchema) }),
-  z.object({ type: z.literal("upsert"), message: messageSchema }),
-  z.object({ type: z.literal("delete"), id: z.number() }),
-  z.object({
-    type: z.literal("commands"),
-    commands: z.array(
-      z.object({ command: z.string(), description: z.string() }),
-    ),
-  }),
-  z.object({
-    type: z.literal("status"),
-    status: z.enum(["running", "offline"]),
-  }),
-  z.object({ type: z.literal("toast"), text: z.string(), alert: z.boolean() }),
-  z.object({ type: z.literal("typing"), action: z.string() }),
+  chatsSchema,
   z.object({
     type: z.literal("queue"),
     requestId: z.string(),
     busy: z.boolean(),
   }),
-  z.object({ type: z.literal("topics"), topics: z.array(topicSchema) }),
-  z.object({ type: z.literal("topic"), topic: topicSchema }),
-]);
-
-/** What the window sends to main; a file is a dropped path. */
-export const fromWindowSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("text"), text: z.string() }),
-  pressSchema,
-  z.object({ type: z.literal("file"), path: z.string(), name: z.string() }),
 ]);

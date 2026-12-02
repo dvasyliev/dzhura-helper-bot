@@ -6,7 +6,7 @@
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
-    "../src/lib/mirror/protocol.ts"
+    "../src/lib/app-link/protocol.ts"
   ],
   "compilerOptions": {
     "composite": true,

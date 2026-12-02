@@ -2,10 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
+import { chatsSchema } from "../../shared/ipc";
 
 const settingsSchema = z.object({
   projectDir: z.string().optional(),
   local: z.boolean(),
+  /** The chats the bot last reported, so the sidebar lists them before the bot is up. */
+  chats: chatsSchema.optional(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

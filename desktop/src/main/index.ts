@@ -4,21 +4,21 @@ import {
   dialog,
   powerSaveBlocker,
   shell,
-  type BrowserWindow,
+  type BaseWindow,
 } from "electron";
+import type { Chats } from "../shared/ipc";
 import { BotProcess } from "./bot-process";
-import { handleFiles, registerFileScheme } from "./files";
+import { entries } from "./chats";
 import { confirmIdle, restartBot } from "./queue";
 import { wireRelay } from "./relay";
-import { loadSettings, saveSettings } from "./settings";
+import { loadSettings, saveSettings, type Settings } from "./settings";
+import { createTelegram } from "./telegram";
 import { createTray } from "./tray";
 import { createWindow } from "./window";
 
-registerFileScheme(); // before the app is ready
-
 /** `idle` until the owner quits; `done` once the bot has stopped and the app may exit. */
 let quitState: "idle" | "asking" | "stopping" | "done" = "idle";
-let window: BrowserWindow | undefined;
+let window: BaseWindow | undefined;
 let blocker: number | undefined;
 
 const logFailure = (what: string) => (error: unknown) =>
@@ -64,6 +64,17 @@ async function offerTakeOver(bot: BotProcess): Promise<void> {
   if (response === 0) await bot.takeOver();
 }
 
+/** Saves the bot's chats when they changed; a failed save only costs the list at the next start. */
+async function keepChats(
+  file: string,
+  settings: Settings,
+  chats: Chats,
+): Promise<void> {
+  if (JSON.stringify(settings.chats) === JSON.stringify(chats)) return;
+  settings.chats = chats;
+  await saveSettings(file, settings).catch(logFailure("Saving the chats"));
+}
+
 async function main(): Promise<void> {
   const settingsFile = join(app.getPath("userData"), "settings.json");
   const settings = await loadSettings(settingsFile);
@@ -74,16 +85,37 @@ async function main(): Promise<void> {
     await saveSettings(settingsFile, settings);
   }
 
-  handleFiles(join(projectDir, "data"));
   const bot = new BotProcess({ projectDir, local: settings.local });
   keepAwakeWhileRunning(bot);
   bot.on("running-elsewhere", () => {
     offerTakeOver(bot).catch(logFailure("Taking the bot over"));
   });
 
-  const win = createWindow();
+  // The chats Telegram may show: the bot's last report, kept in the settings.
+  let list = entries(settings.chats);
+  const allowed = (hash: string) => list.some((e) => e.hash === hash);
+  const telegram = createTelegram({
+    allowed,
+    onOpen: () => relay?.sendChats(),
+    start: list[0]?.hash,
+  });
+  const { window: win, sidebar } = createWindow(telegram.view);
   window = win;
-  wireRelay(win, bot, projectDir);
+  const relay = wireRelay(sidebar.webContents, bot, {
+    event: () => ({ type: "chats", entries: list, open: telegram.current() }),
+    select: (hash) => {
+      if (allowed(hash)) telegram.open(hash);
+      else console.warn(`Not one of the chats, not opened: ${hash}`);
+    },
+    update: (chats) => {
+      list = entries(chats);
+      void keepChats(settingsFile, settings, chats);
+      // The chat shown is gone (or none was): the bot's own takes its place.
+      const open = telegram.current();
+      if ((open === undefined || !allowed(open)) && list[0])
+        telegram.open(list[0].hash);
+    },
+  });
   win.on("close", (event) => {
     if (quitState !== "idle") return;
     event.preventDefault(); // closing the window hides it; the bot keeps running

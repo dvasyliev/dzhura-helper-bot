@@ -1,118 +1,66 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Entry } from "../shared/types";
 import { App } from "@/app";
 import { useDzhura } from "@/shared/store";
 import { fakeApi } from "./shared/fake-api";
 
-const send = vi.fn();
+const select = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   useDzhura.setState(useDzhura.getInitialState());
-  window.dzhura = fakeApi({ send });
+  window.dzhura = fakeApi({ select });
 });
 
-function seed() {
-  const { apply } = useDzhura.getState();
-  apply({ type: "process", state: "running", local: false });
-  apply({
-    type: "history",
-    messages: [{ id: 1, date: 1, from: "bot", html: "chat hello" }],
-  });
-  apply({
-    type: "topics",
-    topics: [
-      {
-        key: "book-a",
-        name: "Book A",
-        book: true,
-        messages: [{ id: 50, date: 5, from: "bot", html: "book message" }],
-      },
-      {
-        key: "karaoke",
-        name: "Karaoke",
-        book: false,
-        messages: [
-          {
-            id: 60,
-            date: 6,
-            from: "bot",
-            html: "song",
-            buttons: [[{ text: "Again", data: "again" }]],
-          },
-        ],
-      },
-    ],
-  });
-}
+const ENTRIES: Entry[] = [
+  { hash: "42", title: "🤖 Chat with agent", section: "bot" },
+  { hash: "-1001_438", title: "📝 YouTube summary", section: "topics" },
+  { hash: "-1001_22", title: "📚 Seth Godin — The Dip", section: "books" },
+];
+
+const showChats = (open?: string) =>
+  act(() =>
+    useDzhura.getState().apply({ type: "chats", entries: ENTRIES, open }),
+  );
 
 describe("App", () => {
-  it("renders the sidebar shell with its main area", () => {
-    const { container } = render(<App />);
-
-    expect(
-      container.querySelector('[data-slot="sidebar-wrapper"]'),
-    ).not.toBeNull();
-    expect(container.querySelector("main")).not.toBeNull();
-  });
-
-  it("subscribes to the window events once", () => {
-    const { rerender } = render(<App />);
-    rerender(<App />);
-
-    expect(window.dzhura.onEvent).toHaveBeenCalledTimes(1);
-  });
-
-  it("tells main it is ready after subscribing, so a reload gets the chat again", () => {
+  it("subscribes to main's events, then tells main it is ready", () => {
     const order: string[] = [];
-    vi.mocked(window.dzhura.onEvent).mockImplementation(() => {
-      order.push("subscribe");
-      return () => {};
+    window.dzhura = fakeApi({
+      onEvent: vi.fn(() => {
+        order.push("onEvent");
+        return () => {};
+      }),
+      ready: vi.fn(() => order.push("ready")),
     });
-    vi.mocked(window.dzhura.ready).mockImplementation(() =>
-      order.push("ready"),
+    render(<App />);
+    expect(order).toEqual(["onEvent", "ready"]);
+  });
+
+  it("before the bot reports, says the chats come once it is up", () => {
+    render(<App />);
+    expect(screen.getByText("The chats show once the bot is up.")).toBeTruthy();
+  });
+
+  it("lists the chats by section and marks the open one", () => {
+    render(<App />);
+    showChats("-1001_438");
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(
+      ENTRIES.map((e) => e.title),
     );
-    render(<App />);
-    expect(order).toEqual(["subscribe", "ready"]);
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(screen.getByText("Books")).toBeTruthy();
+    const open = screen.getByRole("button", { name: "📝 YouTube summary" });
+    expect(open.getAttribute("aria-current")).toBe("true");
   });
 
-  it("remembers whether the sidebar is collapsed", () => {
-    localStorage.setItem("sidebar-open", "false");
-    const { container, unmount } = render(<App />);
-    const sidebar = () => container.querySelector('[data-slot="sidebar"]');
-    expect(sidebar()?.getAttribute("data-state")).toBe("collapsed");
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    expect(sidebar()?.getAttribute("data-state")).toBe("expanded");
-    expect(localStorage.getItem("sidebar-open")).toBe("true");
-    unmount();
-    localStorage.clear();
-  });
-
-  it("choosing a book shows its messages and hides the input field", () => {
-    seed();
+  it("a click asks main to open that chat", () => {
     render(<App />);
-    expect(screen.getByText("chat hello")).toBeTruthy();
-    expect(screen.getByTestId("composer-slot")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Book A" }));
-
-    expect(screen.getByText("book message")).toBeTruthy();
-    expect(screen.queryByText("chat hello")).toBeNull();
-    expect(screen.queryByTestId("composer-slot")).toBeNull();
-  });
-
-  it("a button in a topic sends the press with topic: key", () => {
-    seed();
-    render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Karaoke videos" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Again" }));
-
-    expect(send).toHaveBeenCalledWith({
-      type: "press",
-      messageId: 60,
-      data: "again",
-      topic: "karaoke",
-    });
+    showChats("42");
+    fireEvent.click(
+      screen.getByRole("button", { name: "📚 Seth Godin — The Dip" }),
+    );
+    expect(select).toHaveBeenCalledWith("-1001_22");
   });
 });

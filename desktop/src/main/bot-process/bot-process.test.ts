@@ -115,14 +115,14 @@ describe("start", () => {
     );
   });
 
-  it("goes running on the first history message and passes every message on", async () => {
+  it("goes running on the first chats message and passes every message on", async () => {
     const { bot, child, states } = setup();
     const seen: unknown[] = [];
     bot.on("message", (m: unknown) => seen.push(m));
     await bot.start();
 
-    child.emit("message", { type: "history", messages: [] });
-    child.emit("message", { type: "status", status: "running" });
+    child.emit("message", { type: "chats", botId: 1, topics: [] });
+    child.emit("message", { type: "queue", requestId: "q", busy: false });
 
     expect(states).toEqual(["starting", "running"]);
     expect(seen).toHaveLength(2);

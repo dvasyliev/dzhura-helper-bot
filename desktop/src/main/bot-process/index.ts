@@ -214,7 +214,7 @@ export class BotProcess extends EventEmitter {
       if (this.child !== child) return; // an old bot's last words
       if (
         this.state === "starting" &&
-        (m as { type?: unknown })?.type === "history"
+        (m as { type?: unknown })?.type === "chats"
       ) {
         this.setState("running");
       }

@@ -1,122 +1,69 @@
-import {
-  BookOpen,
-  FileText,
-  Headphones,
-  MessageCircle,
-  MicVocal,
-} from "lucide-react";
-import { useMemo, type ReactNode } from "react";
-import logo from "@/shared/logo.svg";
+import { cn } from "cn";
+import type { Entry } from "../../shared/types";
 import { useDzhura } from "@/shared/store";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@/shared/ui/sidebar";
-import { bookTopics, CHAT_KEY, CHAT_TITLE, FIXED_TOPICS } from "./entries";
 
-const FIXED_ICONS: Record<(typeof FIXED_TOPICS)[number]["key"], ReactNode> = {
-  summary: <FileText />,
-  "audio-summary": <Headphones />,
-  karaoke: <MicVocal />,
+/** Section labels; the bot's chat has none. */
+const LABELS: Record<Entry["section"], string | undefined> = {
+  bot: undefined,
+  topics: "Library",
+  books: "Books",
 };
 
-function Entry({
-  entryKey,
-  title,
-  icon,
-}: {
-  entryKey: string;
-  title: string;
-  icon: ReactNode;
-}) {
-  const active = useDzhura((s) => s.selected === entryKey);
-  const select = useDzhura((s) => s.select);
+function EntryButton({ entry }: { entry: Entry }) {
+  const active = useDzhura((s) => s.open === entry.hash);
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={active}
+    <li>
+      <button
+        type="button"
         aria-current={active ? "true" : undefined}
-        tooltip={title}
-        onClick={() => select(entryKey)}
+        title={entry.title}
+        className={cn(
+          "w-full truncate rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-sidebar-accent",
+          active && "bg-sidebar-accent font-medium",
+        )}
+        onClick={() => window.dzhura.select(entry.hash)}
       >
-        {icon}
-        <span>{title}</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+        {entry.title}
+      </button>
+    </li>
   );
 }
 
-export function AppSidebar() {
-  const topics = useDzhura((s) => s.topics);
-  const books = useMemo(() => bookTopics(topics), [topics]);
+/** Джура's chats, by section; a click opens one in Telegram. */
+export function ChatList() {
+  const entries = useDzhura((s) => s.entries);
+  if (entries.length === 0)
+    return (
+      <p className="px-4 text-sm text-muted-foreground">
+        The chats show once the bot is up.
+      </p>
+    );
+  const sections = (["bot", "topics", "books"] as const)
+    .map((section) => ({
+      section,
+      items: entries.filter((e) => e.section === section),
+    }))
+    .filter(({ items }) => items.length > 0);
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            {/* A label, not a link: the row only shows the logo and name. */}
-            <SidebarMenuButton
-              render={<div />}
-              className="pointer-events-none font-semibold"
-            >
-              <img src={logo} alt="Джура" className="size-4 rounded-sm" />
-              <span>Джура</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <Entry
-                entryKey={CHAT_KEY}
-                title={CHAT_TITLE}
-                icon={<MessageCircle />}
-              />
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {FIXED_TOPICS.map((t) => (
-                <Entry
-                  key={t.key}
-                  entryKey={t.key}
-                  title={t.title}
-                  icon={FIXED_ICONS[t.key]}
-                />
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        {books.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel>Books</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {books.map((b) => (
-                  <Entry
-                    key={b.key}
-                    entryKey={b.key}
-                    title={b.name}
-                    icon={<BookOpen />}
-                  />
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-      </SidebarContent>
-    </Sidebar>
+    <nav
+      aria-label="Chats"
+      className="flex flex-col gap-3 overflow-y-auto px-2"
+    >
+      {sections.map(({ section, items }) => (
+        <section key={section} aria-label={LABELS[section] ?? "Bot"}>
+          {LABELS[section] && (
+            <h2 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">
+              {LABELS[section]}
+            </h2>
+          )}
+          <ul className="flex flex-col gap-0.5">
+            {items.map((entry) => (
+              <EntryButton key={entry.hash} entry={entry} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </nav>
   );
 }

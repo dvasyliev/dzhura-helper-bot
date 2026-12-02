@@ -1,13 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-
-// The real module is Electron itself, which only runs inside Electron.
-vi.mock("electron", () => ({
-  BrowserWindow: class {},
-  session: {},
-  shell: {},
-}));
-
-const { isAllowedExternal } = await import("./index");
+import { describe, expect, it } from "vitest";
+import { isAllowedExternal } from "./external";
 
 describe("isAllowedExternal", () => {
   it.each([

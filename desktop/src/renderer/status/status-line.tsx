@@ -9,10 +9,9 @@ const TONE_DOT: Record<Tone, string> = {
   bad: "bg-destructive",
 };
 
-/** What the bot is doing right now: its process, then its link to Telegram. */
+/** What the bot process is doing right now, and which Bot API it uses. */
 function useBotState(): { label: string; tone: Tone; api?: string } {
   const process = useDzhura((s) => s.process);
-  const online = useDzhura((s) => s.status === "running");
 
   switch (process?.state) {
     case undefined:
@@ -26,17 +25,16 @@ function useBotState(): { label: string; tone: Tone; api?: string } {
       return { label: "Taken over by npm start", tone: "wait" };
     case "running":
       return {
-        label: online ? "Running" : "No connection",
-        tone: online ? "ok" : "bad",
+        label: "Running",
+        tone: "ok",
         api: process.local ? "Local Bot API" : "Cloud Bot API",
       };
   }
 }
 
-/** One line in the header: the bot's state, which Bot API it uses and «typing…». */
+/** One line: the bot's state and which Bot API it uses. */
 export function StatusLine({ className }: { className?: string }) {
   const { label, tone, api } = useBotState();
-  const typing = useDzhura((s) => s.typing !== undefined);
 
   return (
     <output
@@ -50,8 +48,7 @@ export function StatusLine({ className }: { className?: string }) {
         className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone])}
       />
       <span className="text-foreground">{label}</span>
-      {api && <span className="hidden sm:inline">{api}</span>}
-      {typing && <span className="italic">typing…</span>}
+      {api && <span>{api}</span>}
     </output>
   );
 }

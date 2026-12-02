@@ -4,7 +4,7 @@ import { useDzhura } from "@/shared/store";
 import { Button } from "@/shared/ui/button";
 
 /** How many of the bot's last log lines the panel shows. */
-const LOG_LINES = 12;
+const LOG_LINES = 8;
 
 /** When the bot has stopped or crashed: its last log lines and a way to start it again. */
 export function CrashPanel() {
@@ -19,7 +19,7 @@ export function CrashPanel() {
   return (
     <section
       role="alert"
-      className="mx-4 mt-3 shrink-0 rounded-xl border border-destructive/30 bg-destructive/5 p-3"
+      className="shrink-0 rounded-xl border border-destructive/30 bg-destructive/5 p-3"
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium">
@@ -40,7 +40,7 @@ export function CrashPanel() {
       {lines.length > 0 && (
         <pre
           aria-label="Last lines of the bot log"
-          className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2 font-mono text-xs break-words whitespace-pre-wrap"
+          className="mt-2 max-h-32 overflow-auto rounded-lg bg-muted p-2 font-mono text-xs break-words whitespace-pre-wrap"
         >
           {lines.join("\n")}
         </pre>
