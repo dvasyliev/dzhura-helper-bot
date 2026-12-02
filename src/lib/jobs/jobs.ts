@@ -168,6 +168,11 @@ export function startJob(
   );
 }
 
+/** True while a job runs or waits. */
+export function queueBusy(): boolean {
+  return running !== undefined || waiting.length > 0;
+}
+
 /** True when `messageId` is the «In queue» message of a waiting job (not a /queue list). */
 export function isQueueMessage(messageId: number): boolean {
   return waiting.some((job) => job.messageId === messageId);

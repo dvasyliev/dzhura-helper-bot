@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { origin, withOrigin } from "../telegram/origin.ts";
 import {
   cancelJob,
+  queueBusy,
   queueKeyboard,
   queueText,
   startJob,
@@ -380,5 +381,18 @@ describe("queueText", () => {
   it("says the queue is empty when idle, with no buttons", () => {
     expect(queueText()).toBe("🕒 <b>The queue is empty</b>");
     expect(queueKeyboard().inline_keyboard).toEqual([]);
+  });
+});
+
+describe("queueBusy", () => {
+  it("is false with no jobs and true while one runs", async () => {
+    const { bot } = fakeApi();
+    expect(queueBusy()).toBe(false);
+    const job = gate();
+    startJob(bot, "busy", job.run, vi.fn());
+    expect(queueBusy()).toBe(true);
+    job.finish();
+    await vi.waitFor(idle);
+    expect(queueBusy()).toBe(false);
   });
 });

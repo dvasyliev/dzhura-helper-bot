@@ -10,6 +10,9 @@ import { connect } from "./lib/bot-api/connect.ts";
 import { setLocalApi } from "./lib/bot-api/local.ts";
 import { reportAiTo } from "./lib/claude/ai-usage.ts";
 import { setOwnerId } from "./lib/telegram/owner.ts";
+import { publish } from "./features/library/index.ts";
+import { createMirror } from "./lib/mirror/index.ts";
+import { parentLink } from "./lib/mirror/ipc.ts";
 import { createBot } from "./bot.ts";
 import { missingTools } from "./lib/tools/tools.ts";
 import { syncKaraoke } from "./lib/library/karaoke.ts";
@@ -58,7 +61,16 @@ const server = await connect(config.botToken, flags.local, {
   apiHash: config.telegramApiHash,
 });
 setLocalApi(server !== undefined);
-const bot = createBot(config.botToken, missing, server?.apiRoot);
+// Started by the Mac app: the owner's chat and the library topics are mirrored to its window.
+const link = process.env.DZHURA_APP === "1" ? parentLink() : undefined;
+const mirror =
+  link &&
+  createMirror(
+    config.ownerId,
+    link.send,
+    () => publish(bot.api, async () => {}), // the first sync runs unseen: the app shows its topics as they come
+  );
+const bot = createBot(config.botToken, missing, server?.apiRoot, mirror);
 reportAiTo(bot.api);
 // The local server goes only after the bot has stopped: stopping confirms the last update through it.
 const stop = async () => {
@@ -67,6 +79,11 @@ const stop = async () => {
 };
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
+if (link && mirror) {
+  const { handle } = await mirror.attach(bot);
+  link.onMessage((m) => void handle(m)); // handle logs and shows its own failures
+  link.onDisconnect(() => void stop()); // the app quit
+}
 // The karaoke and summary topics are laid out by the code: a restart shows a new layout at once.
 const syncLibrary = async () => {
   await syncKaraoke(bot.api);
