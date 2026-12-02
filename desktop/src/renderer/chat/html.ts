@@ -83,8 +83,12 @@ export function openExternal(url: string): void {
   window.open(url, "_blank");
 }
 
-/** A link in plain text: an allowed scheme up to the next space; a full stop or bracket at its end is the sentence's. */
-const TEXT_LINK = /(?:https:\/\/|mailto:|tg:)[^\s<>]*[^\s<>.,;:!?'")\]]/g;
+/**
+ * A link in plain text: an allowed scheme at the start, after a space or an opening bracket (never inside a word), up to
+ * the next space; a full stop or bracket at its end is the sentence's.
+ */
+const TEXT_LINK =
+  /(?<=^|[\s([{])(?:https:\/\/|mailto:|tg:)[^\s<>]*[^\s<>.,;:!?'")\]]/g;
 
 /** The owner's plain text cut into text and links (`href` set), for the window to show the links as links. */
 export function linkParts(text: string): { text: string; href?: string }[] {

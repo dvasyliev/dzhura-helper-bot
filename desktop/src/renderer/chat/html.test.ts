@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeHtml } from "./html";
+import { linkParts, safeHtml } from "./html";
 
 function render(html: string): HTMLElement {
   const host = document.createElement("div");
@@ -70,5 +70,23 @@ describe("safeHtml", () => {
 
     expect(host.querySelector("iframe")).toBeNull();
     expect(host.querySelector("b")?.textContent).toContain("<iframe");
+  });
+});
+
+describe("linkParts", () => {
+  it("finds a link at the start, after a space or after an opening bracket", () => {
+    expect(linkParts("https://a.dev (mailto:me@x.dev) tg://x")).toEqual([
+      { text: "https://a.dev", href: "https://a.dev" },
+      { text: " (" },
+      { text: "mailto:me@x.dev", href: "mailto:me@x.dev" },
+      { text: ") " },
+      { text: "tg://x", href: "tg://x" },
+    ]);
+  });
+
+  it("leaves a scheme inside a word as plain text", () => {
+    expect(linkParts("abctg:x and xmailto:y")).toEqual([
+      { text: "abctg:x and xmailto:y" },
+    ]);
   });
 });
