@@ -18,6 +18,7 @@ let file: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "dzhura-settings-"));
   file = join(dir, "settings.json");
+  rename.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -55,7 +56,19 @@ describe("loadSettings", () => {
 
   it("saveSettings writes a temp file and renames it, so a kill mid-write keeps the old settings", async () => {
     await saveSettings(file, { local: true });
-    expect(rename).toHaveBeenCalledWith(`${file}.tmp`, file);
+    const [temp, target] = rename.mock.calls[0] as [string, string];
+    expect(temp.startsWith(`${file}.`) && temp.endsWith(".tmp")).toBe(true);
+    expect(target).toBe(file);
     expect(await readdir(dir)).toEqual(["settings.json"]);
+  });
+
+  it("two saves at once both land, each through its own temp file", async () => {
+    await Promise.all([
+      saveSettings(file, { local: true }),
+      saveSettings(file, { local: false }),
+    ]);
+    expect(new Set(rename.mock.calls.map((c) => c[0])).size).toBe(2);
+    expect(await readdir(dir)).toEqual(["settings.json"]);
+    expect(await loadSettings(file)).toHaveProperty("local");
   });
 });

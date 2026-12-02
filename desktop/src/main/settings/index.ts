@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -32,13 +33,16 @@ export async function loadSettings(file: string): Promise<Settings> {
   return { ...DEFAULTS };
 }
 
-/** Writes `<file>.tmp`, then renames it over `file`: a kill mid-write keeps the old settings whole. */
+/**
+ * Writes a temp file, then renames it over `file`: a kill mid-write keeps the old settings whole. Each save has its own
+ * temp name, so two saves at once cannot take each other's.
+ */
 export async function saveSettings(
   file: string,
   settings: Settings,
 ): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
+  const temp = `${file}.${randomUUID()}.tmp`;
   await writeFile(temp, JSON.stringify(settings, null, 2));
   await rename(temp, file);
 }
