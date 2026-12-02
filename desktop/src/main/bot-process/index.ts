@@ -1,0 +1,248 @@
+import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { appendFile, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { findNode24 } from "./node";
+import { botPath } from "./path";
+import { run } from "./run";
+
+/** The pattern `npm start` kills the old bot by (the `[i]` keeps pgrep from matching itself). */
+export const BOT_PATTERN = "tsx.* src/[i]ndex.ts";
+
+export type BotState =
+  "starting" | "running" | "stopped" | "taken-over" | "crashed";
+
+const KILL_AFTER_MS = 10_000;
+const LOG_LINES = 50;
+const TAKE_OVER_POLL_MS = 200;
+const TAKE_OVER_POLLS = 50;
+
+/** Whether pgrep/pkill found no process: they exit with code 1 then, which is an answer, not a failure. */
+function isNoMatch(error: unknown): boolean {
+  return (error as { code?: unknown }).code === 1;
+}
+
+async function otherBotRuns(): Promise<boolean> {
+  try {
+    await run("pgrep", ["-f", BOT_PATTERN]);
+    return true;
+  } catch (error) {
+    if (isNoMatch(error)) return false;
+    throw error;
+  }
+}
+
+function killGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    // ESRCH: the group is already gone, which is what stop wants
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+
+/**
+ * The bot as a child of the app: its own process group, an IPC channel for
+ * messages, and `data/app.log` for what it prints.
+ *
+ * Events: `state` (a `BotState`, on every change), `message` (anything the bot
+ * sent over IPC, unvalidated) and `running-elsewhere` (an `npm start` bot is
+ * running: nothing was started, call `takeOver()` to replace it).
+ */
+export class BotProcess extends EventEmitter {
+  state: BotState = "stopped";
+  private readonly projectDir: string;
+  private readonly local: boolean;
+  private readonly spawn: typeof nodeSpawn;
+  private child: ChildProcess | undefined;
+  private stopping = false;
+  private exited: Promise<void> | undefined;
+  private resolveExited: (() => void) | undefined;
+  private killTimer: NodeJS.Timeout | undefined;
+  private lines: string[] = [];
+  private partial = { stdout: "", stderr: "" };
+  private writing: Promise<void> = Promise.resolve();
+
+  constructor(o: {
+    projectDir: string;
+    local: boolean;
+    spawn?: typeof nodeSpawn;
+  }) {
+    super();
+    this.projectDir = o.projectDir;
+    this.local = o.local;
+    this.spawn = o.spawn ?? nodeSpawn;
+  }
+
+  log(): string[] {
+    return [...this.lines];
+  }
+
+  async start(): Promise<void> {
+    if (this.child) return;
+    this.setState("starting");
+    const home = homedir();
+    const node = await findNode24(home);
+    if (!node) {
+      this.addLines([
+        "Node 24 not found: install it with nvm (nvm install 24)",
+      ]);
+      this.setState("crashed");
+      return;
+    }
+    if (await otherBotRuns()) {
+      this.setState("taken-over");
+      this.emit("running-elsewhere");
+      return;
+    }
+    this.launch(node, home);
+  }
+
+  /** Replaces a bot started by `npm start`: kills it, waits until it is gone, starts ours. */
+  async takeOver(): Promise<void> {
+    try {
+      await run("pkill", ["-f", BOT_PATTERN]);
+    } catch (error) {
+      if (!isNoMatch(error)) throw error;
+    }
+    for (let i = 0; i < TAKE_OVER_POLLS; i++) {
+      if (!(await otherBotRuns())) return this.start();
+      await new Promise((resolve) => setTimeout(resolve, TAKE_OVER_POLL_MS));
+    }
+    throw new Error("The other bot did not stop");
+  }
+
+  /** SIGTERM to the whole process group (tsx runs the bot as its own child), SIGKILL after 10 s. Resolves when the bot has exited. */
+  async stop(): Promise<void> {
+    const { child, exited } = this;
+    if (!child?.pid || !exited) return;
+    if (!this.stopping) {
+      this.stopping = true;
+      const pid = child.pid;
+      killGroup(pid, "SIGTERM");
+      this.killTimer = setTimeout(
+        () => killGroup(pid, "SIGKILL"),
+        KILL_AFTER_MS,
+      );
+    }
+    await exited;
+  }
+
+  async restart(): Promise<void> {
+    await this.stop();
+    await this.start();
+  }
+
+  send(m: unknown): void {
+    const child = this.child;
+    if (!child?.connected) {
+      console.error("bot-process: the bot is not running, message not sent");
+      return;
+    }
+    child.send(m as never, (error: Error | null) => {
+      if (error)
+        console.error("bot-process: sending to the bot failed:", error);
+    });
+  }
+
+  private launch(node: string, home: string): void {
+    const { ELECTRON_RUN_AS_NODE: _removed, ...env } = process.env;
+    const args = [
+      join(this.projectDir, "node_modules/tsx/dist/cli.mjs"),
+      "--env-file-if-exists=.env",
+      "src/index.ts",
+      ...(this.local ? ["--local"] : []),
+    ];
+    const child = this.spawn(node, args, {
+      cwd: this.projectDir,
+      env: { ...env, PATH: botPath(dirname(node), home), DZHURA_APP: "1" },
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      detached: true,
+    });
+    this.child = child;
+    this.stopping = false;
+    this.exited = new Promise((resolve) => (this.resolveExited = resolve));
+
+    child.stdout?.on("data", (chunk: Buffer) => this.onOutput("stdout", chunk));
+    child.stderr?.on("data", (chunk: Buffer) => this.onOutput("stderr", chunk));
+    child.on("message", (m: unknown) => {
+      if (
+        this.state === "starting" &&
+        (m as { type?: unknown })?.type === "history"
+      ) {
+        this.setState("running");
+      }
+      this.emit("message", m);
+    });
+    child.on("error", (error) => {
+      this.addLines([`Bot failed to start: ${error.message}`]);
+      this.finish(child);
+      this.setState("crashed");
+    });
+    child.on("exit", (code, signal) => void this.onExit(child, code, signal));
+  }
+
+  private onOutput(stream: "stdout" | "stderr", chunk: Buffer): void {
+    const parts = (this.partial[stream] + chunk.toString()).split("\n");
+    this.partial[stream] = parts.pop() ?? "";
+    if (parts.length > 0) this.addLines(parts);
+  }
+
+  private async onExit(
+    child: ChildProcess,
+    code: number | null,
+    signal: NodeJS.Signals | null,
+  ): Promise<void> {
+    if (this.child !== child) return;
+    const asked = this.stopping;
+    this.finish(child);
+    for (const stream of ["stdout", "stderr"] as const) {
+      if (this.partial[stream]) this.addLines([this.partial[stream]]);
+      this.partial[stream] = "";
+    }
+    if (asked) {
+      this.setState("stopped");
+      return;
+    }
+    this.addLines([
+      `Bot exited (${code === null ? `signal ${signal}` : `code ${code}`})`,
+    ]);
+    try {
+      this.setState((await otherBotRuns()) ? "taken-over" : "crashed");
+    } catch (error) {
+      console.error("bot-process: pgrep failed after the bot exited:", error);
+      this.setState("crashed");
+    }
+  }
+
+  /** The child is over: forget it and release whoever waits in `stop()`. */
+  private finish(child: ChildProcess): void {
+    if (this.child !== child) return;
+    clearTimeout(this.killTimer);
+    this.child = undefined;
+    this.stopping = false;
+    this.resolveExited?.();
+  }
+
+  private setState(state: BotState): void {
+    if (this.state === state) return;
+    this.state = state;
+    this.emit("state", state);
+  }
+
+  /** Keeps the last 50 lines and appends all of them to `data/app.log`; a write failure is logged, never thrown. */
+  private addLines(lines: string[]): void {
+    this.lines = [...this.lines, ...lines].slice(-LOG_LINES);
+    const dir = join(this.projectDir, "data");
+    const text = `${lines.join("\n")}\n`;
+    this.writing = this.writing.then(async () => {
+      try {
+        await mkdir(dir, { recursive: true });
+        await appendFile(join(dir, "app.log"), text);
+      } catch (error) {
+        console.error("bot-process: writing data/app.log failed:", error);
+      }
+    });
+  }
+}
