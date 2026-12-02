@@ -39,6 +39,10 @@ In a worktree:
   3. On `main`: `git merge --ff-only worktree-<name>`, then `git worktree remove .claude/worktrees/<name>` (after `git worktree unlock` if git says it is locked) and `git branch -d worktree-<name>`.
   
   If a step fails for any reason (a conflict, `main` moved again, another agent's uncommitted edits in the way), tell the user and wait. If `ExitWorktree` says this session did not create the worktree, give the user these commands to run from `main` instead.
+- When the user asked for a pull request instead, clean up once it is merged on the host:
+  1. `git fetch`, then `git cherry -v origin/main <branch>` for each branch the worktree used. A rebase merge gives the commits new ids: a line starting with `-` is already on `main`, a `+` line is not, so stop and tell the user.
+  2. `ExitWorktree` with `remove`, with `discard_changes` when it lists only those commits.
+  3. On `main`: `git branch -D <branch>` for each branch still there.
 - If the user throws the experiment away: `ExitWorktree` with `remove`, `discard_changes` only after they confirm.
 
 ## Several agents on `main`

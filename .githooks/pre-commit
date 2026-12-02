@@ -11,7 +11,8 @@ fi
 if [ -f pyproject.toml ]; then
   py=$(git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | tr '\0' '\n')
   if [ -n "$py" ]; then
-    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | xargs -0 uv run ruff format --check || exit 1
-    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | xargs -0 uv run ruff check || exit 1
+    # --force-exclude: ruff skips files the config excludes even when they are passed by name.
+    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | xargs -0 uv run ruff format --check --force-exclude || exit 1
+    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | xargs -0 uv run ruff check --force-exclude || exit 1
   fi
 fi

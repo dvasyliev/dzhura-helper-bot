@@ -7,6 +7,7 @@ paths:
 
 How `structure.md` applies to a Node.js server, bot or command-line tool. Paths below start at the source folder (`src/` unless the project set another).
 
+- **Electron app:** code in `desktop/` follows `structure-electron.md`, not these.
 - **Folders:** the project picks one parent folder for its units and one name for shared code, and keeps them: `src/modules/` with `src/shared/`, or `src/features/` with `src/lib/`.
 - **Inside a unit:** files are flat and named `<thing>.<role>.ts` (`order.routes.ts`, `order.service.ts`, `order.schema.ts`). A subfolder appears only by the Folders rule of `structure.md`.
 - **Public entry:** units may import each other, only through `index.ts`. A unit's `index.ts` is its public API: it exports what the composition root mounts and what other units may call. Nothing else is imported from outside the unit.

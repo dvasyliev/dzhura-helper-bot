@@ -13,7 +13,7 @@ uv run basedpyright  # Python types (basedpyright)
 npm run format          # Prettier, whole repo
 npm run format:check    # Prettier check only
 npm run format:file     # Prettier on one file (used by the edit hook)
-npm run lint            # oxlint, no warnings allowed
+npm run lint            # oxlint, no warnings allowed; nested .oxlintrc.json files are not read
 npm run lint:file       # oxlint on one file (used by the edit hook)
 uv run ruff check .  # Ruff lint
 uv run ruff format --check .  # Ruff format check only

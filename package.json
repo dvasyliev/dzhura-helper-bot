@@ -18,14 +18,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "format:file": "prettier --write",
-    "lint": "oxlint --deny-warnings",
-    "lint:file": "oxlint --deny-warnings",
     "knip": "knip --no-progress --reporter compact",
     "dupes": "jscpd src --threshold 0 --reporters console --format \"javascript,typescript,jsx,tsx,python\"",
     "prepare": "git config core.hooksPath .githooks",
     "deps": "depcruise src --config .dependency-cruiser.cjs --ignore-known --output-type err",
     "deps:baseline": "depcruise-baseline src --config .dependency-cruiser.cjs",
-    "env-sync": "bash .claude/checks/env-sync.sh"
+    "env-sync": "bash .claude/checks/env-sync.sh",
+    "lint": "oxlint --deny-warnings --disable-nested-config",
+    "lint:file": "oxlint --deny-warnings --disable-nested-config --no-error-on-unmatched-pattern"
   },
   "keywords": [],
   "author": "",
