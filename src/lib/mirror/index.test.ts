@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Bot } from "grammy";
@@ -84,6 +84,8 @@ describe("createMirror", () => {
         messages: [{ id: 5, html: "<b>Songs</b>" }],
       },
     });
+    // the topic is saved in the background: wait for it before the folder goes
+    await vi.waitFor(() => access(path.join(dir, "topics.json")));
   });
 
   it("shows result files under their message, by kind, with absolute paths", async () => {
