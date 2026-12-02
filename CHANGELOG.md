@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.22.0 (2026-12-02)
+
+### Features
+
+- run on a sandboxed local Bot API server with --local (e9752c0)
+
+### Other
+
+- keep the feature texts, how-it-works and module list in step with the code (bc7715b)
+
 ## 0.21.0 (2026-12-01)
 
 ### Features
