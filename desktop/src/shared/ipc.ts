@@ -6,17 +6,6 @@ import {
   type ToApp,
 } from "../../../src/lib/mirror/protocol";
 
-/** The IPC channels between the window, the preload and main. */
-export const CHANNELS = {
-  toWindow: "bot:event",
-  send: "app:send",
-  pickFile: "app:pick-file",
-  dropFile: "app:drop-file",
-  openFile: "app:open-file",
-  restart: "app:restart",
-  settings: "app:settings",
-} as const;
-
 const topicSchema: z.ZodType<MirrorTopic> = z.object({
   key: z.string(),
   name: z.string(),
