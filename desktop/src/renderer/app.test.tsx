@@ -13,6 +13,7 @@ beforeEach(() => {
 
 function seed() {
   const { apply } = useDzhura.getState();
+  apply({ type: "process", state: "running", local: false });
   apply({
     type: "history",
     messages: [{ id: 1, date: 1, from: "bot", html: "chat hello" }],
@@ -72,6 +73,19 @@ describe("App", () => {
     );
     render(<App />);
     expect(order).toEqual(["subscribe", "ready"]);
+  });
+
+  it("remembers whether the sidebar is collapsed", () => {
+    localStorage.setItem("sidebar-open", "false");
+    const { container, unmount } = render(<App />);
+    const sidebar = () => container.querySelector('[data-slot="sidebar"]');
+    expect(sidebar()?.getAttribute("data-state")).toBe("collapsed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    expect(sidebar()?.getAttribute("data-state")).toBe("expanded");
+    expect(localStorage.getItem("sidebar-open")).toBe("true");
+    unmount();
+    localStorage.clear();
   });
 
   it("choosing a book shows its messages and hides the input field", () => {

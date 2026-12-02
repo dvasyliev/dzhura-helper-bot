@@ -136,6 +136,20 @@ describe("CrashPanel", () => {
     expect(restart).toHaveBeenCalledTimes(1);
   });
 
+  it("Restart is disabled after a click until the state changes", () => {
+    render(<CrashPanel />);
+    apply({ type: "process", state: "crashed", local: false });
+    const button = () => screen.getByRole("button", { name: "Restart" });
+
+    fireEvent.click(button());
+    fireEvent.click(button());
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(button().hasAttribute("disabled")).toBe(true);
+
+    apply({ type: "process", state: "crashed", local: false, log: ["again"] });
+    expect(button().hasAttribute("disabled")).toBe(false);
+  });
+
   it("is hidden while the bot runs", () => {
     render(<CrashPanel />);
     apply({ type: "process", state: "running", local: false });

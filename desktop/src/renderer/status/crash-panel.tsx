@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { RotateCwIcon } from "lucide-react";
 import { useDzhura } from "@/shared/store";
 import { Button } from "@/shared/ui/button";
@@ -8,6 +9,8 @@ const LOG_LINES = 12;
 /** When the bot has stopped or crashed: its last log lines and a way to start it again. */
 export function CrashPanel() {
   const process = useDzhura((s) => s.process);
+  // The state Restart was clicked in: the button waits for the next one, so a second click cannot restart twice.
+  const [clickedIn, setClickedIn] = useState<typeof process>();
   if (process?.state !== "crashed" && process?.state !== "stopped") return null;
 
   const lines = (process.log ?? []).slice(-LOG_LINES);
@@ -22,7 +25,14 @@ export function CrashPanel() {
         <h2 className="text-sm font-medium">
           {crashed ? "The bot stopped unexpectedly" : "The bot is stopped"}
         </h2>
-        <Button size="sm" onClick={() => window.dzhura.restart()}>
+        <Button
+          size="sm"
+          disabled={clickedIn === process}
+          onClick={() => {
+            setClickedIn(process);
+            window.dzhura.restart();
+          }}
+        >
           <RotateCwIcon data-icon="inline-start" />
           Restart
         </Button>

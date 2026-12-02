@@ -83,6 +83,22 @@ export function openExternal(url: string): void {
   window.open(url, "_blank");
 }
 
+/** A link in plain text: an allowed scheme up to the next space; a full stop or bracket at its end is the sentence's. */
+const TEXT_LINK = /(?:https:\/\/|mailto:|tg:)[^\s<>]*[^\s<>.,;:!?'")\]]/g;
+
+/** The owner's plain text cut into text and links (`href` set), for the window to show the links as links. */
+export function linkParts(text: string): { text: string; href?: string }[] {
+  const parts: { text: string; href?: string }[] = [];
+  let last = 0;
+  for (const match of text.matchAll(TEXT_LINK)) {
+    if (match.index > last) parts.push({ text: text.slice(last, match.index) });
+    parts.push({ text: match[0], href: match[0] });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}
+
 /** The text of the bot's HTML, with a line break for each <br>. */
 export function htmlToText(html: string): string {
   const fragment = safeHtml(html);

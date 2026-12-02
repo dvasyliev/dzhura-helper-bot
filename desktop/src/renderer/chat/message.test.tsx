@@ -4,6 +4,7 @@ import type { MirrorMessage } from "../../../../src/lib/mirror/protocol";
 import { MessageList } from "./message-list";
 import { Message } from "./message";
 import { fakeApi } from "../shared/fake-api";
+import { useDzhura } from "@/shared/store";
 
 const send = vi.fn();
 const openFile = vi.fn();
@@ -11,6 +12,10 @@ const openFile = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   window.dzhura = fakeApi({ send, openFile });
+  useDzhura.setState(useDzhura.getInitialState());
+  useDzhura
+    .getState()
+    .apply({ type: "process", state: "running", local: false });
 });
 
 const bot = (over: Partial<MirrorMessage> = {}): MirrorMessage => ({
@@ -44,6 +49,54 @@ describe("Message", () => {
       messageId: 7,
       data: "no",
     });
+  });
+
+  it("bot buttons are disabled while the bot is not running; link buttons are not", () => {
+    useDzhura
+      .getState()
+      .apply({ type: "process", state: "crashed", local: false });
+    render(
+      <Message
+        message={bot({
+          buttons: [
+            [
+              { text: "Yes", data: "yes" },
+              { text: "Docs", url: "https://x.dev" },
+            ],
+          ],
+        })}
+      />,
+    );
+
+    const yes = screen.getByRole("button", { name: "Yes" });
+    expect(yes.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(yes);
+    expect(send).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Docs" }).hasAttribute("disabled"),
+    ).toBe(false);
+  });
+
+  it("links in the owner's text open outside the window; the rest stays plain text", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(
+      <Message
+        message={{
+          id: 2,
+          date: 1,
+          from: "owner",
+          text: "see https://x.dev/a?b=1. <b>not bold</b> tg://resolve?domain=x",
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "https://x.dev/a?b=1" }));
+    expect(open).toHaveBeenCalledWith("https://x.dev/a?b=1", "_blank");
+    expect(
+      screen.getByRole("link", { name: "tg://resolve?domain=x" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/<b>not bold<\/b>/)).toBeTruthy();
+    expect(document.querySelector("b")).toBeNull();
   });
 
   it("a url button opens the link outside the window", () => {

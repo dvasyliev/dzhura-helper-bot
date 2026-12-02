@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { MirrorMessage } from "../../../../src/lib/mirror/protocol";
 import { cn } from "cn";
-import { htmlToText, openExternal, safeHtml } from "./html";
+import { htmlToText, linkParts, openExternal, safeHtml } from "./html";
 import { Keyboard } from "./keyboard";
 import { Files } from "./media";
 
@@ -51,6 +51,31 @@ function BotText({ html }: { html: string }) {
       onClick={onClick}
       onKeyDown={onKeyDown}
     />
+  );
+}
+
+/** The owner's text as plain text, with its links clickable and opened outside the window like the bot's. */
+function OwnerText({ text }: { text: string }) {
+  return (
+    <p className="break-words whitespace-pre-wrap">
+      {linkParts(text).map(({ text: part, href }, i) =>
+        href === undefined ? (
+          part
+        ) : (
+          <a
+            key={i}
+            href={href}
+            className="underline"
+            onClick={(event) => {
+              event.preventDefault();
+              openExternal(href);
+            }}
+          >
+            {part}
+          </a>
+        ),
+      )}
+    </p>
   );
 }
 
@@ -123,9 +148,7 @@ export const Message = memo(function Message({
           <Files files={message.files} />
         )}
         {message.html !== undefined && <BotText html={message.html} />}
-        {message.text !== undefined && (
-          <p className="break-words whitespace-pre-wrap">{message.text}</p>
-        )}
+        {message.text !== undefined && <OwnerText text={message.text} />}
         <div className="flex items-center justify-end gap-1.5 text-xs opacity-70">
           {message.edited && <span>edited</span>}
           {owner && message.via !== undefined && (

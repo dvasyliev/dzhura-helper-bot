@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { MirrorButton } from "../../../../src/lib/mirror/protocol";
+import { useDzhura } from "@/shared/store";
 import { Button } from "@/shared/ui/button";
 import { openExternal } from "./html";
 
@@ -14,6 +15,8 @@ export function Keyboard({
   /** The topic key when the message is in a library topic. */
   topic?: string;
 }) {
+  // A press goes through the bot, so it waits for a running bot like the input field; a link needs no bot.
+  const running = useDzhura((s) => s.process?.state === "running");
   const press = (data: string) =>
     window.dzhura.send({
       type: "press",
@@ -32,6 +35,7 @@ export function Keyboard({
               variant="secondary"
               size="sm"
               className="min-w-0 flex-1"
+              disabled={button.data !== undefined && !running}
               onClick={() => {
                 if (button.data !== undefined) press(button.data);
                 else if (button.url !== undefined) openExternal(button.url);
