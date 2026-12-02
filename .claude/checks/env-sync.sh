@@ -2,7 +2,8 @@
 # Fails when the env files and the code disagree on which variables exist:
 # - .env.example sets the same variables as the local env file (.env.local, else .env);
 # - every variable the code reads is in .env.example, unless the project sets it itself
-#   (in a package.json script, `process.env.NAME = ...`, or a `NAME:` key in a *.config.* file).
+#   (in a package.json script, `process.env.NAME = ...`, an `env: { NAME: ... }` given to a
+#   child process, or a `NAME:` key in a *.config.* file).
 # Reads only the variable names, never their values.
 set -uo pipefail
 
@@ -13,7 +14,7 @@ for f in .env.local .env; do
 done
 
 # Variables the tools set themselves; the code may read them without listing them.
-builtin='^(NODE_ENV|CI|PORT|HOME|PATH|TZ|NEXT_RUNTIME|NEXT_PHASE|MODE|DEV|PROD|SSR|BASE_URL|VERCEL_.*|npm_.*)$'
+builtin='^(NODE_ENV|CI|PORT|HOME|PATH|TZ|NEXT_RUNTIME|NEXT_PHASE|MODE|DEV|PROD|SSR|BASE_URL|ELECTRON_RENDERER_URL|VERCEL_.*|npm_.*)$'
 
 names() { perl -ne 'print "$1\n" if /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/' "$1"; }
 
@@ -43,6 +44,9 @@ set_by_project() {
     [ -f package.json ] && perl -ne 'print "$1\n" while /(?:^|[\s"])([A-Z_][A-Z0-9_]*)=/g' package.json
     source_files '*.js' '*.mjs' '*.cjs' '*.ts' '*.mts' '*.cts' '*.py' |
       xargs -0 perl -ne 'print "$1\n" while /process\.env\.([A-Za-z_]\w*)\s*=[^=]/g; print "$1\n" while /os\.environ\[\s*["\x27]([A-Za-z_]\w*)["\x27]\s*\]\s*=[^=]/g' 2>/dev/null
+    # `env: { NAME: ... }`: a variable the project gives a child process it starts.
+    source_files '*.js' '*.mjs' '*.cjs' '*.ts' '*.mts' '*.cts' |
+      xargs -0 perl -0777 -ne 'while (/\benv:\s*\{([^{}]*)\}/g) { my $b = $1; print "$1\n" while $b =~ /\b([A-Z][A-Z0-9_]*)\s*:/g }' 2>/dev/null
     source_files '*.config.*' |
       xargs -0 perl -ne 'print "$1\n" while /\b([A-Z][A-Z0-9_]*)\s*:/g' 2>/dev/null
   } | sort -u

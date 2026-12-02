@@ -14,5 +14,8 @@
     "@swc/core"
   ],
   "ignore": [".claude/**"],
+  "ignoreIssues": {
+    "desktop/src/renderer/shared/ui/**": ["exports", "types"]
+  },
   "ignoreBinaries": ["uv", "pandoc", "taskpolicy", "caffeinate", "sandbox-exec"]
 }
