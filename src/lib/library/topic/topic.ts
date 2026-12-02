@@ -41,20 +41,10 @@ export type SyncOptions = {
   progress?: (done: number, total: number) => void;
 };
 
-let onSynced: ((topic: SyncedTopic) => void) | undefined;
+let onSynced: ((key: string) => void) | undefined;
 
-/** What a finished sync left in a topic: `posted[i]` is the message of `items[i]`. */
-export type SyncedTopic = {
-  key: string;
-  name: string;
-  items: Item[];
-  posted: Posted[];
-};
-
-/** Sets who is told when a topic has been synced; the mirror sets it, so the library does not import it. */
-export function onTopicSynced(
-  fn: ((topic: SyncedTopic) => void) | undefined,
-): void {
+/** Sets who is told the key of each topic synced; the Mac app link sets it, so the library does not import it. */
+export function onTopicSynced(fn: ((key: string) => void) | undefined): void {
   onSynced = fn;
 }
 
@@ -393,8 +383,13 @@ export async function syncTopic(
     await sendFrom(0);
   }
 
+  // The name the Mac app lists the topic under.
+  if (topic.name !== name) {
+    topic.name = name;
+    await save();
+  }
   try {
-    onSynced?.({ key, name, items: wanted, posted: [...topic.messages] });
+    onSynced?.(key);
   } catch (error) {
     // a broken listener must not fail a sync that already reached Telegram
     console.error(`Reporting topic "${key}" failed:`, error);

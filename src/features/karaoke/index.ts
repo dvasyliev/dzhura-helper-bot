@@ -17,7 +17,6 @@ import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { leftText } from "../../lib/text/eta.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
-import { showFiles } from "../../lib/mirror/show.ts";
 import {
   counter,
   failureText,
@@ -411,12 +410,11 @@ async function follow(
         `${path.basename(path.dirname(event.video))}/song`,
       );
       if (inLibrary) {
-        const sent = await ctx.api.sendMessage(
+        await ctx.api.sendMessage(
           chatId,
           `${statusText("done", what, label.title, inLibrary)}${notInPlaylist ? "\n(not added to the playlist)" : ""}${spent}`,
           HTML,
         );
-        showFiles(sent.message_id, [...new Set([event.video, event.full])]);
       } else if (link)
         await ctx.api.sendMessage(chatId, `${link}${spent}`, HTML);
       else await sendVideo(ctx, chatId, event);

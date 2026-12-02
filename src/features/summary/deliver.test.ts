@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { syncSummaries } from "../../lib/library/summary.ts";
-import { setShowFiles } from "../../lib/mirror/show.ts";
 import { deliver } from "./deliver.ts";
 
 vi.mock("../../lib/library/summary.ts", async (original) => ({
@@ -61,28 +60,7 @@ describe("deliver", () => {
     expect(api.sendAudio).not.toHaveBeenCalled();
   });
 
-  it("with a group the Done message gets the slot's file attached", async () => {
-    const root = await described();
-    await withAudio(root);
-    vi.mocked(syncSummaries).mockResolvedValue({
-      changed: [],
-      link: () => "https://t.me/c/1/2/4",
-    });
-    const show = vi.fn();
-    setShowFiles(show);
-    const api = fakeApi();
-    api.sendMessage.mockResolvedValue({ message_id: 12 });
-    await deliver(api as unknown as Api, 5, "lecture0000", "audio", root);
-    await deliver(api as unknown as Api, 5, "lecture0000", "about", root);
-    setShowFiles(undefined);
-    // «about» is a text card: nothing to attach
-    expect(show.mock.calls).toEqual([
-      [12, [join(root, "Lecture", "brief - Oksana.mp3")]],
-    ]);
-    vi.mocked(syncSummaries).mockReset();
-  });
-
-  it("with a group and no announce returns the link and the slot's files, for the caller's Done line", async () => {
+  it("with a group and no announce returns the link, for the caller's Done line", async () => {
     const root = await described();
     await withAudio(root);
     vi.mocked(syncSummaries).mockResolvedValueOnce({
@@ -98,10 +76,7 @@ describe("deliver", () => {
       root,
       false,
     );
-    expect(delivered).toEqual({
-      link: "https://t.me/c/1/2/4",
-      files: [join(root, "Lecture", "brief - Oksana.mp3")],
-    });
+    expect(delivered).toEqual({ link: "https://t.me/c/1/2/4" });
     expect(api.sendMessage).not.toHaveBeenCalled();
   });
 

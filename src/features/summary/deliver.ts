@@ -26,8 +26,8 @@ export function deliverLater(api: Api, id: string, what: Delivered[]): void {
 
 /**
  * With a library group: `Done → <link>` to the message of `what` in the Summary topic. Without one it comes here:
- * the card with its buttons, or the slot's file. Returns its link in the topic, if any, and the slot's result files;
- * without `announce` the caller says it is done and shows those files under its own «Done».
+ * the card with its buttons, or the slot's file. Returns its link in the topic, if any; without `announce` the caller
+ * says it is done under its own «Done».
  */
 export async function deliver(
   api: Api,
@@ -36,7 +36,7 @@ export async function deliver(
   what: Delivered,
   root?: string,
   announce = true,
-): Promise<{ link?: string; files: string[] }> {
+): Promise<{ link?: string }> {
   const key = `${id}/${what}`;
   const synced = await syncSummaries(api);
   /** The slot's items (a placeholder has nothing to send); without `root`, from the root of the video or recording `id`. */
@@ -53,19 +53,10 @@ export async function deliver(
   };
   if (synced) {
     const link = synced.link(key);
-    if (!link) return { files: [] };
-    const files = (await ownItems()).flatMap((i) =>
-      i.kind === "text" ? [] : [i.file],
-    );
+    if (!link) return {};
     if (announce)
-      await notify(
-        api,
-        chatId,
-        `✅ ${bold("Done")} → ${escape(link)}`,
-        {},
-        files,
-      );
-    return { link, files };
+      await notify(api, chatId, `✅ ${bold("Done")} → ${escape(link)}`);
+    return { link };
   }
   const own = await ownItems();
   for (const item of own)
@@ -95,5 +86,5 @@ export async function deliver(
           replyToOrigin(chatId),
         ),
       );
-  return { files: [] }; // the files went here as messages, which show them
+  return {};
 }

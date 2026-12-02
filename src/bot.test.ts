@@ -1,6 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(
@@ -45,8 +42,6 @@ vi.mock("./card.ts", async (importOriginal) => ({
 
 const { createBot } = await import("./bot.ts");
 const { setOwnerId } = await import("./lib/telegram/owner.ts");
-const { ChatRecord } = await import("./lib/mirror/record.ts");
-const { recordOutgoing } = await import("./lib/mirror/outgoing.ts");
 
 describe("a card", () => {
   it("replies to the message with the link", async () => {
@@ -68,31 +63,5 @@ describe("a card", () => {
       chat_id: 7,
       allow_sending_without_reply: true,
     });
-  });
-});
-
-describe("with a mirror", () => {
-  it("records the owner's message and the bot's reply", async () => {
-    setOwnerId(7);
-    const dir = await mkdtemp(path.join(tmpdir(), "bot-mirror-"));
-    const record = new ChatRecord(path.join(dir, "history.json"));
-    const bot = createBot("1:test", new Set(), undefined, {
-      record,
-      outgoing: recordOutgoing(record, 7, () => {}),
-    });
-    await bot.handleUpdate({
-      update_id: 2,
-      message: {
-        message_id: 34,
-        date: 0,
-        chat: { id: 7, type: "private", first_name: "O" },
-        from: { id: 7, is_bot: false, first_name: "O" },
-        text: "https://youtu.be/dQw4w9WgXcQ",
-      },
-    });
-    await record.flush();
-    expect(record.get(34)).toMatchObject({ from: "owner", via: "phone" });
-    expect(record.get(50)).toMatchObject({ from: "bot", html: "card" });
-    await rm(dir, { recursive: true, force: true });
   });
 });

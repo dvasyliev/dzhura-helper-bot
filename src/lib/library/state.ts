@@ -16,6 +16,8 @@ const postedSchema = z.object({
 
 const topicSchema = z.object({
   threadId: z.number(),
+  /** The topic's name in the group; topics synced before it was kept have none. */
+  name: z.string().optional(),
   messages: z.array(postedSchema),
   tooBig: z.record(z.string(), z.string()),
 });

@@ -24,11 +24,11 @@ describe("parentLink", () => {
     });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() =>
-      parentLink()?.send({ type: "status", status: "running" }),
+      parentLink()?.send({ type: "queue", requestId: "r", busy: false }),
     ).not.toThrow();
     expect(send).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
-      "mirror: the app is gone, status not sent",
+      "app link: the app is gone, queue not sent",
     );
     log.mockRestore();
   });

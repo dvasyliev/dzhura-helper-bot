@@ -28,8 +28,6 @@ export async function sendEpub(
         api,
         chatId,
         `${statusText("done", what, title, link)}${tail}`,
-        {},
-        [epub],
       );
     return;
   }

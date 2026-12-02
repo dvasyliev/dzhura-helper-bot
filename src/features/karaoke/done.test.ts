@@ -1,6 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { syncKaraoke } from "../../lib/library/karaoke.ts";
-import { setShowFiles } from "../../lib/mirror/show.ts";
+import { describe, expect, it, vi } from "vitest";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
@@ -19,9 +17,6 @@ vi.mock("../../lib/video/info.ts", async (original) =>
 
 enableYoutube({ clientId: "id", clientSecret: "secret", playlistId: "list" });
 
-const VIDEO = "data/karaoke/Song/Song (Karaoke).mp4";
-const FULL = "data/karaoke/Song/Song (Karaoke) full.mp4";
-
 /** A bot API whose `sendMessage` keeps what was sent (as message 21); the other calls (typing, edits, deleting the status) just succeed. */
 function fakeApi() {
   const sendMessage = vi.fn(
@@ -37,37 +32,6 @@ function fakeApi() {
     },
   );
 }
-
-/** A karaoke made while the library group exists; returns what `showFiles` got, for the «Done» message 21. */
-async function madeWithGroup(video: string, full: string) {
-  vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
-    yield { video, full };
-  });
-  vi.mocked(syncKaraoke).mockResolvedValue({
-    changed: [],
-    link: () => "https://t.me/c/1/2/3",
-  });
-  const show = vi.fn();
-  setShowFiles(show);
-  const api = fakeApi();
-  await pressButton(karaoke.composer!, api, "karaoke:make:dQw4w9WgXcQ:music");
-  await vi.waitFor(() => expect(show).toHaveBeenCalled());
-  return show;
-}
-
-describe("karaoke «Done» files", () => {
-  afterEach(() => setShowFiles(undefined));
-
-  it("with a library group the «Done» message gets the video path attached", async () => {
-    const show = await madeWithGroup(VIDEO, FULL);
-    expect(show).toHaveBeenCalledWith(21, [VIDEO, FULL]);
-  });
-
-  it("a video that is also the full one is attached once", async () => {
-    const show = await madeWithGroup(VIDEO, VIDEO);
-    expect(show).toHaveBeenCalledWith(21, [VIDEO]);
-  });
-});
 
 /** The ids of the songs the jobs started since the mock was cleared were for. */
 const started = () =>

@@ -9,24 +9,17 @@ const t = topicHarness();
 afterEach(() => onTopicSynced(undefined));
 
 describe("onTopicSynced", () => {
-  it("syncTopic calls the onTopicSynced listener with its key, name, items and the posted ids", async () => {
+  it("syncTopic tells the listener the key of the topic it synced", async () => {
     const listener = vi.fn();
     onTopicSynced(listener);
-    const a = audio("a");
-    await t.sync({ chatId: -100, topics: {} }, [contents, a]);
-    expect(listener).toHaveBeenCalledOnce();
-    const synced = listener.mock.calls[0]![0] as {
-      posted: { key: string; messageId: number }[];
-    };
-    expect(synced).toMatchObject({
-      key: "book",
-      name: "Author — Title",
-      items: [contents, a],
-    });
-    expect(synced.posted.map((p) => [p.key, p.messageId])).toEqual([
-      ["contents", 100],
-      ["a", 101],
-    ]);
+    await t.sync({ chatId: -100, topics: {} }, [contents, audio("a")]);
+    expect(listener).toHaveBeenCalledExactlyOnceWith("book");
+  });
+
+  it("syncTopic keeps the topic's name for the Mac app", async () => {
+    const state = { chatId: -100, topics: {} };
+    await t.sync(state, [contents]);
+    expect(state.topics).toMatchObject({ book: { name: "Author — Title" } });
   });
 
   it("a listener that throws is logged and the sync still succeeds", async () => {

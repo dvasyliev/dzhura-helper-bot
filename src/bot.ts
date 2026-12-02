@@ -1,11 +1,5 @@
 import { autoRetry } from "@grammyjs/auto-retry";
-import {
-  Bot,
-  InlineKeyboard,
-  InputFile,
-  type Context,
-  type Transformer,
-} from "grammy";
+import { Bot, InlineKeyboard, InputFile, type Context } from "grammy";
 import { cardFor, routeText, type Card } from "./card.ts";
 import { ownerId } from "./lib/telegram/owner.ts";
 import { originOf, replyToOrigin, withOrigin } from "./lib/telegram/origin.ts";
@@ -17,31 +11,25 @@ import type { Feature } from "./lib/feature/types.ts";
 import { bold, code, escape, HTML } from "./lib/text/format.ts";
 import { receiveBook, type Input } from "./lib/input/input.ts";
 import { bookSearch } from "./lib/input/search.ts";
-import { recordIncoming } from "./lib/mirror/incoming.ts";
-import type { ChatRecord } from "./lib/mirror/record.ts";
 import { missingFor, type Tool } from "./lib/tools/tools.ts";
 
 /**
  * `missing`: the programs not installed on this Mac; the menu marks the features that need them. `apiRoot`: a local Bot
- * API server instead of the cloud one. `mirror`: records the owner's chat for the desktop app.
+ * API server instead of the cloud one.
  */
 export function createBot(
   token: string,
   missing: ReadonlySet<Tool>,
   apiRoot?: string,
-  mirror?: { record: ChatRecord; outgoing: Transformer },
 ): Bot {
   const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
   // Waits out rate limits and network drops, but gives up after a few tries so a job can't hang forever.
   bot.api.config.use(autoRetry({ maxDelaySeconds: 300, maxRetryAttempts: 5 }));
-  // Installed after auto-retry, so it wraps it: each call is seen once, with its raw payload, and its final answer.
-  if (mirror) bot.api.config.use(mirror.outgoing);
 
   bot.use((ctx, next) => withOrigin(originOf(ctx), next));
   bot.use(async (ctx, next) => {
     if (ctx.from?.id === ownerId()) await next();
   });
-  if (mirror) bot.use(recordIncoming(mirror.record));
   bot.use(privateOnly);
   bot.use(library);
   bot.use(queue);

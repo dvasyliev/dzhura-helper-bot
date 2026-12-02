@@ -13,11 +13,11 @@ export function parentLink():
     send(m) {
       // The app can quit while the bot still finishes a reply: a send then would throw, so it is logged and dropped.
       if (!process.connected) {
-        console.error(`mirror: the app is gone, ${m.type} not sent`);
+        console.error(`app link: the app is gone, ${m.type} not sent`);
         return;
       }
       process.send?.(m, (error: Error | null) => {
-        if (error) console.error(`mirror: sending ${m.type} failed:`, error);
+        if (error) console.error(`app link: sending ${m.type} failed:`, error);
       });
     },
     onMessage(fn) {

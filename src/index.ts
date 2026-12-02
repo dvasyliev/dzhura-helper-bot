@@ -10,9 +10,8 @@ import { connect } from "./lib/bot-api/connect.ts";
 import { setLocalApi } from "./lib/bot-api/local.ts";
 import { reportAiTo } from "./lib/claude/ai-usage.ts";
 import { setOwnerId } from "./lib/telegram/owner.ts";
-import { publish } from "./features/library/index.ts";
-import { createMirror } from "./lib/mirror/index.ts";
-import { parentLink } from "./lib/mirror/ipc.ts";
+import { createAppLink } from "./lib/app-link/index.ts";
+import { parentLink } from "./lib/app-link/ipc.ts";
 import { createBot } from "./bot.ts";
 import { missingTools } from "./lib/tools/tools.ts";
 import { syncKaraoke } from "./lib/library/karaoke.ts";
@@ -61,16 +60,9 @@ const server = await connect(config.botToken, flags.local, {
   apiHash: config.telegramApiHash,
 });
 setLocalApi(server !== undefined);
-// Started by the Mac app: the owner's chat and the library topics are mirrored to its window.
+// Started by the Mac app: it is told which chats to show.
 const link = process.env.DZHURA_APP === "1" ? parentLink() : undefined;
-const mirror =
-  link &&
-  createMirror(
-    config.ownerId,
-    link.send,
-    () => publish(bot.api, async () => {}), // the first sync runs unseen: the app shows its topics as they come
-  );
-const bot = createBot(config.botToken, missing, server?.apiRoot, mirror);
+const bot = createBot(config.botToken, missing, server?.apiRoot);
 reportAiTo(bot.api);
 // The local server goes only after the bot has stopped: stopping confirms the last update through it.
 let stopped = false;
@@ -83,11 +75,12 @@ process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 link?.onDisconnect(() => void stop()); // the app quit
 if (link && !process.connected) void stop(); // it quit while the bot was getting ready
-// getMe first: the app shows the bot as running once it has the history, so the bot must be able to take updates by then
+// getMe first: the app lists the bot's chat by its id.
 await bot.init();
-if (link && mirror) {
-  const { handle } = await mirror.attach(bot);
-  link.onMessage((m) => void handle(m)); // handle logs and shows its own failures
+if (link) {
+  const app = createAppLink(bot.botInfo.id, link.send);
+  link.onMessage((m) => void app.handle(m)); // handle logs its own failures
+  await app.start();
 }
 // The karaoke and summary topics are laid out by the code: a restart shows a new layout at once.
 const syncLibrary = async () => {

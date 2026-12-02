@@ -1,6 +1,5 @@
 import type { Api } from "grammy";
 import { stopKeyboard } from "../../lib/jobs/jobs.ts";
-import { showFiles } from "../../lib/mirror/show.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { escape, HTML } from "../../lib/text/format.ts";
 import { statusText, type Status } from "../../lib/text/status.ts";
@@ -31,16 +30,9 @@ export async function status(api: Api, title?: string, card?: string) {
     /** A step of the job: what is made, and the icon of the step. */
     step: (what: string, detail?: string) =>
       post(`${line("processing", what)}${detail ? `\n${escape(detail)}` : ""}`),
-    /** «✅ Done: …», what the part `spent` under it, and the result `files` shown under it in the Mac app. */
-    finish: async (
-      what: string,
-      link: string | undefined,
-      spent: string,
-      files: string[] = [],
-    ) => {
+    /** «✅ Done: …», and what the part `spent` under it. */
+    finish: async (what: string, link: string | undefined, spent: string) => {
       await post(`${line("done", what, link)}\n\n${spent}`, true);
-      if (messageId !== undefined && files.length > 0)
-        showFiles(messageId, files);
       messageId = undefined;
     },
     /** Removes a line left over when the job failed or was stopped. */
