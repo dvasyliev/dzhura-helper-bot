@@ -134,20 +134,22 @@ export function handleFiles(dataDir: string): void {
 }
 
 /**
- * Copies a file the owner dropped into the bot's inbox under a unique name and returns the copy's path.
- * The copy gets a fresh mtime: the bot deletes inbox files older than a day by mtime, and a copy can keep the source's.
+ * Copies a file the owner dropped into the bot's inbox under a unique name; returns the copy's path and the source's
+ * mtime. The copy gets a fresh mtime: the bot deletes inbox files older than a day by mtime, and a copy can keep the
+ * source's. The source's mtime goes to the bot instead, so the same file dropped twice gets the same id.
  */
 export async function copyToInbox(
   projectDir: string,
   source: string,
-): Promise<string> {
+): Promise<{ path: string; sourceMtimeMs: number }> {
+  const { mtimeMs: sourceMtimeMs } = await stat(source);
   const dir = join(projectDir, ...INBOX);
   await mkdir(dir, { recursive: true });
   const copy = join(dir, `${randomUUID()}-${basename(source)}`);
   await copyFile(source, copy, constants.COPYFILE_EXCL);
   const now = new Date();
   await utimes(copy, now, now);
-  return copy;
+  return { path: copy, sourceMtimeMs };
 }
 
 /** Opens a file of `dataDir` with its default app, or shows it in Finder when `reveal`. Anything else is refused. */

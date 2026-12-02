@@ -95,7 +95,12 @@ export function wireRelay(
   const shareFile = async (path: string) => {
     try {
       const copy = await copyToInbox(projectDir, path);
-      bot.send({ type: "file", path: copy, name: basename(path) });
+      bot.send({
+        type: "file",
+        path: copy.path,
+        name: basename(path),
+        sourceMtimeMs: copy.sourceMtimeMs,
+      });
     } catch (error) {
       console.error(`relay: sharing ${path} failed:`, error);
       toWindow({ type: "toast", text: "Could not send the file", alert: true });
@@ -136,6 +141,12 @@ export function wireRelay(
     await openFile(dataDir, parsed.data[0], parsed.data[1]);
   });
   listen(CHANNELS.restart, () => restartBot(bot));
+  // The window has subscribed (at its first load or after a reload): it gets the state, and a running bot sends the
+  // chat, topics and commands again. A bot still starting sends them by itself once it is up.
+  listen(CHANNELS.ready, () => {
+    sendState();
+    if (bot.state === "running") bot.send({ type: "resend" });
+  });
 
   bot.on("message", (raw: unknown) => {
     const m = toAppSchema.safeParse(raw);
@@ -155,8 +166,6 @@ export function wireRelay(
     toWindow(event);
   });
   bot.on("state", sendState);
-  // A reload would otherwise leave the window without the state.
-  window.webContents.on("did-finish-load", sendState);
 }
 
 function notify(

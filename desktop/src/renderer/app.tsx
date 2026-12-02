@@ -52,7 +52,11 @@ function Main() {
 }
 
 export function App() {
-  useEffect(() => window.dzhura.onEvent(useDzhura.getState().apply), []);
+  useEffect(() => {
+    const unsubscribe = window.dzhura.onEvent(useDzhura.getState().apply);
+    window.dzhura.ready(); // only now: what main sends before this would be lost
+    return unsubscribe;
+  }, []);
 
   return (
     <SidebarProvider>

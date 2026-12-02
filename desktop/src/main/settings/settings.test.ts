@@ -1,8 +1,16 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type * as Fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadSettings, saveSettings } from "./index";
+
+const rename = vi.hoisted(() => vi.fn());
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof Fs>();
+  rename.mockImplementation(fs.rename);
+  return { ...fs, rename };
+});
 
 let dir: string;
 let file: string;
@@ -43,5 +51,11 @@ describe("loadSettings", () => {
       projectDir: "/proj",
       local: true,
     });
+  });
+
+  it("saveSettings writes a temp file and renames it, so a kill mid-write keeps the old settings", async () => {
+    await saveSettings(file, { local: true });
+    expect(rename).toHaveBeenCalledWith(`${file}.tmp`, file);
+    expect(await readdir(dir)).toEqual(["settings.json"]);
   });
 });

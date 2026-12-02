@@ -3,20 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MirrorMessage } from "../../../../src/lib/mirror/protocol";
 import { MessageList } from "./message-list";
 import { Message } from "./message";
+import { fakeApi } from "../shared/fake-api";
 
 const send = vi.fn();
 const openFile = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.dzhura = {
-    send,
-    openFile,
-    dropFile: vi.fn(),
-    pickFile: vi.fn(),
-    restart: vi.fn(),
-    onEvent: vi.fn(() => () => {}),
-  };
+  window.dzhura = fakeApi({ send, openFile });
 });
 
 const bot = (over: Partial<MirrorMessage> = {}): MirrorMessage => ({

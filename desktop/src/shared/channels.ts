@@ -6,5 +6,6 @@ export const CHANNELS = {
   dropFile: "app:drop-file",
   openFile: "app:open-file",
   restart: "app:restart",
+  ready: "app:ready",
   settings: "app:settings",
 } as const;

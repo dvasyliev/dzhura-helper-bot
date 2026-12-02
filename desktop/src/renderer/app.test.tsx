@@ -2,19 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app";
 import { useDzhura } from "@/shared/store";
+import { fakeApi } from "./shared/fake-api";
 
 const send = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   useDzhura.setState(useDzhura.getInitialState());
-  window.dzhura = {
-    send,
-    openFile: vi.fn(),
-    dropFile: vi.fn(),
-    pickFile: vi.fn(),
-    restart: vi.fn(),
-    onEvent: vi.fn(() => () => {}),
-  };
+  window.dzhura = fakeApi({ send });
 });
 
 function seed() {
@@ -65,6 +59,19 @@ describe("App", () => {
     rerender(<App />);
 
     expect(window.dzhura.onEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells main it is ready after subscribing, so a reload gets the chat again", () => {
+    const order: string[] = [];
+    vi.mocked(window.dzhura.onEvent).mockImplementation(() => {
+      order.push("subscribe");
+      return () => {};
+    });
+    vi.mocked(window.dzhura.ready).mockImplementation(() =>
+      order.push("ready"),
+    );
+    render(<App />);
+    expect(order).toEqual(["subscribe", "ready"]);
   });
 
   it("choosing a book shows its messages and hides the input field", () => {

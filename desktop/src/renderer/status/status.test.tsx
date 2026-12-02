@@ -7,6 +7,7 @@ import { useDzhura } from "@/shared/store";
 import { CrashPanel } from "./crash-panel";
 import { StatusLine } from "./status-line";
 import { Toasts } from "./toasts";
+import { fakeApi } from "../shared/fake-api";
 
 vi.mock("sonner", async (importOriginal) => ({
   ...(await importOriginal<typeof Sonner>()),
@@ -18,14 +19,7 @@ const restart = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   useDzhura.setState(useDzhura.getInitialState());
-  window.dzhura = {
-    send: vi.fn(),
-    openFile: vi.fn(),
-    dropFile: vi.fn(),
-    pickFile: vi.fn(),
-    restart,
-    onEvent: vi.fn(() => () => {}),
-  };
+  window.dzhura = fakeApi({ restart });
 });
 
 afterEach(() => {

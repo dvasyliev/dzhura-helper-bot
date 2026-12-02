@@ -124,8 +124,8 @@ describe("copyToInbox", () => {
     const source = join(root, "book.epub");
     await writeFile(source, "epub bytes");
 
-    const first = await copyToInbox(root, source);
-    const second = await copyToInbox(root, source);
+    const { path: first } = await copyToInbox(root, source);
+    const { path: second } = await copyToInbox(root, source);
 
     expect(first).not.toBe(second);
     expect(first.startsWith(join(root, "data", "mirror", "inbox"))).toBe(true);
@@ -140,10 +140,12 @@ describe("copyToInbox", () => {
     const longAgo = new Date(Date.now() - 30 * 86_400_000);
     await utimes(source, longAgo, longAgo);
 
-    const copy = await copyToInbox(root, source);
+    const { path: copy, sourceMtimeMs } = await copyToInbox(root, source);
 
     // The bot deletes inbox files older than a day by mtime.
     expect(Date.now() - (await stat(copy)).mtimeMs).toBeLessThan(60_000);
+    // The bot's file id comes from the source's mtime, the same at every drop.
+    expect(sourceMtimeMs).toBe(longAgo.getTime());
   });
 });
 

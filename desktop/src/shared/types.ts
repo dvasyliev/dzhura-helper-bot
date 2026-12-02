@@ -22,5 +22,7 @@ export type DzhuraApi = {
   pickFile(): void;
   openFile(path: string, reveal: boolean): void;
   restart(): void;
+  /** Tells main the window listens now: it answers with the state, and the bot sends the chat again. */
+  ready(): void;
   onEvent(fn: (e: WindowEvent) => void): () => void;
 };

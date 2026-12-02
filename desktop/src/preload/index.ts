@@ -9,6 +9,7 @@ const api: DzhuraApi = {
   pickFile: () => ipcRenderer.send(CHANNELS.pickFile),
   openFile: (path, reveal) => ipcRenderer.send(CHANNELS.openFile, path, reveal),
   restart: () => ipcRenderer.send(CHANNELS.restart),
+  ready: () => ipcRenderer.send(CHANNELS.ready),
   onEvent: (fn) => {
     const listener = (_event: unknown, e: WindowEvent) => fn(e);
     ipcRenderer.on(CHANNELS.toWindow, listener);

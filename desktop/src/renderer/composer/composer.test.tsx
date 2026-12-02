@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDzhura } from "@/shared/store";
 import { Composer } from "./composer";
 import { FileDrop } from "./file-drop";
+import { fakeApi } from "../shared/fake-api";
 
 const send = vi.fn();
 const dropFile = vi.fn();
@@ -20,14 +21,7 @@ beforeEach(() => {
       { command: "audiobook", description: "Voice a book" },
     ],
   });
-  window.dzhura = {
-    send,
-    openFile: vi.fn(),
-    dropFile,
-    pickFile,
-    restart: vi.fn(),
-    onEvent: vi.fn(() => () => {}),
-  };
+  window.dzhura = fakeApi({ send, dropFile, pickFile });
 });
 
 const input = () => screen.getByRole("textbox") as HTMLTextAreaElement;

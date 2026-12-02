@@ -27,6 +27,7 @@ vi.mock("electron", () => electron);
 vi.mock("../files", () => ({ copyToInbox: vi.fn(), openFile: vi.fn() }));
 vi.mock("../queue", () => ({ restartBot: vi.fn() }));
 
+const { copyToInbox } = await import("../files");
 const { isAppFrame, wireRelay } = await import("./index");
 
 type Handler = (event: { senderFrame: unknown }, ...args: unknown[]) => void;
@@ -106,6 +107,52 @@ describe("the send channel", () => {
       { type: "text", text: "hi" },
     );
     expect(bot.send).toHaveBeenCalledWith({ type: "text", text: "hi" });
+  });
+});
+
+describe("the drop channel", () => {
+  it("sends the inbox copy with the source's mtime to the bot", async () => {
+    vi.mocked(copyToInbox).mockResolvedValue({
+      path: "/proj/data/mirror/inbox/u-book.epub",
+      sourceMtimeMs: 1234,
+    });
+    const { bot, mainFrame, handler } = setup();
+    handler("app:drop-file")({ senderFrame: mainFrame }, "/Users/me/book.epub");
+    await vi.waitFor(() =>
+      expect(bot.send).toHaveBeenCalledWith({
+        type: "file",
+        path: "/proj/data/mirror/inbox/u-book.epub",
+        name: "book.epub",
+        sourceMtimeMs: 1234,
+      }),
+    );
+  });
+});
+
+describe("the ready channel", () => {
+  it("answers with the process state and asks a running bot to resend", () => {
+    const { win, bot, mainFrame, handler } = setup();
+    handler("app:ready")({ senderFrame: mainFrame });
+    expect(win.webContents.send).toHaveBeenCalledWith("bot:event", {
+      type: "process",
+      state: "running",
+      local: false,
+    });
+    expect(bot.send).toHaveBeenCalledWith({ type: "resend" });
+  });
+
+  it("does not ask a bot that is still starting: it sends everything once it is up", () => {
+    const { bot, mainFrame, handler } = setup();
+    bot.state = "starting";
+    handler("app:ready")({ senderFrame: mainFrame });
+    expect(bot.send).not.toHaveBeenCalled();
+  });
+
+  it("ignores another frame", () => {
+    const { win, bot, handler } = setup();
+    handler("app:ready")({ senderFrame: { id: "ad" } });
+    expect(win.webContents.send).not.toHaveBeenCalled();
+    expect(bot.send).not.toHaveBeenCalled();
   });
 });
 
