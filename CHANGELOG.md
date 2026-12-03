@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.24.0 (2026-12-03)
+
+### Features
+
+- list what is left to check under the video (8017419)
+- review the storyboard of every video with Claude (0cc8668)
+- a storyboard of the video (7bea869)
+- fix what the checks find before the render (8134503)
+- the karaoke topic picks up songs made outside the bot (d388208)
+- karaoke songs grouped by language, artist tags (f74c34e)
+- checks with ids, the hang and early checks (9cd7dd8)
+- show Telegram Web A limited to the bot's chats (bcd3186)
+- tell the Mac app its chats instead of mirroring them (63f9127)
+- show the job in the version question it answers (8d7d44f)
+- collapse the sidebar to an icon rail (80f1b54)
+- show the app logo and name the agent chat (7941c2a)
+- send messages and files from the window (9ffc1d2)
+- show the chat and the library topics (76e4f10)
+- wire the bot, tray, settings and notifications (98796e0)
+- serve data/ files to the window (18334fe)
+- start and stop the bot (35e915e)
+- add the Electron app skeleton (dcaaa8c)
+- talk to the Mac app over the IPC channel (2bb1115)
+- keep the library topics for the app (f7557ad)
+- show result files under the «Done» messages (cd3551e)
+- take messages, files and presses from the app (5f730cc)
+- record the owner's messages from Telegram (a644b3a)
+- record what the bot sends to the owner (250f101)
+- record the owner's chat with the bot (76f9638)
+- rename the topics to "Karaoke videos" and "YouTube summary" (df9261a)
+
+### Fixes
+
+- the storyboard's first frame and the word being sung (72a4075)
+- align the words only up to where the voice ends (31c6fe5)
+- show a line at most 3 s early and hide it 1 s after (a403a72)
+- one colour when the voices do not split clearly (741efe2)
+- count singers from the credits, one colour when unsure (ff11bec)
+- keep each version question's own song (6b1ab27)
+- show the bot's edits to library topic messages (2c21439)
+- give the sandbox real paths when data/ is a symlink (e410a8d)
+- link a scheme in the owner's text only at a word's start (90e0711)
+- give each settings save its own temp file (3ffb24d)
+- keep the online status across a window reload (9d5ca21)
+- report a bot crash even when its pipes stay open (f5b0e7f)
+- disable bot buttons while it is down and link the owner's text (ba8c036)
+- show a photo, sticker or video note from the phone by name (6a509d9)
+- show the result files under the Done line in the Mac app (2f20e08)
+- refill the window after a reload and keep dropped files' ids (0306663)
+- keep the history safe and the app's messages and files right (8b305f0)
+- start one bot at a time and keep the crash's last lines (478c74d)
+- resolve the @ alias in renderer tests (f82e969)
+- never let showing files break a feature (4422297)
+- keep updates flowing when a record listener throws (23c0928)
+
+### Other
+
+- update harness to 3.0.3 (b267aa4)
+- use the machine-wide copies of the harness skills (74508d7)
+- update harness to 3.0.1 (4770be9)
+- a catalogue of checks and the review skill (69a2ac0)
+- clear the knip and env-sync reds (3902ed5)
+- wait for the topic save before removing the test folder (eb0ee0f)
+- describe the Mac app (fd18317)
+- note the automatic subtitles for videos over an hour (86649e1)
+- update harness to 2.6.0 (0ffafca)
+- add the electron stack (33c733c)
+- update harness to 2.4.0 (d517137)
+
 ## 0.23.0 (2026-12-02)
 
 ### Features
