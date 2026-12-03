@@ -8,15 +8,15 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 
 | Symptom | Check | Runs on | Fix | First found |
 | --- | --- | --- | --- | --- |
-| «кольори плутаються» (colours mix up) | `colours` | storyboard | one-colour re-render, once | Небо нахилю |
+| «кольори плутаються» (colours mix up) | `colours` | storyboard | the clearest split of the voices, up to the credited singers; one-colour re-render, once | Небо нахилю |
 | «текст довго зависає» | `hang` | words | none; listed under the video | Небо нахилю 0:05 |
 | «фраза починається не в той момент» | `early` | words | none; listed under the video | Небо нахилю 0:11 |
-| Singing with no line on screen | `no-text` | words | none; listed under the video | — |
+| Singing with no line on screen | `no-text` | words | none; listed under the video | ІКОНА 0:00 |
 | A word held over silence, past the singing | `silent-word` | words | none; listed under the video | ІКОНА 3:00 |
 | A word placed where no one sings | `misplaced-word` | words | the crammed lines are spread over the voice | Смарагдове небо 2:52 |
 | A line starts before the one before it ends | `overlap` | words | none; listed under the video | ІКОНА 3:00 |
 | A line squeezed into a few seconds | `squeezed` | words | the crammed lines are spread over the voice | ІКОНА 3:00 |
-| A line far from its time in the LRC | `lrc-drift` | words | none; listed under the video | — |
+| A line far from its time in the LRC | `lrc-drift` | words | none; listed under the video | ТЕХНО 0:33 |
 | A line much shorter than in the LRC | `short-line` | words | none; listed under the video | — |
 | The countdown shows the wrong number of digits | `countdown` | words | none; listed under the video | — |
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |
@@ -27,6 +27,8 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | Two lines or words drawn over each other | `overlap` (storyboard kind) | storyboard | none; listed under the video | — |
 | A line on screen that is not sung | `extra-line` | storyboard | none; listed under the video | — |
 | A sung line that is not on screen | `missing-line` | storyboard | none; listed under the video | — |
-| The fill runs ahead of the voice | `fill-ahead` | storyboard | none; listed under the video | — |
+| The fill runs ahead of the voice | `fill-ahead` | storyboard | the word being sung (`singing` in expected.json) may look filled; a false alarm before that | Генгста 2:05, Ніжно 2:39 |
 | The fill lags behind the voice | `fill-behind` | storyboard | none; listed under the video | — |
 | Anything else that looks broken | `other` | storyboard | none; listed under the video | — |
+
+Known: wordless singing that is not in the lyrics (ІКОНА's «у…» at 0:00 and 0:04, an ad-lib in Генгста at 0:40) shows as `no-text`; it is real but there is no text to show, so it stays listed under the video.
