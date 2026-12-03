@@ -17,9 +17,10 @@ from dzhura_helper_bot.shared.genius import find_artists
 MAX_SINGERS = 4  # the subtitles' palette
 MIN_LINE = 1.0  # seconds; a shorter line says too little about the voice
 # The cosine silhouette under which a split is one voice cut in parts, not singers: one colour. The songs' scores at
-# their singer count: Небо нахилю 0.317 (k=4, wrong colours); real duets ШОВКОВИЦЯ 0.340, ТЕХНО 0.399, Jerry Heil – З
-# якого ти поверху неба 0.761; Зловживай 0.536, Сексуальна 0.913.
-# A rough guess: it rests on two real duets and one wrong song, with a thin margin (0.317 wrong vs 0.340 real).
+# the best number of voices (2 up to the credited count): Небо нахилю k=2 0.531, k=3 0.339, k=4 0.317 (credited 3 or
+# 4 singers, now 2 colours); real duets ШОВКОВИЦЯ 0.340, ТЕХНО 0.399, Jerry Heil – З якого ти поверху неба 0.761;
+# Зловживай 0.536, Сексуальна 0.913.
+# A rough guess: it rests on two real duets, with a thin margin (0.340 for the weakest real duet).
 # If a real duet comes out in one colour, recalibrate it on more songs.
 SEPARATION = 0.33
 # Sung sounds with no words («ла-ла», «у-у», «oh»): any voice sings them alike, so they take a neighbour's singer.
@@ -126,18 +127,28 @@ def refine(vectors: np.ndarray, labels: np.ndarray, k: int) -> np.ndarray:
     return labels
 
 
+def _cluster(vectors: np.ndarray, n: int) -> np.ndarray:
+    return refine(vectors, AgglomerativeClustering(n_clusters=n, linkage="ward").fit_predict(vectors), n)
+
+
 def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int) -> list[int]:
-    """The singer of each line, 0..k-1, numbered in order of first appearance; `embed` gets only the clusterable lines.
-    All 0 when the voices do not split clearly."""
+    """The singer of each line, numbered in order of first appearance; `embed` gets only the clusterable lines.
+    `k` is the most singers the credits allow: it keeps the number of voices (2..k) that split most clearly, and
+    all 0 when even that split is not clear."""
     picked = [i for i, ln in enumerate(lines) if clusterable(ln)]
     if k < 2 or len(picked) < k:
         return [0] * len(lines)
     vectors = embed([lines[i] for i in picked])
     vectors = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
-    labels = refine(vectors, AgglomerativeClustering(n_clusters=k, linkage="ward").fit_predict(vectors), k)
-    # With a line per voice the score is undefined (sklearn needs fewer voices than lines).
-    if len(picked) > k and silhouette_score(vectors, labels, metric="cosine") < SEPARATION:
-        return [0] * len(lines)
+    if len(picked) == k:  # a line per voice: the score is undefined (sklearn needs fewer voices than lines)
+        labels = _cluster(vectors, k)
+    else:
+        splits = [_cluster(vectors, n) for n in range(2, k + 1)]
+        scores = [silhouette_score(vectors, labels, metric="cosine") for labels in splits]
+        best = scores.index(max(scores))  # a tie goes to the fewer voices
+        if scores[best] < SEPARATION:
+            return [0] * len(lines)
+        labels = splits[best]
     order: dict[int, int] = {}
     singer = {i: order.setdefault(int(label), len(order)) for i, label in zip(picked, labels, strict=True)}
     return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]

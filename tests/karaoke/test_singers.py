@@ -284,3 +284,23 @@ def test_one_line_per_voice_keeps_the_split() -> None:
     # With exactly k lines the silhouette score is undefined, so the check is skipped.
     lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
     assert assign(lines, rows([1, 0], [0.9, 0.1]), 2) == [0, 1]
+
+
+def test_the_clearest_split_wins_over_the_credited_count() -> None:
+    # Two voices far apart; the credits say 3, but cutting one voice in two scores lower than the 2-way split.
+    a, b = [1.0] + [0.0] * 15, [0.0] * 15 + [1.0]
+    vectors = blob(a, 8, 0.15, 4) + blob(b, 8, 0.15, 5)
+    found = assign(numbered(16), rows(*vectors), 3)
+    assert set(found) == {0, 1}
+    assert found == [0] * 8 + [1] * 8
+
+
+def test_three_clearly_different_voices_get_three_colours() -> None:
+    centres = [[1.0, 0.0, 0.0] + [0.0] * 13, [0.0, 1.0, 0.0] + [0.0] * 13, [0.0, 0.0, 1.0] + [0.0] * 13]
+    vectors = [v for i, c in enumerate(centres) for v in blob(c, 5, 0.02, 10 + i)]
+    assert assign(numbered(15), rows(*vectors), 3) == [0] * 5 + [1] * 5 + [2] * 5
+
+
+def test_no_split_of_one_voice_is_clear_enough_for_any_count() -> None:
+    vectors = blob([1.0] * 64, 14, 0.3, 6)
+    assert assign(numbered(14), rows(*vectors), 3) == [0] * 14
