@@ -17,6 +17,7 @@ import numpy as np
 
 from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
 from dzhura_helper_bot.karaoke.countin import delay
+from dzhura_helper_bot.karaoke.repeats import is_label, strip_end_mark
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
@@ -27,12 +28,13 @@ SYNC = 0.15  # the video's sound may drift this far from the clip's music
 SYNC_REACH = 0.5  # the sound is cut from the same file, so a real offset is small; further is the next bar of the beat
 SLACK = 0.3  # a line may show or hide this much past SHOW_AHEAD and HIDE_AFTER (rounding, fades)
 NO_TEXT = 2.0  # seconds of singing with no line on screen
+VOICE_IN_LINE = -50.0  # dBFS: the karaoke mix minus the music is quieter than this under a line, or a voice is left
 
 
 @dataclass
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
-    # early, no-text, length, click, sound-sync
+    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label
     at: float
     text: str
 
@@ -183,6 +185,31 @@ def check_no_text(ass: str, samples: np.ndarray, pause: float = 0.0) -> list[Pro
     return problems
 
 
+def check_voice_in_line(
+    lines: list[dict], karaoke: np.ndarray, music: np.ndarray, sr: int, pause: float
+) -> list[Problem]:
+    """A voice left in the karaoke mix under a line: what the mix has over the music is louder than VOICE_IN_LINE."""
+    n = min(len(karaoke), len(music))
+    voice = karaoke[:n] - music[:n]
+    problems = []
+    for line in lines:
+        start, end = line["words"][0]["start"], line["words"][-1]["end"]
+        span = voice[int(start * sr) : int(end * sr)]
+        if len(span) and 20 * np.log10(np.sqrt((span**2).mean()) + 1e-9) > VOICE_IN_LINE:
+            problems.append(Problem("voice-in-line", start + pause, f"voice left under the line «{line['text']}»"))
+    return problems
+
+
+def check_labels(ass: str) -> list[Problem]:
+    """A label or a repeat marker on screen as a line: «Приспів:», «Я Адам x2»."""
+    problems = []
+    for _, _, words in _lyrics(ass):
+        text = " ".join(w[0] for w in words)
+        if is_label(text) or strip_end_mark(text) != text:
+            problems.append(Problem("lyrics-label", words[0][1], f"a label on screen: «{text}»"))
+    return problems
+
+
 def _decode(path: str, sr: int = 11025, start: float = 0.0) -> np.ndarray:
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-ss", str(start), "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
@@ -256,6 +283,16 @@ def _count_in(work: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"pause": 0.0, "beats": []}
 
 
+def check_mix(work: str) -> list[Problem]:
+    """The music-only karaoke mix in a song folder: no voice left under a line. Old songs have no mix: nothing to check."""
+    mix = os.path.join(work, "stems", "karaoke.wav")
+    if not os.path.exists(mix):
+        return []
+    lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
+    music = _decode(os.path.join(work, "stems", "music.wav"))
+    return check_voice_in_line(lines, _decode(mix), music, 11025, _count_in(work)["pause"])
+
+
 def vocals(work: str) -> np.ndarray:
     """The song's vocal stem as the word checks and `voiced_frames` read it."""
     return _decode(os.path.join(work, "stems", "vocals.wav"), SAMPLE_RATE)
@@ -272,17 +309,20 @@ def check_song(work: str) -> list[Problem]:
     problems = [
         *(replace(p, at=p.at + pause) for p in sung),
         *check_ass(ass, delay(lines, pause)),
+        *check_labels(ass),
         *check_no_text(ass, samples, pause),
     ]
     return sorted(problems, key=lambda p: p.at)
 
 
 def verify(work: str, video: str) -> list[Problem]:
-    """check_song, then the rendered video `video` in that folder."""
+    """check_song and check_mix, then the rendered video `video` in that folder."""
     count = _count_in(work)
-    music = os.path.join(work, "stems", "music.wav")
+    stems = os.path.join(work, "stems")
+    mix = os.path.join(stems, "karaoke.wav")  # the video's sound; old songs have only the music
+    music = mix if os.path.exists(mix) else os.path.join(stems, "music.wav")
     video_problems = check_video(os.path.join(work, video), music, count["pause"], count["beats"] or [])
-    return sorted([*check_song(work), *video_problems], key=lambda p: p.at)
+    return sorted([*check_song(work), *check_mix(work), *video_problems], key=lambda p: p.at)
 
 
 def main() -> None:

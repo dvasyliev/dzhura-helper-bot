@@ -9,10 +9,13 @@ from dzhura_helper_bot.karaoke.subtitles import ts
 from dzhura_helper_bot.karaoke.verify import (
     Problem,
     check_ass,
+    check_labels,
     check_lines,
+    check_mix,
     check_no_text,
     check_song,
     check_sync,
+    check_voice_in_line,
 )
 
 ASS = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
@@ -125,3 +128,82 @@ def test_check_song_times_are_on_the_video(tmp_path: Path) -> None:
     (tmp_path / "karaoke.ass").write_text(ASS + lyric(3.0, 4.2, ("Раз", 3.0, 4.0)) + hangs + markers, encoding="utf-8")
     problems = check_song(str(tmp_path))
     assert sorted((p.check, p.at) for p in problems) == [("hang", 10.75), ("misplaced-word", 8.0), ("silent-word", 8.0)]
+
+
+def mix(*voiced: tuple[float, float], sr: int = 11025, seconds: int = 10) -> tuple[np.ndarray, np.ndarray]:
+    """A music bed (noise) and the same bed with a loud sine over each span in `voiced`."""
+    music = (np.random.default_rng(1).standard_normal(sr * seconds) * 0.05).astype(np.float32)
+    karaoke = music.copy()
+    for a, b in voiced:
+        t = np.arange(int(a * sr), int(b * sr)) / sr
+        karaoke[int(a * sr) : int(b * sr)] += (0.1 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)
+    return music, karaoke
+
+
+def test_voice_in_line_fires_on_a_voice_under_a_line() -> None:
+    music, karaoke = mix((2.0, 4.0))
+    problems = check_voice_in_line([line("Раз два", 2.0, 4.0)], karaoke, music, 11025, 2.0)
+    assert [(p.check, p.at, p.text) for p in problems] == [
+        ("voice-in-line", 4.0, "voice left under the line «Раз два»")
+    ]
+
+
+def test_voice_in_line_ignores_a_voice_between_the_lines() -> None:
+    music, karaoke = mix((6.0, 8.0))
+    assert check_voice_in_line([line("Раз", 2.0, 4.0)], karaoke, music, 11025, 0.0) == []
+
+
+def test_voice_in_line_passes_on_a_clean_mix() -> None:
+    music, karaoke = mix()
+    assert check_voice_in_line([line("Раз", 2.0, 4.0)], karaoke, music, 11025, 0.0) == []
+
+
+def test_labels_on_screen() -> None:
+    ass = (
+        ASS
+        + lyric(1.0, 5.0, ("Приспів:", 1.5, 2.0))
+        + lyric(5.0, 9.0, ("Я", 5.5, 5.8), ("Адам", 5.8, 6.2), ("x2", 6.2, 6.5))
+        + lyric(9.0, 13.0, ("Я", 9.5, 9.8), ("Адам", 9.8, 10.2), ("(Я", 10.2, 10.5), ("Адам)", 10.5, 10.9))
+        + lyric(13.0, 17.0, ("Я", 13.5, 13.8), ("бачив", 13.8, 14.2), ("тебе", 14.2, 14.5), ("двічі", 14.5, 14.9))
+        + lyric(17.0, 21.0, ("Я", 17.5, 17.8), ("Адам", 17.8, 18.2), ("(2", 18.2, 18.5), ("рази)", 18.5, 18.9))
+    )
+    problems = check_labels(ass)
+    assert [(p.check, p.text) for p in problems] == [
+        ("lyrics-label", "a label on screen: «Приспів:»"),
+        ("lyrics-label", "a label on screen: «Я Адам x2»"),
+        ("lyrics-label", "a label on screen: «Я Адам (2 рази)»"),
+    ]
+    assert problems[0].at == 1.5
+
+
+def write_wav(path: Path, samples: np.ndarray, sr: int = 11025) -> None:
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(sr)
+        f.writeframes((samples * 32767).astype(np.int16).tobytes())
+
+
+def song_with_mix(tmp_path: Path, voiced: tuple[float, float]) -> Path:
+    """A song folder: one line 2-4 s, a 2 s count-in, a music stem and a karaoke stem with a voice over `voiced`."""
+    music, karaoke = mix(voiced)
+    (tmp_path / "stems").mkdir()
+    write_wav(tmp_path / "stems" / "music.wav", music)
+    write_wav(tmp_path / "stems" / "karaoke.wav", karaoke)
+    (tmp_path / "aligned.json").write_text(json.dumps([line("Раз", 2.0, 4.0)]), encoding="utf-8")
+    (tmp_path / "countin.json").write_text(json.dumps({"pause": 2.0, "beats": []}), encoding="utf-8")
+    return tmp_path
+
+
+def test_check_mix_reads_the_stems_in_the_song_folder(tmp_path: Path) -> None:
+    problems = check_mix(str(song_with_mix(tmp_path, (2.0, 4.0))))
+    assert [(p.check, p.at) for p in problems] == [("voice-in-line", 4.0)]
+
+
+def test_check_mix_passes_a_voice_outside_the_lines(tmp_path: Path) -> None:
+    assert check_mix(str(song_with_mix(tmp_path, (6.0, 8.0)))) == []
+
+
+def test_verify_without_karaoke_wav_uses_music(tmp_path: Path) -> None:
+    (tmp_path / "aligned.json").write_text(json.dumps([line("Раз", 2.0, 4.0)]), encoding="utf-8")
+    assert check_mix(str(tmp_path)) == []

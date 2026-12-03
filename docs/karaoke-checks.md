@@ -4,7 +4,7 @@ Every mistake found in a karaoke video once is checked automatically from then o
 
 A new row is added by the [karaoke-review skill](../.claude/skills/karaoke-review/SKILL.md): a mistake that can be measured gets a check in [verify.py](../src/dzhura_helper_bot/karaoke/verify.py) and a test from that song's data; one that only the eye sees goes into the storyboard review's list in [review.md](../src/features/karaoke/review.md).
 
-Where a check runs: **words** (the aligned words and the subtitle file, before the render), **video** (the rendered file), **storyboard** (Claude looks at the frames after the render).
+Where a check runs: **words** (the aligned words and the subtitle file, before the render), **mix** (the music-only mix, `check_mix`, after it is made), **video** (the rendered file), **storyboard** (Claude looks at the frames after the render).
 
 | Symptom | Check | Runs on | Fix | First found |
 | --- | --- | --- | --- | --- |
@@ -20,6 +20,9 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | A line much shorter than in the LRC | `short-line` | words | none; listed under the video | — |
 | The countdown shows the wrong number of digits | `countdown` | words | none; listed under the video | — |
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |
+| «голос під рядком» (the song's voice left under a line in the music-only mix) | `voice-in-line` | mix | the `backing.py` gate cuts the voice under the lines | ІКОНА |
+| The singer sings a verse that is not in the lyrics | `untexted-voice` | mix | the lyrics choice picks the text that was heard | — |
+| On screen «Приспів» or «x4» as a line | `lyrics-label` | words | `repeats.is_label` drops labels and markers from the lyrics | TDME, Обійми |
 | Picture and sound have different lengths | `length` | video | none; listed under the video | — |
 | A count-in click falls on the song | `click` | video | none; listed under the video | — |
 | «звук ±2 с» (sound off by about 2 s; this was a false alarm) | `sound-sync` | video | the search is narrowed to ±0.5 s | Ніжно, ТЕХНО, Залишим |
