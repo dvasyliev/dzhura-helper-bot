@@ -1,3 +1,5 @@
+import { Context, type Api } from "grammy";
+import type { Update } from "grammy/types";
 import { describe, expect, it, vi } from "vitest";
 import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
@@ -296,31 +298,44 @@ describe("karaoke done message", () => {
   });
 });
 
-describe("karaoke lyrics not found", () => {
-  it("says the lyrics service is unreachable and offers both buttons", async () => {
+/** The owner sends `text` in the private chat. */
+async function sendText(api: ReturnType<typeof fakeApi>, text: string) {
+  const update = {
+    update_id: 2,
+    message: {
+      message_id: 10,
+      date: 0,
+      chat: { id: 7, type: "private", first_name: "Owner" },
+      from: { id: 7, is_bot: false, first_name: "Owner" },
+      text,
+    },
+  } as unknown as Update;
+  const ctx = new Context(update, api as unknown as Api, {} as Context["me"]);
+  await karaoke.composer!.middleware()(ctx, async () => {});
+}
+
+describe("karaoke recognised lyrics", () => {
+  it("says no lyrics were found and shows the recognised ones in a collapsed quote", async () => {
     vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
-      yield { needLyrics: "unreachable", transcript: "la la" };
+      yield { guessedLyrics: "la <la>" };
     });
     const api = fakeApi();
-    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:music");
+    await pressMake(api, "karaoke:make:ccccccccccc:music");
     await vi.waitFor(() =>
       expect(api.sendMessage).toHaveBeenCalledWith(
         7,
-        "⚠️ <b>The lyrics service (LRCLIB) is unreachable</b>",
+        expect.stringMatching(
+          /Couldn't find the lyrics[\s\S]*\n\n<blockquote expandable>la &lt;la&gt;<\/blockquote>$/,
+        ),
         expect.objectContaining({ parse_mode: "HTML" }),
       ),
     );
   });
-});
 
-describe("karaoke lyrics of a song after another song started", () => {
-  const SONG_A = "aaaaaaaaaaa";
-  const SONG_B = "bbbbbbbbbbb";
-
-  /** Song A asks for lyrics and ends, then song B (from the queue) runs. */
-  async function askThenRunAnother() {
+  it("lyrics the owner sends redo that song, even after another song started", async () => {
+    const SONG_A = "aaaaaaaaaaa";
     vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
-      yield { needLyrics: "not_found", transcript: "la la" };
+      yield { guessedLyrics: "la la" };
     });
     const api = fakeApi();
     await pressMake(api, `karaoke:make:${SONG_A}:music`);
@@ -331,59 +346,18 @@ describe("karaoke lyrics of a song after another song started", () => {
         expect.anything(),
       ),
     );
-    await pressMake(api, `karaoke:make:${SONG_B}:music`);
-    await vi.waitFor(() =>
-      expect(runKaraoke).toHaveBeenLastCalledWith(
-        expect.objectContaining({ id: SONG_B }),
-      ),
+    await pressMake(api, "karaoke:make:bbbbbbbbbbb:music");
+    await sendText(api, "Line one\nLine two");
+    await vi.waitFor(
+      () =>
+        expect(runKaraoke).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            id: SONG_A,
+            lyricsText: "Line one\nLine two",
+          }),
+        ),
+      { timeout: 3000 },
     );
-    return api;
-  }
-
-  it("«I'll send the lyrics» of song A still asks for them", async () => {
-    await askThenRunAnother();
-    const api = fakeApi();
-    await pressButton(karaoke.composer!, api, `karaoke:mytext:${SONG_A}`);
-    expect(api.answerCallbackQuery.mock.calls[0]).not.toContainEqual({
-      text: "This button is from an earlier song. Send the link again.",
-    });
-    expect(api.sendMessage.mock.calls[0]?.[1]).toContain("Send the lyrics");
-  });
-
-  it("«Use the recognised lyrics» of song A re-runs song A", async () => {
-    await askThenRunAnother();
-    await pressButton(
-      karaoke.composer!,
-      fakeApi(),
-      `karaoke:transcript:${SONG_A}`,
-    );
-    await vi.waitFor(() =>
-      expect(runKaraoke).toHaveBeenLastCalledWith(
-        expect.objectContaining({ id: SONG_A, useTranscript: true }),
-      ),
-    );
-  });
-});
-
-describe("karaoke recognised lyrics", () => {
-  it("shows them in a collapsed quote", async () => {
-    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
-      yield { needLyrics: "not_found", transcript: "la <la>" };
-    });
-    const api = fakeApi();
-    await pressMake(api, "karaoke:make:ccccccccccc:music");
-    await vi.waitFor(() => expect(api.sendMessage).toHaveBeenCalled());
-    const shown = fakeApi();
-    await vi.waitFor(async () => {
-      await pressButton(
-        karaoke.composer!,
-        shown,
-        "karaoke:transcript:ccccccccccc",
-      );
-      expect(shown.sendMessage.mock.lastCall?.[1]).toContain(
-        "\n\n<blockquote expandable>la &lt;la&gt;</blockquote>",
-      );
-    });
   });
 });
 

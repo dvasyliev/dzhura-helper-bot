@@ -5,12 +5,12 @@ import sys
 
 import requests
 from pydantic import BaseModel
-from tenacity import retry, retry_if_exception, stop_after_attempt, wait_random_exponential
+
+from dzhura_helper_bot.shared.retry import retry_transient
 
 API = "https://api.genius.com"
 TIMEOUT = 10  # seconds per request
 ARTIST_PAGES = 3  # pages of 50 of the artist's songs read when search misses the song
-TRANSIENT = {429, 502, 503, 504}
 
 # Ukrainian and Russian letters to Latin, so «Шугар» and «Shugar» compare equal.
 _LATIN = dict(
@@ -47,18 +47,7 @@ def normalise(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s).replace("g", "h")
 
 
-def _transient(error: BaseException) -> bool:
-    if isinstance(error, requests.HTTPError):
-        return error.response is not None and error.response.status_code in TRANSIENT
-    return isinstance(error, (requests.Timeout, requests.ConnectionError))
-
-
-@retry(
-    retry=retry_if_exception(_transient),
-    stop=stop_after_attempt(3),
-    wait=wait_random_exponential(multiplier=0.5, max=5),
-    reraise=True,
-)
+@retry_transient
 def _get(token: str, path: str, **params: str | int) -> dict:
     r = requests.get(f"{API}{path}", params=params, headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT)
     r.raise_for_status()

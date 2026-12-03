@@ -2,12 +2,13 @@
 
 Reads a JSON job from stdin:
   {"url": "https://youtu.be/B0bnhONb2kM", "id": "B0bnhONb2kM", "versions": ["music", "vocals"], "data_dir": "data/karaoke",
-   "lyrics_text": null, "use_transcript": false, "reuse": false, "genius_token": null}
+   "lyrics_text": null, "reuse": false, "genius_token": null}
 With "reuse", a version whose video was made before is not made again: its video event comes right after the download.
 Steps cache their output in the song's folder, <data_dir>/<Artist - Title>/ (found again by the id), so a second run of the same clip only redoes what changed.
 Prints JSON lines: {"step": "download"|"separate"|"listen"|"lyrics"|"align"|"render"} as each starts;
 then a {"storyboard": {"sheets": [...], "expected": path}} (contact sheets of the video, before the first video), then a {"video": path, "full": full-quality path, "title", "duration", "width", "height"} per version in order, or
-{"need_lyrics": "not_found"|"mismatch"|"unreachable", "transcript": "..."} or {"error": "..."}.
+{"error": "..."}. Lyrics come from the owner, else LRCLIB, else mychords.net; when no site has lyrics that match what was
+heard, the transcript is used and a {"guessed_lyrics": "..."} comes before the align step.
 Usage: echo '<job>' | uv run python -m dzhura_helper_bot.karaoke.karaoke
 """
 
@@ -55,6 +56,7 @@ from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, s
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
 from dzhura_helper_bot.karaoke.verify import Problem, check_song, check_video, vocals  # noqa: E402
+from dzhura_helper_bot.shared import mychords  # noqa: E402
 
 UNSUPPORTED = "Only Ukrainian, Russian and English songs are supported."
 MAX_FIXES = 2  # rounds of fix and check before the render
@@ -96,13 +98,45 @@ def find_lyrics(meta: dict, language: str) -> dict | Literal["unreachable"] | No
     return pick(seen, None, meta["duration"]) or ("unreachable" if unreachable else None)
 
 
+def mychords_lyrics(meta: dict) -> str | None:
+    """mychords.net lyrics of the clip: by the first credited artist and the track, then by «Artist – Title» from the
+    video title."""
+    first_artist = (meta["artist"] or "").split(",")[0].strip()
+    tries = [(first_artist, meta["track"]), split_title(meta["title"] or "")]
+    for artist, track in dict.fromkeys(t for t in tries if t and all(t)):
+        text = mychords.find_lyrics([artist], bare_track(track))
+        if text:
+            return text
+    return None
+
+
+def _fits(plain: str, lines: list[Line], heard: str) -> bool:
+    return match_score(plain, heard) >= MATCH_THRESHOLD and not too_short(" ".join(ln["text"] for ln in lines), heard)
+
+
+def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str] | None:
+    """The lines from LRCLIB, else from mychords.net, with the language they are in; None when neither site has lyrics
+    that match what was heard (or both are unreachable)."""
+    found = find_lyrics(meta, language)
+    if isinstance(found, dict):
+        plain = found.get("plainLyrics") or ""
+        lines = parse_lrc(found["syncedLyrics"]) if found.get("syncedLyrics") else parse_plain(plain)
+        if _fits(plain, lines, heard):
+            return lines, text_language(plain or found.get("syncedLyrics") or "") or language
+    text = mychords_lyrics(meta)
+    if text:
+        lines = parse_plain(text)
+        if _fits(text, lines, heard):
+            return lines, text_language(text) or language
+    return None
+
+
 class Job(BaseModel):
     url: str
     id: str
     versions: list[str]
     data_dir: str
     lyrics_text: str | None = None
-    use_transcript: bool = False
     reuse: bool = False
     genius_token: str | None = None  # who sings, for the duet colours; without it the names in the title are used
     one_colour: bool = False  # every line one singer, when the colours the voices were split into look wrong
@@ -189,7 +223,7 @@ def run(job: Job) -> None:
     vocals_wav, music_wav = separate(work)
     emit({"step": "listen"})
     heard = listen(vocals_wav, work, f"{meta['track'] or ''} {meta['title'] or ''}")  # the artist's script says little
-    own = own_lyrics(work, job.lyrics_text, job.use_transcript, heard["lines"])
+    own = own_lyrics(work, job.lyrics_text)
     language = (text_language(own) if own else None) or heard["language"]  # the owner's lyrics outrank Whisper's guess
     if language not in ALIGNER_LANGUAGE:
         return emit({"error": UNSUPPORTED})
@@ -197,18 +231,13 @@ def run(job: Job) -> None:
     emit({"step": "lyrics"})
     if own:
         lines = parse_plain(own)
+    elif found := matching_lyrics(meta, language, heard["text"]):
+        lines, language = found
     else:
-        found = find_lyrics(meta, language)
-        if found == "unreachable":
-            return emit({"need_lyrics": "unreachable", "transcript": "\n".join(heard["lines"])})
-        if not found:
-            return emit({"need_lyrics": "not_found", "transcript": "\n".join(heard["lines"])})
-        if match_score(found.get("plainLyrics") or "", heard["text"]) < MATCH_THRESHOLD:
-            return emit({"need_lyrics": "mismatch", "transcript": "\n".join(heard["lines"])})
-        language = text_language(found.get("plainLyrics") or found.get("syncedLyrics") or "") or language
-        lines = parse_lrc(found["syncedLyrics"]) if found.get("syncedLyrics") else parse_plain(found["plainLyrics"])
-        if too_short(" ".join(ln["text"] for ln in lines), heard["text"]):
-            return emit({"need_lyrics": "mismatch", "transcript": "\n".join(heard["lines"])})
+        transcript = "\n".join(heard["lines"])
+        lines = parse_plain(transcript)
+        if lines:
+            emit({"guessed_lyrics": transcript})
     if not lines:
         return emit({"error": "The lyrics are empty."})
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:

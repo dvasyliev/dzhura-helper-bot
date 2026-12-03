@@ -16,13 +16,11 @@ export type KaraokeJob = {
   versions: Version[];
   /** Lyrics typed by the owner, one line per line. */
   lyricsText?: string;
-  /** Build the karaoke from what Whisper heard. */
-  useTranscript?: boolean;
   /** A version made before is not made again (its video is only uploaded). */
   reuse?: boolean;
 };
 
-/** What dzhura_helper_bot.karaoke.karaoke prints; `need_lyrics` is read as `needLyrics`. */
+/** What dzhura_helper_bot.karaoke.karaoke prints; `guessed_lyrics` is read as `guessedLyrics`. */
 const KARAOKE_EVENT = z.union([
   z.object({
     step: z.enum([
@@ -51,15 +49,10 @@ const KARAOKE_EVENT = z.union([
     width: z.number().nullish(),
     height: z.number().nullish(),
   }),
+  /** No site had lyrics that match the song: the video is made from what Whisper heard, these lines. */
   z
-    .object({
-      need_lyrics: z.enum(["not_found", "mismatch", "unreachable"]),
-      transcript: z.string(),
-    })
-    .transform(({ need_lyrics, transcript }) => ({
-      needLyrics: need_lyrics,
-      transcript,
-    })),
+    .object({ guessed_lyrics: z.string() })
+    .transform(({ guessed_lyrics }) => ({ guessedLyrics: guessed_lyrics })),
   z.object({ error: z.string() }),
 ]);
 export type KaraokeEvent = Exclude<
@@ -104,7 +97,6 @@ function runPythonJob(job: KaraokeJob, oneColour: boolean) {
     versions: job.versions,
     data_dir: DATA_DIR,
     lyrics_text: job.lyricsText ?? null,
-    use_transcript: job.useTranscript ?? false,
     reuse: job.reuse ?? false,
     genius_token: geniusToken ?? null,
     one_colour: oneColour,
@@ -155,11 +147,7 @@ export async function* runKaraoke(
         else if ("step" in event) yield event;
         else if ("error" in event)
           console.error(`One-colour remake of ${job.id} failed:`, event.error);
-        else if ("needLyrics" in event)
-          console.error(
-            `One-colour remake of ${job.id} asked for lyrics:`,
-            event.needLyrics,
-          );
+        // guessedLyrics: the owner was told with the first run, the lyrics are the same.
       }
     } catch (error) {
       if (error instanceof StoppedError) throw error;

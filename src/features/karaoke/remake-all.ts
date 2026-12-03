@@ -37,7 +37,8 @@ for (const folder of only.length ? only : [...made.keys()]) {
   for await (const event of runKaraoke(job)) {
     if ("step" in event) console.log(`   ${event.step}`);
     else if ("video" in event) console.log(`   ✅ ${event.video}`);
-    else if ("needLyrics" in event) problem = `no lyrics (${event.needLyrics})`;
+    else if ("guessedLyrics" in event)
+      console.log("   ⚠️ no lyrics found, made from the recognised ones");
     else problem = event.error;
   }
   if (problem) {

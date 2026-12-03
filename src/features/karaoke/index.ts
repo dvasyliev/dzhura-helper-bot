@@ -55,17 +55,10 @@ const STEPS = {
 >;
 /** Telegram shows «sending video…» at the top of the chat for 5 s after each chat action. */
 const ACTION_EVERY_MS = 4000;
-const NO_LYRICS = {
-  not_found: `⚠️ ${bold("Couldn't find the lyrics of this song")}`,
-  unreachable: `⚠️ ${bold("The lyrics service (LRCLIB) is unreachable")}`,
-  mismatch: `⚠️ ${bold("The lyrics found don't match the singing")}`,
-};
 /** Telegram splits a long paste into several messages sent one right after another; they are joined. */
 const PASTE_WAIT_MS = 1500;
 /** Telegram's message limit is 4096 characters; a longer transcript goes as a file. */
 const MAX_MESSAGE_CHARS = 4000;
-const ANOTHER_SONG =
-  "This button is from an earlier song. Send the link again.";
 export { enableGenius } from "./pipeline.ts";
 export { enableBunny, enableYoutube, youtubeOff } from "./upload.ts";
 
@@ -106,12 +99,10 @@ async function named(job: KaraokeJob): Promise<Named> {
 
 type Clip = { url: string; id: string };
 /**
- * The last song that asked for lyrics, re-run with the owner's or the recognized lyrics. Set when it asks, not when a
- * job starts: a job from the queue may start right after it and must not take its lyrics.
+ * The last song made from the recognised lyrics, re-run with the lyrics the owner sends. Set when its lyrics are
+ * guessed, not when a job starts: a job from the queue may start right after it and must not take its lyrics.
  */
 let awaiting: (Clip & { versions: Version[] }) | undefined;
-/** What Whisper heard in that song. */
-let heard = "";
 /** Parts of a pasted text waiting for the rest. */
 let paste: { parts: string[]; timer: NodeJS.Timeout } | undefined;
 
@@ -187,34 +178,22 @@ composer.callbackQuery(
   },
 );
 
-composer.callbackQuery(/^karaoke:mytext:(.+)$/, async (ctx) => {
-  if (awaiting?.id !== ctx.match[1])
-    return ctx.answerCallbackQuery(ANOTHER_SONG);
-  await ctx.answerCallbackQuery();
-  await clearButtons(ctx);
-  await ctx.reply(
-    `🎤 ${bold("Send the lyrics")}\nEach line on a new line.`,
-    HTML,
-  );
-});
-
-composer.callbackQuery(/^karaoke:transcript:(.+)$/, async (ctx) => {
-  if (!awaiting || awaiting.id !== ctx.match[1])
-    return ctx.answerCallbackQuery(ANOTHER_SONG);
-  const text = heard;
-  await answerPress(ctx);
-  await start(ctx, { ...awaiting, useTranscript: true });
-  await clearButtons(ctx);
-  const intro = `🎤 ${bold("The recognised lyrics")}\nFix them and send them back, and I'll redo the video.`;
+/** Tells the owner the video is made from the recognised lyrics, and shows them to fix and send back. */
+async function showGuessed(ctx: Context, chatId: number, text: string) {
+  const intro = `⚠️ ${bold("Couldn't find the lyrics, using the recognised ones")}\nFix them and send them back, and I'll redo the video.`;
   // Collapsed: the lyrics are long, the message stays short until opened.
   const shown = `<blockquote expandable>${escape(text)}</blockquote>`;
-  if (shown.length <= MAX_MESSAGE_CHARS)
-    return ctx.reply(`${intro}\n\n${shown}`, HTML);
-  await ctx.replyWithDocument(
+  if (intro.length + shown.length + 2 <= MAX_MESSAGE_CHARS)
+    return ctx.api.sendMessage(chatId, `${intro}\n\n${shown}`, {
+      ...HTML,
+      ...replyToOrigin(chatId),
+    });
+  return ctx.api.sendDocument(
+    chatId,
     new InputFile(Buffer.from(text), "transcript.txt"),
-    { ...HTML, caption: intro },
+    { ...HTML, ...replyToOrigin(chatId), caption: intro },
   );
-});
+}
 
 // A library card's «Make» button, pressed in the group; the job reports in the private chat.
 composer.callbackQuery(
@@ -386,17 +365,9 @@ async function follow(
   for await (const event of runKaraoke(job)) {
     if ("step" in event) {
       await status(event.step);
-    } else if ("needLyrics" in event) {
+    } else if ("guessedLyrics" in event) {
       awaiting = { url: job.url, id: job.id, versions: job.versions };
-      heard = event.transcript;
-      const keyboard = new InlineKeyboard()
-        .text("✍️ I'll send the lyrics", `karaoke:mytext:${job.id}`)
-        .text("🤖 Use the recognised lyrics", `karaoke:transcript:${job.id}`);
-      await ctx.api.sendMessage(chatId, NO_LYRICS[event.needLyrics], {
-        ...HTML,
-        ...replyToOrigin(chatId),
-        reply_markup: keyboard,
-      });
+      await showGuessed(ctx, chatId, event.guessedLyrics);
     } else if ("error" in event) {
       throw new Error(event.error);
     } else {

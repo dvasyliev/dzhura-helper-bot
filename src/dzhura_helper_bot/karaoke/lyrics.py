@@ -48,12 +48,12 @@ def parse_plain(text: str) -> list[Line]:
 OWN_LYRICS = "lyrics.txt"
 
 
-def own_lyrics(work_dir: str, lyrics_text: str | None, use_transcript: bool, heard_lines: list[str]) -> str | None:
-    """Lyrics the owner sent or chose from the transcript; kept in the song's folder (and editable there) for later runs."""
+def own_lyrics(work_dir: str, lyrics_text: str | None) -> str | None:
+    """Lyrics the owner sent; kept in the song's folder (and editable there) for later runs."""
     path = os.path.join(work_dir, OWN_LYRICS)
-    if lyrics_text or use_transcript:
+    if lyrics_text:
         with open(path, "w", encoding="utf-8") as f:
-            f.write(lyrics_text or "\n".join(heard_lines))
+            f.write(lyrics_text)
     if not os.path.exists(path):
         return None
     with open(path, encoding="utf-8") as f:

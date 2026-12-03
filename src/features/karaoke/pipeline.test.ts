@@ -15,14 +15,14 @@ vi.mock("../../lib/claude/claude.ts", async (original) => ({
 }));
 
 describe("runKaraoke events", () => {
-  it("accepts need_lyrics «unreachable» and reads it as needLyrics", async () => {
+  it("accepts guessed_lyrics and reads it as guessedLyrics", async () => {
     vi.mocked(runPython).mockImplementationOnce(((
       _name: string,
       _input: unknown,
       { schema }: { schema: z.ZodType },
     ) =>
       (async function* () {
-        yield schema.parse({ need_lyrics: "unreachable", transcript: "la la" });
+        yield schema.parse({ guessed_lyrics: "la la" });
       })()) as never);
     const events = [];
     for await (const e of runKaraoke({
@@ -31,9 +31,7 @@ describe("runKaraoke events", () => {
       versions: ["music"],
     } as never))
       events.push(e);
-    expect(events).toEqual([
-      { needLyrics: "unreachable", transcript: "la la" },
-    ]);
+    expect(events).toEqual([{ guessedLyrics: "la la" }]);
   });
 });
 
@@ -145,7 +143,7 @@ describe("runKaraoke review", () => {
     "0:12.40 «look at the stars» it is cut (the colours may be wrong: the one-colour remake failed)";
 
   it.each([
-    ["need_lyrics", { need_lyrics: "not_found", transcript: "la" }],
+    ["guessed lyrics again", { guessed_lyrics: "la" }],
     ["an error", { error: "boom" }],
   ])(
     "keeps the first videos and asks nothing when the one-colour re-run gives %s",
@@ -161,7 +159,9 @@ describe("runKaraoke review", () => {
         { step: "render" },
         video("first", ["0:01.00 a b", coloursLine]),
       ]);
-      expect(events.some((e) => "needLyrics" in e || "error" in e)).toBe(false);
+      expect(events.some((e) => "guessedLyrics" in e || "error" in e)).toBe(
+        false,
+      );
     },
   );
 
