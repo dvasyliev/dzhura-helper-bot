@@ -11,6 +11,7 @@ from dzhura_helper_bot.karaoke.singers import (
     artist_names,
     assign,
     clusterable,
+    credits,
     is_vocalization,
     mark_singers,
     refine,
@@ -61,20 +62,20 @@ def test_genius_never_counts_fewer_than_the_comma_names() -> None:
     assert singer_count(meta("Jerry Heil, YARMAK", "Song"), "t", find=finds(["Jerry Heil & YARMAK"])) == 2
 
 
-def test_genius_miss_falls_back_to_title() -> None:
-    assert singer_count(meta("A & B", "Song"), "t", find=finds(None)) == 2
+def test_genius_miss_is_unsure_so_one() -> None:
+    assert singer_count(meta("A & B", "Song"), "t", find=finds(None)) == 1
 
 
-def test_no_token_uses_title() -> None:
-    assert singer_count(meta("A & B", "Song"), None, find=boom) == 2
+def test_no_token_names_alone_are_unsure_so_one() -> None:
+    assert singer_count(meta("A & B", "Song"), None, find=boom) == 1
 
 
-def test_title_split_when_artist_missing() -> None:
-    assert singer_count(meta(title="A, B - Song (Official Video)"), "t", find=finds(None)) == 2
+def test_title_split_when_artist_missing_is_still_unsure() -> None:
+    assert singer_count(meta(title="A, B - Song (Official Video)"), "t", find=finds(None)) == 1
 
 
 def test_capped_at_four() -> None:
-    assert singer_count(meta("A, B, C, D, E, F", "Song"), None) == 4
+    assert singer_count(meta("A, B, C, D, E, F", "Song"), "t", find=finds(list("ABCDEF"))) == 4
 
 
 def test_nothing_known_is_one() -> None:
@@ -84,7 +85,61 @@ def test_nothing_known_is_one() -> None:
 def test_old_meta_without_description() -> None:
     m = meta("A & B", "Song")
     del m["description"]
+    assert singer_count(m, None) == 1
+
+
+TECHNO = (
+    "Vocalist: IVAN LIULENOV\nLyricist, Vocalist: DAMNITSKYI\n"
+    "Mastering Engineer, Producer, Mixing Engineer: Андрій Подкалюк"
+)
+NEBO = (
+    "Producer, Vocal Arranger: Роман Катрук\nProducer: Олексій Завгородній\n"
+    "Mixing Engineer, Mastering Engineer: Vadym Lysytsia"
+)
+
+
+def test_a_vocalist_listed_after_another_role_counts() -> None:
+    m = {"artist": "IVAN LIULENOV, DAMNITSKYI", "track": "ТЕХНО", "description": TECHNO}
     assert singer_count(m, None) == 2
+
+
+def test_a_vocalist_with_other_roles_first_counts() -> None:
+    assert vocalists("Vocalist, Composer Lyricist: IVAN LIULENOV") == ["IVAN LIULENOV"]
+
+
+def test_credits_map_each_name_to_its_lower_case_roles() -> None:
+    assert credits(TECHNO)["DAMNITSKYI"] == {"lyricist", "vocalist"}
+    assert credits("Producer: A & B, C")["B"] == {"producer"}
+
+
+def test_names_credited_only_as_producers_are_not_singers_and_unsure_is_one_colour() -> None:
+    artist = "POSITIFF, Роман Катрук, Олексій Завгородній, Андрій Безкровний, pivlitrova mmsh"
+    assert singer_count({"artist": artist, "track": "Небо нахилю", "description": NEBO}, None) == 1
+
+
+def test_producers_are_not_sent_to_genius() -> None:
+    sent: list[list[str]] = []
+
+    def find(_token: str, names: list[str], _track: str) -> list[str] | None:
+        sent.append(names)
+        return None
+
+    m = {"artist": "POSITIFF, Роман Катрук", "track": "Небо нахилю", "description": NEBO}
+    assert singer_count(m, "tok", find=find) == 1
+    assert sent == [["POSITIFF"]]
+
+
+def test_names_alone_without_credits_or_genius_are_unsure() -> None:
+    m = {"artist": "DOVI, Averin, CHURSANOV", "track": "Залишим, як є", "description": ""}
+    assert singer_count(m, None) == 1
+
+
+def test_genius_answer_is_sure() -> None:
+    assert singer_count({"artist": "A, B", "track": "T", "description": ""}, "tok", find=finds(["A", "B"])) == 2
+
+
+def test_no_description_key_one_artist() -> None:
+    assert singer_count({"artist": "Мері", "track": "Ніжно"}, None) == 1
 
 
 def line(text: str, start: float, end: float) -> dict:
@@ -171,6 +226,7 @@ def test_step_failure_falls_back_to_one_colour(tmp_path, monkeypatch: pytest.Mon
     def offline(_: str) -> None:
         raise OSError("no network")
 
+    monkeypatch.setattr(singers, "singer_count", lambda *_: 2)
     monkeypatch.setattr(singers, "line_embedder", offline)
     lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
     mark_singers(str(tmp_path), "v.wav", lines, meta("A & B", "S"), None)

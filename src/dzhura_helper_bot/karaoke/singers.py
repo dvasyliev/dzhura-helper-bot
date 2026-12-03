@@ -18,8 +18,9 @@ MIN_LINE = 1.0  # seconds; a shorter line says too little about the voice
 # Sung sounds with no words («ла-ла», «у-у», «oh»): any voice sings them alike, so they take a neighbour's singer.
 _VOCALIZATION = re.compile(r"(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na)(?:-(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na))*")
 
-_VOCALIST = re.compile(r"^\s*vocalists?\s*:(.*)$", re.I)
+_CREDIT = re.compile(r"^\s*([^:]+?)\s*:\s*(.+)$")
 _NOT_LEAD = re.compile(r"backing|background|additional", re.I)
+_ROLE_SEPARATORS = re.compile(r"\s*,\s*")
 _NAME_SEPARATORS = re.compile(r"\s*(?:,|&|\band\b)\s*", re.I)
 _ARTIST_SEPARATORS = re.compile(r"\s*(?:,|&|\sx\s|\bfeat\.|\bft\.|\bfeaturing\b)\s*", re.I)
 # The separators that always part two artists: «&» may be inside one band's name («Mumford & Sons»).
@@ -30,14 +31,25 @@ def _split(text: str, separators: re.Pattern[str]) -> list[str]:
     return [n for n in (p.strip() for p in separators.split(text)) if n]
 
 
-def vocalists(description: str) -> list[str]:
-    """The names on the description's «Vocalist:» lines (some distributors write them), backing vocals left out."""
-    names: list[str] = []
+def credits(description: str) -> dict[str, set[str]]:
+    """Every description line «Role, Role: Name, Name» (some distributors write them) → each name's lower-case roles."""
+    found: dict[str, set[str]] = {}
     for line in description.splitlines():
-        m = _VOCALIST.match(line)
-        if m and not _NOT_LEAD.search(line):
-            names += [n for n in _split(m.group(1), _NAME_SEPARATORS) if n not in names]
-    return names
+        m = _CREDIT.match(line)
+        if m:
+            roles = {r.lower() for r in _split(m.group(1), _ROLE_SEPARATORS)}
+            for name in _split(m.group(2), _NAME_SEPARATORS):
+                found.setdefault(name, set()).update(roles)
+    return found
+
+
+def _sings(roles: set[str]) -> bool:
+    return any("vocalist" in r and not _NOT_LEAD.search(r) for r in roles)
+
+
+def vocalists(description: str) -> list[str]:
+    """The names credited as a vocalist (backing vocals left out), whatever other roles they have."""
+    return [name for name, roles in credits(description).items() if _sings(roles)]
 
 
 def artist_names(artist: str) -> list[str]:
@@ -46,19 +58,24 @@ def artist_names(artist: str) -> list[str]:
 
 
 def singer_count(meta: dict, token: str | None, find: Callable[..., list[str] | None] = find_artists) -> int:
-    """How many performers sing: the description's vocalists, else Genius, else the names in the title; 1..4."""
-    split = split_title(meta.get("title") or "")
-    artist = meta.get("artist") or (split[0] if split else "")
-    track = meta.get("track") or (split[1] if split else "")
-    names = artist_names(artist)
-    found = vocalists(meta.get("description", ""))  # an older meta.json has no description
-    if not found and token and names and track:
-        # The whole name too: «Mumford & Sons» is one band on Genius, not two names.
-        found = find(token, [artist, *names] if len(names) > 1 else names, track) or []
-        # Genius files some duets under one joint artist («A & B»), so it never counts fewer than the sure names.
-        if found:
-            found = max(found, _split(artist, _SURE_SEPARATORS), key=len)
-    return max(1, min(MAX_SINGERS, len(found or names)))
+    """How many performers sing: the credited vocalists, else Genius; 1 when neither says (one colour); 1..4."""
+    description = meta.get("description", "")  # an older meta.json has no description
+    found = vocalists(description)
+    if not found and token:
+        split = split_title(meta.get("title") or "")
+        artist = meta.get("artist") or (split[0] if split else "")
+        track = meta.get("track") or (split[1] if split else "")
+        # A name credited only with other roles (producer, mixing...) is no singer.
+        credited = credits(description)
+        names = [n for n in artist_names(artist) if n not in credited or _sings(credited[n])]
+        if names and track:
+            # The whole name too: «Mumford & Sons» is one band on Genius, not two names.
+            found = find(token, [artist, *names] if len(names) > 1 else names, track) or []
+            # Genius files some duets under one joint artist («A & B»), so it never counts fewer than the sure names.
+            if found:
+                sure = [n for n in _split(artist, _SURE_SEPARATORS) if n in names]
+                found = max(found, sure, key=len)
+    return max(1, min(MAX_SINGERS, len(found)))
 
 
 def is_vocalization(line: dict) -> bool:
