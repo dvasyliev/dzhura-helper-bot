@@ -17,6 +17,8 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | A line starts before the one before it ends | `overlap` | words | none; listed under the video | ІКОНА 3:00 |
 | A line squeezed into a few seconds | `squeezed` | words | the crammed lines are spread over the voice | ІКОНА 3:00 |
 | A line far from its time in the LRC | `lrc-drift` | words | none; listed under the video | ТЕХНО 0:33 |
+| A line shown late, on the quiet after its singing: the model hears none of its words under a loud beat | `lrc-drift` | words | a re-aligned line still over 1 s off whose words the model did not hear goes on the voice after the line before it | ТЕХНО 0:33 |
+| Lines around an echo «Яблуко (Яблуко)» slide early, up to a line on the voice of the one before | none: the stem is voiced all through and the song has no LRC; the `align` test from its data guards it | words | when the model hears the echoed words better without the echoes, they are aligned without them and laid after their words | ІКОНА 2:00 |
 | A line much shorter than in the LRC | `short-line` | words | none; listed under the video | — |
 | The countdown shows the wrong number of digits | `countdown` | words | none; listed under the video | — |
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |

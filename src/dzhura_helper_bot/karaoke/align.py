@@ -1,6 +1,7 @@
 """Word timings for known lyrics on the vocal stem (ctc-forced-aligner, MMS model, romanized text)."""
 
 import math
+import re
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -14,6 +15,7 @@ MAX_DRIFT = 1.0  # a line further than this from the LRC timing (after the clip'
 LOST = (
     2.0  # a re-aligned line still this far off (a hum, «uh-huh»: no speech for the model) goes on the voice heard there
 )
+UNHEARD = -1.0  # a line whose every word scores below this was not heard by the model: its place is a guess
 CRAMMED = 0.5  # a line sung in less than this share of its LRC time is squeezed into the wrong place: re-aligned
 VOICE_GAP = 0.3  # a silence longer than this ends the line's voice
 BREAK = 2.0  # a silence longer than this is a break between verses: a re-aligned line does not reach past it
@@ -259,27 +261,77 @@ def _load_clip(vocals_wav: str, language: str) -> _Clip:
     return _Clip(emissions, tokenizer, stride, ALIGNER_LANGUAGE[language], audio.float().cpu().numpy())
 
 
-def _full_pass(clip: _Clip, lines: list[Line]) -> list[dict]:
-    """All lyrics aligned in one go over the clip up to where the voice ends, cut back into lines: given the silence
-    after the song, the aligner stretches the last words over it and puts the ones it cannot place at its end."""
+def _echo_length(text: str) -> int:
+    """How many words at the end of a line «Яблуко (Яблуко)» are its echo: its words again in brackets; 0 for any
+    other line."""
+    m = re.fullmatch(r"(.*?)\s*\((.*)\)", text.strip())
+    if not m or not m.group(1) or re.findall(r"\w+", m.group(1).lower()) != re.findall(r"\w+", m.group(2).lower()):
+        return 0
+    return len(text.split()) - len(m.group(1).split())
+
+
+def _add_echoes(aligned: list[dict], echoes: list[int], end: float) -> None:
+    """Lays each line's echo words between its last word and the next line; when the aligner stretched that word up to
+    the next line, the echo takes the word's second half."""
+    for k, (line, n) in enumerate(zip(aligned, echoes, strict=True)):
+        if not n:
+            continue
+        nxt = aligned[k + 1]["words"][0]["start"] if k + 1 < len(aligned) else end
+        *words, last = line["words"]
+        start = last["end"]
+        if nxt - start < MIN_WORD * n:
+            start = round((last["start"] + nxt) / 2, 3)
+            last = {**last, "end": start}
+        line["words"] = [*words, last, *spread(line["text"].split()[-n:], start, nxt - 0.02)]
+
+
+def _one_pass(clip: _Clip, lines: list[Line], left_out: list[int]) -> list[dict]:
+    """The lyrics without each line's last `left_out` words aligned in one go over the clip up to where the voice ends,
+    cut back into lines: given the silence after the song, the aligner stretches the last words over it and puts the
+    ones it cannot place at its end."""
     sung = np.flatnonzero(voiced_frames(clip.samples, SAMPLE_RATE))
     last = min(int((sung[-1] + 1) / 20 / clip.frame), clip.frames) if len(sung) else clip.frames
-    text = " ".join(l["text"] for l in lines)
+    texts = [l["text"].split()[: len(l["text"].split()) - n] for l, n in zip(lines, left_out, strict=True)]
+    text = " ".join(w for line in texts for w in line)
     words = clip.words_in(text, 0, last, "segment")
     if words is None and last < clip.frames:  # the voice heard ends too early for the words (a quiet outro)
         words = clip.words_in(text, 0, clip.frames, "segment")
     if words is None:
         raise ValueError("The lyrics are too long for the clip.")
     aligned, k = [], 0
-    for line in lines:
-        n = len(line["text"].split())
-        aligned.append({"text": line["text"], "words": words[k : k + n]})
-        k += n
+    for line, line_words in zip(lines, texts, strict=True):
+        aligned.append({"text": line["text"], "words": words[k : k + len(line_words)]})
+        k += len(line_words)
     return aligned
 
 
+def _full_pass(clip: _Clip, lines: list[Line]) -> list[dict]:
+    """All lyrics aligned in one go. A song with echoes «Яблуко (Яблуко)» is also aligned with them left out, and laid
+    after their words: an echo sung too softly for the model makes the lines around it slide. The way in which the
+    model hears the echoed words better wins."""
+    aligned = _one_pass(clip, lines, [0] * len(lines))
+    echoes = [_echo_length(l["text"]) for l in lines]
+    if not any(echoes):
+        return aligned
+    without = _one_pass(clip, lines, echoes)
+
+    def echoed_words_heard(lines: list[dict]) -> float:
+        return sum(
+            w["score"]
+            for line, n in zip(lines, echoes, strict=True)
+            if n
+            for w in line["words"][: len(line["text"].split()) - n]
+        )
+
+    if echoed_words_heard(without) <= echoed_words_heard(aligned):
+        return aligned
+    _add_echoes(without, echoes, min(clip.frames * clip.frame, without[-1]["words"][-1]["end"] + BREAK))
+    return without
+
+
 def _realign_line(clip: _Clip, aligned: list[dict], lines: list[Line], i: int, offset: float) -> None:
-    """Aligns line `i` again inside its LRC window when it is drifted or crammed; puts it on the voice if still lost."""
+    """Aligns line `i` again inside its LRC window when it is drifted or crammed; puts it on the voice if still lost,
+    or still drifted and not heard by the model."""
     a, l = aligned[i], lines[i]
     assert l["lrc_start"] is not None  # checked by the caller for every line
     next_lrc = (lines[i + 1]["lrc_start"] if i + 1 < len(lines) else None) or l["lrc_start"] + 11
@@ -300,8 +352,13 @@ def _realign_line(clip: _Clip, aligned: list[dict], lines: list[Line], i: int, o
         return
     a["words"] = words
     print(f"re-aligned: {l['text']}", file=sys.stderr)
-    if abs(a["words"][0]["start"] - l["lrc_start"] - offset) > LOST:
-        span = voiced_span(clip.samples, SAMPLE_RATE, l["lrc_start"] + offset - 0.5, next_lrc + offset)
+    drift = abs(words[0]["start"] - l["lrc_start"] - offset)
+    unheard = MAX_DRIFT < drift <= LOST and max(w["score"] for w in words) < UNHEARD
+    if drift > LOST or unheard:
+        start = l["lrc_start"] + offset - 0.5
+        if unheard and i:  # the voice before it is the previous line's
+            start = max(start, aligned[i - 1]["words"][-1]["end"])
+        span = voiced_span(clip.samples, SAMPLE_RATE, start, next_lrc + offset)
         if span:
             a["words"] = spread([w["text"] for w in a["words"]], *span)
             print(f"placed on the voice: {l['text']}", file=sys.stderr)
