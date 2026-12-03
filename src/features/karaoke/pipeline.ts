@@ -43,7 +43,7 @@ const KARAOKE_EVENT = z.union([
     video: z.string(),
     /** The same video in full quality, for YouTube; equals `video` when it fits Telegram. */
     full: z.string(),
-    /** Problems the checks measured and could not fix, «m:ss.ss <check> <text>»; a re-used video has none. */
+    /** Problems the checks measured and could not fix, «m:ss.ss text»; a re-used video has none. */
     problems: z.array(z.string()).optional(),
     // The bot does not read these; Python's Meta may leave them None.
     title: z.string().nullish(),
@@ -146,12 +146,31 @@ export async function* runKaraoke(
     .filter((p) => p.kind !== "colours")
     .map((p) => `${p.at} «${p.line}» ${p.note}`);
   let final = videos;
-  if (found.some((p) => p.kind === "colours")) {
-    final = [];
-    for await (const event of runPythonJob({ ...job, reuse: false }, true)) {
-      if ("video" in event) final.push(event);
-      else if (!("storyboard" in event)) yield event;
+  const colours = found.find((p) => p.kind === "colours");
+  if (colours) {
+    const remade: VideoEvent[] = [];
+    try {
+      for await (const event of runPythonJob({ ...job, reuse: false }, true)) {
+        if ("video" in event) remade.push(event);
+        else if ("step" in event) yield event;
+        else if ("error" in event)
+          console.error(`One-colour remake of ${job.id} failed:`, event.error);
+        else if ("needLyrics" in event)
+          console.error(
+            `One-colour remake of ${job.id} asked for lyrics:`,
+            event.needLyrics,
+          );
+      }
+    } catch (error) {
+      if (error instanceof StoppedError) throw error;
+      console.error(`One-colour remake of ${job.id} failed:`, error);
     }
+    if (remade.length) final = remade;
+    else
+      // The first videos are good apart from the colours; the owner is told they may be wrong.
+      notes.push(
+        `${colours.at} «${colours.line}» ${colours.note} (the colours may be wrong: the one-colour remake failed)`,
+      );
   }
   for (const video of final)
     yield notes.length

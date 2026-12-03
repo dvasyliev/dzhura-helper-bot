@@ -141,6 +141,60 @@ describe("runKaraoke review", () => {
     expect(vi.mocked(runClaude)).toHaveBeenCalledTimes(1);
   });
 
+  const coloursLine =
+    "0:12.40 «look at the stars» it is cut (the colours may be wrong: the one-colour remake failed)";
+
+  it.each([
+    ["need_lyrics", { need_lyrics: "not_found", transcript: "la" }],
+    ["an error", { error: "boom" }],
+  ])(
+    "keeps the first videos and asks nothing when the one-colour re-run gives %s",
+    async (_name, event) => {
+      pythonRuns(
+        [{ storyboard }, video("first", ["0:01.00 a b"])],
+        [{ step: "render" }, event],
+      );
+      vi.mocked(runClaude).mockResolvedValueOnce(problem("colours"));
+      const events = await collect(job);
+      expect(events).toEqual([
+        { step: "review" },
+        { step: "render" },
+        video("first", ["0:01.00 a b", coloursLine]),
+      ]);
+      expect(events.some((e) => "needLyrics" in e || "error" in e)).toBe(false);
+    },
+  );
+
+  it("keeps the first videos and logs it when the one-colour re-run throws", async () => {
+    pythonRuns([{ storyboard }, video("first")]);
+    const failure = new Error("spawn uv ENOENT");
+    vi.mocked(runPython).mockImplementationOnce((() =>
+      // eslint-disable-next-line require-yield
+      (async function* () {
+        throw failure;
+      })()) as never);
+    vi.mocked(runClaude).mockResolvedValueOnce(problem("colours"));
+    expect(await collect(job)).toEqual([
+      { step: "review" },
+      video("first", [coloursLine]),
+    ]);
+    expect(console.error).toHaveBeenCalledWith(
+      "One-colour remake of i failed:",
+      failure,
+    );
+  });
+
+  it("lets a stopped job stop during the one-colour re-run", async () => {
+    pythonRuns([{ storyboard }, video("first")]);
+    vi.mocked(runPython).mockImplementationOnce((() =>
+      // eslint-disable-next-line require-yield
+      (async function* () {
+        throw new StoppedError();
+      })()) as never);
+    vi.mocked(runClaude).mockResolvedValueOnce(problem("colours"));
+    await expect(collect(job)).rejects.toBeInstanceOf(StoppedError);
+  });
+
   it("lists the other findings under the videos of the one-colour re-render", async () => {
     pythonRuns(
       [{ storyboard }, video("first")],

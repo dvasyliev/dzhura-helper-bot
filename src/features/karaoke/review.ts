@@ -15,6 +15,9 @@ const KINDS = [
   "other",
 ] as const;
 
+/** A review that does not answer in this time fails, so a hung one cannot hold the finished videos and the job queue. */
+const REVIEW_TIMEOUT_MS = 5 * 60_000;
+
 export type ReviewProblem = {
   /** Video time, «m:ss.ss», as the frame's label has it. */
   at: string;
@@ -57,7 +60,12 @@ export async function reviewStoryboard(
     prompt,
     [...sheets, expected].map((f) => path.resolve(f)).join("\n"),
     undefined,
-    { model: "sonnet", tools: ["Read"], cwd: storyboard },
+    {
+      model: "sonnet",
+      tools: ["Read"],
+      cwd: storyboard,
+      timeoutMs: REVIEW_TIMEOUT_MS,
+    },
   );
   const problems = parseAnswer(reply);
   if (problems.length) await log(storyboard, problems);

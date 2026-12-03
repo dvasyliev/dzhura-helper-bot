@@ -34,6 +34,7 @@ describe("reviewStoryboard", () => {
       model: "sonnet",
       tools: ["Read"],
       cwd: dir,
+      timeoutMs: 5 * 60_000,
     });
   });
 
