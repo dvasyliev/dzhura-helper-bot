@@ -218,6 +218,19 @@ def test_gate_never_opens_over_a_shown_word() -> None:
     assert open_[int(3.1 * 20) : int(3.45 * 20)].all()
 
 
+def test_smoothed_gate_is_closed_over_shown_words_next_to_backing(tmp_path) -> None:
+    vocals, music = write_stems(tmp_path, [(0, 20)], constant=True, level=0.5)
+    # backing 0.04 s after the first line's last word and 0.03 s before the next line's first word
+    lines = [with_backing(2.0, 3.0, (3.04, 4.17)), line(4.2, 5.0)]
+
+    mix = mix_backing(str(tmp_path), lines, vocals, music)
+
+    gate = (sf.read(mix.path)[0][:, 0] - sf.read(music)[0][:, 0]) / 0.5
+    assert np.abs(gate[int(2.0 * SR) : int(3.0 * SR)]).max() < 1e-3
+    assert np.abs(gate[int(4.2 * SR) : int(5.0 * SR)]).max() < 1e-3
+    assert gate[int(3.3 * SR) : int(3.9 * SR)].min() > 0.9
+
+
 def test_backing_is_texted_a_long_span_is_not_cut() -> None:
     lines = [with_backing(2.0, 3.0, (3.05, 15.05)), line(18.0, 19.0)]
 

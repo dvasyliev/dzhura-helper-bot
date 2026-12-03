@@ -112,12 +112,18 @@ def gate_frames(lines: list[dict], voiced: np.ndarray, fps: int = 20) -> tuple[n
 
     The voice goes where a line is sung. Elsewhere it stays, unless one stretch of it, silences up to BREAK
     included, is longer than MAX_UNTEXTED: that is a verse the lyrics lack, not backing. A backing group (the lines'
-    "backing") keeps the voice wherever it sings, even inside the cut around a line, but never over a shown word; it is
-    texted, so it is never cut and a run is not added up across it.
+    "backing") keeps the voice wherever it sings, even inside the cut around a line, but never over a shown word nor
+    within FADE / 2 of one (the smoothing of the gate would leak into the word); it is texted, so it is never cut and
+    a run is not added up across it.
     """
     closed = _closed(lines, len(voiced), fps)
     shown = _mask([(w["start"], w["end"]) for line in lines for w in line["words"]], len(voiced), fps)
-    backing = _mask(backing_spans(lines), len(voiced), fps) & ~shown
+    guard = math.ceil(FADE / 2 * fps)
+    near = shown.copy()
+    for k in range(1, guard + 1):
+        near[k:] |= shown[:-k]
+        near[:-k] |= shown[k:]
+    backing = _mask(backing_spans(lines), len(voiced), fps) & ~near
     texted = closed | backing
     open_ = voiced & ~texted
     runs: list[list[int]] = []
