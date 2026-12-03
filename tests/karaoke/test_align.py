@@ -113,6 +113,14 @@ def test_align_keeps_the_echo_words_on_screen_in_order(monkeypatch: pytest.Monke
     assert all(a["start"] < b["start"] for a, b in zip(words, words[1:], strict=False))
 
 
+def test_align_leaves_out_bracketed_backing_the_model_does_not_hear(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ІКОНА 2:15-2:36: «Просто знай (Її голою. В голову)», backing in brackets too soft for the model; aligned as
+    # written, «Просто знай» came 1.1 s late and «Вона ікона» too
+    data, lines = replayed("ikona_backing.json", monkeypatch)
+
+    assert late_or_early(data, lines) == {}
+
+
 def pace(line: dict) -> float:
     return len(line["words"]) / (line["words"][-1]["end"] - line["words"][0]["start"])
 

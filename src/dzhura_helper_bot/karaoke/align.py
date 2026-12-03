@@ -261,19 +261,17 @@ def _load_clip(vocals_wav: str, language: str) -> _Clip:
     return _Clip(emissions, tokenizer, stride, ALIGNER_LANGUAGE[language], audio.float().cpu().numpy())
 
 
-def _echo_length(text: str) -> int:
-    """How many words at the end of a line «Яблуко (Яблуко)» are its echo: its words again in brackets; 0 for any
-    other line."""
-    m = re.fullmatch(r"(.*?)\s*\((.*)\)", text.strip())
-    if not m or not m.group(1) or re.findall(r"\w+", m.group(1).lower()) != re.findall(r"\w+", m.group(2).lower()):
-        return 0
-    return len(text.split()) - len(m.group(1).split())
+def _backing_length(text: str) -> int:
+    """How many words at the end of a line «Просто знай (Її голою)» or «Яблуко (Яблуко)» are its backing in brackets;
+    0 for a line with none, or one that is all backing."""
+    m = re.fullmatch(r"(.*?)\s*\(([^()]*)\)", text.strip())
+    return len(text.split()) - len(m.group(1).split()) if m and m.group(1) else 0
 
 
-def _add_echoes(aligned: list[dict], echoes: list[int], end: float) -> None:
-    """Lays each line's echo words between its last word and the next line; when the aligner stretched that word up to
-    the next line, the echo takes the word's second half."""
-    for k, (line, n) in enumerate(zip(aligned, echoes, strict=True)):
+def _add_backing(aligned: list[dict], backing: list[int], end: float) -> None:
+    """Lays each line's backing words between its last word and the next line; when the aligner stretched that word up
+    to the next line, the backing takes the word's second half."""
+    for k, (line, n) in enumerate(zip(aligned, backing, strict=True)):
         if not n:
             continue
         nxt = aligned[k + 1]["words"][0]["start"] if k + 1 < len(aligned) else end
@@ -306,26 +304,26 @@ def _one_pass(clip: _Clip, lines: list[Line], left_out: list[int]) -> list[dict]
 
 
 def _full_pass(clip: _Clip, lines: list[Line]) -> list[dict]:
-    """All lyrics aligned in one go. A song with echoes «Яблуко (Яблуко)» is also aligned with them left out, and laid
-    after their words: an echo sung too softly for the model makes the lines around it slide. The way in which the
-    model hears the echoed words better wins."""
+    """All lyrics aligned in one go. A song with backing in brackets at the end of a line «Просто знай (Її голою)» is
+    also aligned with it left out, and the backing laid after its line: backing sung too softly for the model makes the
+    lines around it slide. The way in which the model hears the words of those lines better wins."""
     aligned = _one_pass(clip, lines, [0] * len(lines))
-    echoes = [_echo_length(l["text"]) for l in lines]
-    if not any(echoes):
+    backing = [_backing_length(l["text"]) for l in lines]
+    if not any(backing):
         return aligned
-    without = _one_pass(clip, lines, echoes)
+    without = _one_pass(clip, lines, backing)
 
-    def echoed_words_heard(lines: list[dict]) -> float:
+    def lead_words_heard(lines: list[dict]) -> float:
         return sum(
             w["score"]
-            for line, n in zip(lines, echoes, strict=True)
+            for line, n in zip(lines, backing, strict=True)
             if n
             for w in line["words"][: len(line["text"].split()) - n]
         )
 
-    if echoed_words_heard(without) <= echoed_words_heard(aligned):
+    if lead_words_heard(without) <= lead_words_heard(aligned):
         return aligned
-    _add_echoes(without, echoes, min(clip.frames * clip.frame, without[-1]["words"][-1]["end"] + BREAK))
+    _add_backing(without, backing, min(clip.frames * clip.frame, without[-1]["words"][-1]["end"] + BREAK))
     return without
 
 
