@@ -15,6 +15,7 @@ import { parentLink } from "./lib/app-link/ipc.ts";
 import { createBot } from "./bot.ts";
 import { missingTools } from "./lib/tools/tools.ts";
 import { syncKaraoke } from "./lib/library/karaoke.ts";
+import { watchKaraoke } from "./lib/library/karaoke.watch.ts";
 import { syncSummaries } from "./lib/library/summary.ts";
 
 setOwnerId(config.ownerId);
@@ -66,8 +67,10 @@ const bot = createBot(config.botToken, missing, server?.apiRoot);
 reportAiTo(bot.api);
 // The local server goes only after the bot has stopped: stopping confirms the last update through it.
 let stopped = false;
+let stopWatching: (() => void) | undefined;
 const stop = async () => {
   stopped = true; // a stop during startup keeps the bot from starting after it
+  stopWatching?.();
   await bot.stop();
   server?.stop();
 };
@@ -96,6 +99,15 @@ if (!stopped)
           "Syncing the karaoke and summary topics at start failed:",
           error,
         );
+      });
+      // A song made by a script or another session shows up in the karaoke topic too.
+      stopWatching = watchKaraoke(() => {
+        syncKaraoke(bot.api).catch((error) => {
+          console.error(
+            "Syncing the karaoke topic after a change failed:",
+            error,
+          );
+        });
       });
     },
   });
