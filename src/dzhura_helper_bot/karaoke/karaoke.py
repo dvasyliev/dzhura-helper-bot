@@ -38,6 +38,7 @@ from dzhura_helper_bot.karaoke.poster import save_poster  # noqa: E402
 from dzhura_helper_bot.karaoke.lyrics import (
     MATCH_THRESHOLD,
     Line,
+    closeness,
     match_score,
     own_lyrics,
     parse_lrc,
@@ -52,6 +53,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     too_short,
 )  # noqa: E402
 from dzhura_helper_bot.karaoke.render import render  # noqa: E402
+from dzhura_helper_bot.karaoke.repeats import variants  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
@@ -114,21 +116,40 @@ def _fits(plain: str, lines: list[Line], heard: str) -> bool:
     return match_score(plain, heard) >= MATCH_THRESHOLD and not too_short(" ".join(ln["text"] for ln in lines), heard)
 
 
-def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str] | None:
-    """The lines from LRCLIB, else from mychords.net, with the language they are in; None when neither site has lyrics
-    that match what was heard (or both are unreachable)."""
+def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str, str] | None:
+    """The lines closest to what was heard among those of LRCLIB and mychords.net (a text with repeat markers counts
+    once for each way of reading them), with the language they are in and where they came from; None when neither
+    site has lyrics that match what was heard (or both are unreachable). A tie keeps the order: LRCLIB synced, LRCLIB
+    plain, mychords."""
+    candidates: list[tuple[str, str, list[Line]]] = []  # (source, text, lines)
     found = find_lyrics(meta, language)
     if isinstance(found, dict):
-        plain = found.get("plainLyrics") or ""
-        lines = parse_lrc(found["syncedLyrics"]) if found.get("syncedLyrics") else parse_plain(plain)
-        if _fits(plain, lines, heard):
-            return lines, text_language(plain or found.get("syncedLyrics") or "") or language
+        plain, synced = found.get("plainLyrics") or "", found.get("syncedLyrics") or ""
+        if synced:
+            candidates.append(("lrclib synced", plain or synced, parse_lrc(synced)))
+        else:
+            candidates += [(f"lrclib plain, variant {n}", text, parse_plain(text)) for n, text in _readings(plain)]
     text = mychords_lyrics(meta)
     if text:
-        lines = parse_plain(text)
-        if _fits(text, lines, heard):
-            return lines, text_language(text) or language
-    return None
+        candidates += [(f"mychords, variant {n}", text, parse_plain(variant)) for n, variant in _readings(text)]
+    fitting = [(source, text, lines) for source, text, lines in candidates if _fits(text, lines, heard)]
+    if not fitting:
+        return None
+    source, text, lines = max(fitting, key=lambda c: closeness(c[2], heard))  # max keeps the first of equals
+    return lines, text_language(text) or language, source
+
+
+def _readings(text: str) -> list[tuple[int, str]]:
+    """The ways to read the repeats in the text, numbered from 1."""
+    return list(enumerate(variants(text), 1))
+
+
+def own_lines(text: str, heard: str) -> tuple[list[Line], str]:
+    """The owner's text as lines, read the way closest to what was heard, and its source, «own, variant N»."""
+    number, lines = max(
+        ((n, parse_plain(variant)) for n, variant in _readings(text)), key=lambda c: closeness(c[1], heard)
+    )
+    return lines, f"own, variant {number}"
 
 
 class Job(BaseModel):
@@ -230,16 +251,18 @@ def run(job: Job) -> None:
 
     emit({"step": "lyrics"})
     if own:
-        lines = parse_plain(own)
+        lines, source = own_lines(own, heard["text"])
     elif found := matching_lyrics(meta, language, heard["text"]):
-        lines, language = found
+        lines, language, source = found
     else:
+        source = "transcript"
         transcript = "\n".join(heard["lines"])
         lines = parse_plain(transcript)
         if lines:
             emit({"guessed_lyrics": transcript})
     if not lines:
         return emit({"error": "The lyrics are empty."})
+    print(f"lyrics: {source}, closeness {closeness(lines, heard['text']):.2f}", file=sys.stderr)
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)
 

@@ -23,10 +23,11 @@ from dzhura_helper_bot.karaoke.align import (
 )
 from dzhura_helper_bot.karaoke import karaoke as karaoke_module
 from dzhura_helper_bot.karaoke import singers as singers_module
-from dzhura_helper_bot.karaoke.karaoke import find_lyrics, matching_lyrics, place_words
+from dzhura_helper_bot.karaoke.karaoke import find_lyrics, matching_lyrics, own_lines, place_words
 from dzhura_helper_bot.karaoke.countin import count_in, delay
 from dzhura_helper_bot.karaoke.fetch import find_song, outputs, song_name, video_name
 from dzhura_helper_bot.karaoke.lyrics import (
+    closeness,
     same_artist,
     Line,
     match_score,
@@ -433,7 +434,8 @@ def test_matching_lyrics_from_mychords_when_lrclib_has_none(monkeypatch: pytest.
     )
     found = matching_lyrics(KOMETY_META, "ru", HEARD)
     assert found is not None
-    lines, language = found
+    lines, language, source = found
+    assert source == "mychords, variant 1"
     assert [ln["text"] for ln in lines] == ["Комети. Я — ти.", "Наше майбутнє — суцільна чорна діра."]
     assert language == "uk", "the lyrics' language outranks Whisper's guess"
     assert asked == [(["DAMNITSKYI"], "Комети")]
@@ -447,13 +449,56 @@ def test_matching_lyrics_from_mychords_when_lrclib_has_another_song(monkeypatch:
     assert matching_lyrics(KOMETY_META, "uk", HEARD) is not None
 
 
-def test_matching_lyrics_from_lrclib_first(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_matching_lyrics_on_a_tie_lrclib_synced_wins(monkeypatch: pytest.MonkeyPatch) -> None:
     synced = "[00:01.00] Комети. Я — ти.\n[00:04.00] Наше майбутнє — суцільна чорна діра."
     monkeypatch.setattr(karaoke_module, "find_lyrics", lambda *_: {"plainLyrics": KOMETY, "syncedLyrics": synced})
-    monkeypatch.setattr(karaoke_module.mychords, "find_lyrics", not_called)
+    monkeypatch.setattr(karaoke_module.mychords, "find_lyrics", lambda *_: KOMETY)
     found = matching_lyrics(KOMETY_META, "uk", HEARD)
     assert found is not None
-    assert found[0][0]["lrc_start"] == 1.0
+    lines, _, source = found
+    assert lines[0]["lrc_start"] == 1.0
+    assert source == "lrclib synced"
+
+
+def test_closeness_prefers_written_out_repeats() -> None:
+    heard = "раз два раз два три"
+    assert closeness(parse_plain("Раз\nДва\nРаз\nДва\nТри"), heard) > closeness(parse_plain("Раз\nДва\nТри"), heard)
+
+
+def test_matching_lyrics_asks_both_sites_and_takes_the_closer(monkeypatch: pytest.MonkeyPatch) -> None:
+    short = "[00:01.00] Комети. Я — ти."
+    monkeypatch.setattr(
+        karaoke_module, "find_lyrics", lambda *_: {"plainLyrics": "Комети. Я — ти.", "syncedLyrics": short}
+    )
+    monkeypatch.setattr(karaoke_module.mychords, "find_lyrics", lambda *_: KOMETY)
+    lines, _, source = matching_lyrics(KOMETY_META, "uk", HEARD) or ([], "", "")
+    assert len(lines) == 2
+    assert source.startswith("mychords")
+
+
+def test_matching_lyrics_expands_a_marker_the_singer_repeats(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(karaoke_module, "find_lyrics", lambda *_: None)
+    monkeypatch.setattr(
+        karaoke_module.mychords,
+        "find_lyrics",
+        lambda *_: "Комети. Я — ти. x2\nНаше майбутнє — суцільна чорна діра.",
+    )
+    heard = "комети я ти комети я ти наше майбутнє суцільна чорна діра"
+    found = matching_lyrics(KOMETY_META, "uk", heard)
+    assert found is not None
+    lines, _, source = found
+    assert [ln["text"] for ln in lines][:2] == ["Комети. Я — ти.", "Комети. Я — ти."]
+    assert source == "mychords, variant 2"
+
+
+def test_own_lines_take_the_variant_closest_to_what_was_heard() -> None:
+    text = "Комети. Я — ти. x2\nНаше майбутнє — суцільна чорна діра."
+    lines, source = own_lines(text, "комети я ти комети я ти наше майбутнє суцільна чорна діра")
+    assert len(lines) == 3
+    assert source == "own, variant 2"
+    lines, source = own_lines(text, HEARD)
+    assert len(lines) == 2
+    assert source == "own, variant 1"
 
 
 def test_matching_lyrics_none_when_no_site_has_what_was_heard(monkeypatch: pytest.MonkeyPatch) -> None:

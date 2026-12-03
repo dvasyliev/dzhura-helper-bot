@@ -1,5 +1,6 @@
 """Song lyrics: LRCLIB lookup, picking the right version, and checking it matches what is sung."""
 
+import difflib
 import os
 import re
 import sys
@@ -159,3 +160,10 @@ def match_score(lyrics: str, transcript: str) -> float:
 def too_short(lyrics: str, transcript: str) -> bool:
     """Lyrics with far fewer words than were heard: a stub of the song (a chorus only), which match_score passes."""
     return len(re.findall(r"[^\W\d_]+", lyrics)) < SHORT * len(re.findall(r"[^\W\d_]+", transcript))
+
+
+def closeness(lines: list[Line], heard: str) -> float:
+    """0..1: how alike the words of the lines are to the words that were heard, in order, so a text that writes out a
+    repeat the singer sings scores higher than one that leaves it out."""
+    words = [re.findall(r"[^\W\d_]+", text.lower()) for text in (" ".join(ln["text"] for ln in lines), heard)]
+    return difflib.SequenceMatcher(None, words[0], words[1], autojunk=False).ratio()
