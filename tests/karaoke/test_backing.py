@@ -77,6 +77,16 @@ def test_untexted_voice_of_8_s_or_less_stays() -> None:
     assert open_[int(0.5 * 20) : int(7.0 * 20)].all()
 
 
+def test_untexted_voice_either_side_of_a_line_is_not_added_up() -> None:
+    voiced = spans_to_voiced([(2, 7), (9, 14)])  # 5 s each, 10 s together, a line between them
+
+    open_, cut = gate_frames([line(8.0, 8.2)], voiced)
+
+    assert cut == []
+    assert open_[2 * 20 : 7 * 20].all()
+    assert open_[9 * 20 : 14 * 20].all()
+
+
 def test_silent_vocals_give_the_music(tmp_path) -> None:
     vocals, music = write_stems(tmp_path, [])
 

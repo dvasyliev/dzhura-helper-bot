@@ -4,7 +4,7 @@ Every mistake found in a karaoke video once is checked automatically from then o
 
 A new row is added by the [karaoke-review skill](../.claude/skills/karaoke-review/SKILL.md): a mistake that can be measured gets a check in [verify.py](../src/dzhura_helper_bot/karaoke/verify.py) and a test from that song's data; one that only the eye sees goes into the storyboard review's list in [review.md](../src/features/karaoke/review.md).
 
-Where a check runs: **words** (the aligned words and the subtitle file, before the render), **mix** (the music-only mix, `check_mix`, after it is made), **video** (the rendered file), **storyboard** (Claude looks at the frames after the render).
+Where a check runs: **words** (the aligned words and the subtitle file, before the render), **mix** (the music-only mix, `check_mix`, after it is made), **run** (the bot's run only, from the cut runs of `mix_backing`; the `verify` command does not report it), **video** (the rendered file), **storyboard** (Claude looks at the frames after the render).
 
 | Symptom | Check | Runs on | Fix | First found |
 | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | The countdown shows the wrong number of digits | `countdown` | words | none; listed under the video | — |
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |
 | «голос під рядком» (the song's voice left under a line in the music-only mix) | `voice-in-line` | mix | the `backing.py` gate cuts the voice under the lines | ІКОНА |
-| The singer sings a verse that is not in the lyrics | `untexted-voice` | mix | the lyrics choice picks the text that was heard | — |
+| The singer sings a verse that is not in the lyrics | `untexted-voice` | run | the lyrics choice picks the text that was heard; the cut run may be quiet bleed or an effect, not a missing verse (`voiced_frames` is looser than the loudness test of `no-text`) | — |
 | On screen «Приспів», «Пр.:», «x4» as a line, or a marker after a line («Я Адам x2.», «(x2)», «[x2]», «2 р.») | `lyrics-label` | words | `repeats.is_label` drops labels and `strip_end_mark` the markers from the lyrics; the check flags any line that is a label or ends with a marker | TDME, Обійми |
 | Picture and sound have different lengths | `length` | video | none; listed under the video | — |
 | A count-in click falls on the song | `click` | video | none; listed under the video | — |
