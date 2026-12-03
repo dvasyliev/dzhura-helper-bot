@@ -17,6 +17,8 @@ TAIL = 0.2  # seconds after its last word
 MIN_GAP = 1.0  # a gap between two cut spans shorter than this is cut too
 MAX_UNTEXTED = 8.0  # a voice outside the lyrics longer than this is not backing: it is cut and reported
 FADE = 0.15  # seconds of the box that smooths the gate
+# True: the Karaoke version keeps the song's voice where no shown line is sung (and the voiced bracketed backing)
+BACKING_VOCALS = False
 
 
 @dataclass

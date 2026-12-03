@@ -30,7 +30,7 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     spread_crammed,
     voiced_frames,
 )
-from dzhura_helper_bot.karaoke.backing import mix_backing, split_backing  # noqa: E402
+from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, mix_backing, split_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -303,15 +303,20 @@ def run(job: Job) -> None:
         aligned = fixed
         write_song(aligned)
         problems = check_song(work)
-    mix = mix_backing(work, aligned, vocals_wav, music_wav)  # music + the voice the lyrics do not have
-    mix_problems = [
-        *check_mix(work),
-        *(Problem("untexted-voice", s + pause, f"voice with no lyrics for {e - s:.1f} s, cut") for s, e in mix.cut),
-    ]
+    mix = mix_backing(work, aligned, vocals_wav, music_wav) if BACKING_VOCALS else None  # music + the voice kept
+    mix_problems = (
+        [
+            *check_mix(work),
+            *(Problem("untexted-voice", s + pause, f"voice with no lyrics for {e - s:.1f} s, cut") for s, e in mix.cut),
+        ]
+        if mix
+        else []
+    )
+    karaoke_sound = mix.path if mix else music_wav
     names = outputs(meta, job.versions)
     made = render(
         ass_path,
-        [("clip" if vocals else mix.path, os.path.join(work, f"{name}.mp4")) for name, vocals in names],
+        [("clip" if vocals else karaoke_sound, os.path.join(work, f"{name}.mp4")) for name, vocals in names],
         duration,
         count_in=(pause, beats or []),
         widen=widen_filter(meta["width"], meta["height"]),
@@ -322,9 +327,10 @@ def run(job: Job) -> None:
         if with_vocals:
             sound = music_wav  # the clip's own sound has the vocals, so it is checked against the music
         else:
-            sound = mix.path
-            info.append(f"voice kept outside the lines: {mix.kept:.1f} s")
-            mixed = mix_problems
+            sound = karaoke_sound
+            if mix:
+                info.append(f"voice kept outside the lines: {mix.kept:.1f} s")
+                mixed = mix_problems
         video_problems = check_video(os.path.join(work, os.path.basename(full)), sound, pause, beats or [])
         left = sorted([*problems, *mixed, *video_problems], key=lambda p: p.at)
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:

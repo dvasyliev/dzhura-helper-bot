@@ -964,6 +964,7 @@ def test_run_stops_when_no_fix_applies(tmp_path, monkeypatch: pytest.MonkeyPatch
 
 
 def test_run_adds_the_video_checks_to_the_problems_and_the_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(karaoke_module, "BACKING_VOCALS", True)
     from dzhura_helper_bot.karaoke.verify import Problem
 
     hang = Problem("hang", 20.0, "«Раз» stays 4.0 s after it is sung")
@@ -1018,6 +1019,7 @@ def test_run_sends_no_storyboard_event_without_sheets(tmp_path, monkeypatch: pyt
 
 
 def test_run_renders_the_karaoke_version_from_the_backing_mix(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(karaoke_module, "BACKING_VOCALS", True)
     from dzhura_helper_bot.karaoke.verify import Problem
 
     stub = Stubbed(tmp_path, monkeypatch, [[]])
@@ -1046,6 +1048,7 @@ def test_run_hides_the_bracketed_backing_and_keeps_it_in_aligned_json(
     from dzhura_helper_bot.karaoke.backing import split_backing
 
     stub = Stubbed(tmp_path, monkeypatch, [[]])
+    monkeypatch.setattr(karaoke_module, "BACKING_VOCALS", True)
     sung = {"text": "Раз (Раз)", "words": [w("Раз", 10.0, 11.0), w("(Раз)", 11.1, 11.8)], "singer": 1}
     monkeypatch.setattr(karaoke_module, "place_words", lambda *_: [sung])
     mixed: list[list[dict]] = []
@@ -1059,3 +1062,20 @@ def test_run_hides_the_bracketed_backing_and_keeps_it_in_aligned_json(
     assert mixed[0][0]["backing"] == written[0]["backing"], "the mix gets the lines with their backing"
     ((_, shown, *_),) = stub.storyboards
     assert [x["text"] for x in shown[0]["words"]] == ["Раз"]
+
+
+def test_run_renders_the_karaoke_version_from_the_plain_music_by_default(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    mixed: list[object] = []
+    monkeypatch.setattr(karaoke_module, "mix_backing", lambda *_: mixed.append(1) or stub.mix)
+    stub.mix_problems = [Problem("voice-in-line", 12.0, "voice under a line")]
+    stub.run()
+    assert not karaoke_module.BACKING_VOCALS and mixed == [], "the mix is built only when the option is on"
+    assert stub.sounds == ["music.wav"]
+    assert stub.video_checks == [("A - T (Karaoke).mp4", "music.wav")]
+    with open(os.path.join(stub.work, "A - T (Karaoke) - verify.txt"), encoding="utf-8") as f:
+        assert f.read() == "lyrics: own, variant 1\nOK", "no mix line and no mix checks"
