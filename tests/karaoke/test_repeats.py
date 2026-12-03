@@ -43,6 +43,10 @@ def fixture(name: str) -> str:
         "Приспів 2р.",
         "Приспів (2р)",
         "Приспів [x2]",
+        "N.C",
+        "N.C.",
+        "NC",
+        "(N.C.)",
     ],
 )
 def test_is_label(row: str) -> None:
@@ -63,6 +67,7 @@ def test_is_label(row: str) -> None:
         "Обійми мене (2 рази)",
         "Пройшов день",
         "Я Адам x2.",
+        "Nice",
     ],
 )
 def test_is_not_label(row: str) -> None:
