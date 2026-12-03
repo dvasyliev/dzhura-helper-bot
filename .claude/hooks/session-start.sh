@@ -40,6 +40,12 @@ if [ -n "$port" ]; then
   fi
 fi
 
+# In `user` scope the harness skills live in ~/.claude/skills: name the ones this machine lacks.
+if [ "$(jq -r '.skillsScope // empty' .claude/harness.json 2>/dev/null)" = user ]; then
+  missing=$(jq -r '.skills[]?' .claude/harness.json | while read -r skill; do [ -d "$HOME/.claude/skills/$skill" ] || echo "$skill"; done | paste -sd, - | sed 's/,/, /g')
+  [ -n "$missing" ] && echo "- WARNING: harness skills missing on this machine: $missing; run /codebase-harness:update."
+fi
+
 # Count uncommitted changes, so Claude does not overwrite them.
 changed=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')
 echo "- Uncommitted files: $changed. Do not discard or overwrite them."

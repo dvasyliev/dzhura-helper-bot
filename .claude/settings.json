@@ -50,9 +50,28 @@
     ]
   },
   "enabledPlugins": {
-    "superpowers@claude-plugins-official": true
+    "superpowers@claude-plugins-official": true,
+    "context7@claude-plugins-official": true
   },
   "worktree": {
     "baseRef": "head"
+  },
+  "skillOverrides": {
+    "electron": "on",
+    "committing-with-commitlint": "on",
+    "vercel-react-best-practices": "on",
+    "vercel-composition-patterns": "on",
+    "web-design-guidelines": "on",
+    "frontend-design": "on",
+    "shadcn": "on",
+    "nodejs-backend-patterns": "on",
+    "modern-javascript-patterns": "on",
+    "javascript-testing-patterns": "on",
+    "python-anti-patterns": "on",
+    "python-code-style": "on",
+    "python-error-handling": "on",
+    "python-project-structure": "on",
+    "python-resilience": "on",
+    "python-testing-patterns": "on"
   }
 }
