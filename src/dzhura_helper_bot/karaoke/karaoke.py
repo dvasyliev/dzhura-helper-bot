@@ -31,9 +31,9 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     spread_crammed,
     voiced_frames,
 )
-from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, mix_backing, mix_brackets, split_backing  # noqa: E402
+from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, mix_backing, split_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
-from dzhura_helper_bot.karaoke.fetch import fetch, outputs, song_name  # noqa: E402
+from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
 from dzhura_helper_bot.karaoke.listen import listen  # noqa: E402
 from dzhura_helper_bot.karaoke.poster import save_poster  # noqa: E402
@@ -345,18 +345,13 @@ def run(job: Job) -> None:
     )
     karaoke_sound = mix.path if mix else music_wav
     names = outputs(meta, job.versions)
-    # a test version with the bracketed backing heard: checked and kept in the folder, never sent to the bot
-    brackets = mix_brackets(work, split_backing(aligned), vocals_wav, music_wav) if "music" in job.versions else None
-    test = [(brackets, os.path.join(work, f"{song_name(meta)} (Karaoke + Backing).mp4"))] if brackets else []
     made = render(
         ass_path,
-        [("clip" if vocals else karaoke_sound, os.path.join(work, f"{name}.mp4")) for name, vocals in names] + test,
+        [("clip" if vocals else karaoke_sound, os.path.join(work, f"{name}.mp4")) for name, vocals in names],
         duration,
         count_in=(pause, beats or []),
         widen=widen_filter(meta["width"], meta["height"]),
     )
-    if brackets:
-        check_test_version(work, made.pop()[1], brackets, problems, pause, beats or [])
     for k, ((name, with_vocals), (out, full)) in enumerate(zip(names, made, strict=True)):
         info = [f"lyrics: {source}"]
         mixed: list[Problem] = []
@@ -387,20 +382,6 @@ def run(job: Job) -> None:
                 "problems": [str(p) for p in left],
             }
         )
-
-
-def check_test_version(
-    work: str, full: str, sound: str, problems: list[Problem], pause: float, beats: list[float]
-) -> None:
-    """Writes «<video> - verify.txt» for the Karaoke + Backing version: the song's problems, its mix and its video."""
-    video = os.path.join(work, os.path.basename(full))
-    with open(os.path.join(work, "karaoke.ass"), encoding="utf-8") as f:
-        found = [*check_mix(work, os.path.basename(sound)), *check_video(video, sound, pause, beats)]
-        found += check_fill(video, f.read())
-    left = sorted([*problems, *found], key=lambda p: p.at)
-    with open(f"{os.path.splitext(video)[0]} - verify.txt", "w", encoding="utf-8") as f:
-        f.write("\n".join(map(str, left)) if left else "OK")
-    print(f"verify {os.path.basename(video)}: {len(left)} problems", *left, sep="\n", file=sys.stderr)
 
 
 if __name__ == "__main__":

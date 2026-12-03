@@ -1,14 +1,7 @@
 import numpy as np
 import soundfile as sf
 
-from dzhura_helper_bot.karaoke.backing import (
-    FADE,
-    backing_spans,
-    gate_frames,
-    mix_backing,
-    mix_brackets,
-    split_backing,
-)
+from dzhura_helper_bot.karaoke.backing import FADE, backing_spans, gate_frames, mix_backing, split_backing
 
 SR = 44100
 SECONDS = 20
@@ -255,24 +248,3 @@ def test_an_untexted_run_is_not_merged_across_a_backing_span() -> None:
 
     assert cut == []
     assert open_[int(1.0 * 20) : int(12.0 * 20)].all()
-
-
-def test_bracket_mix_has_the_voice_only_over_the_backing(tmp_path) -> None:
-    # Панічка: the second singer's replies in brackets; the voice before the first line and under the lines stays out
-    vocals, music = write_stems(tmp_path, [(0, 20)], constant=True, level=0.5)
-    lines = [with_backing(2.0, 3.0, (3.3, 4.5)), line(6.0, 7.0)]
-
-    path = mix_brackets(str(tmp_path), lines, vocals, music)
-
-    assert path is not None and path.endswith("brackets.wav")
-    gate = (sf.read(path)[0][:, 0] - sf.read(music)[0][:, 0]) / 0.5
-    assert gate[int(3.5 * SR) : int(4.3 * SR)].min() > 0.9
-    assert np.abs(gate[: int(3.1 * SR)]).max() < 1e-3
-    assert np.abs(gate[int(4.7 * SR) :]).max() < 1e-3
-
-
-def test_bracket_mix_is_none_for_a_song_without_backing(tmp_path) -> None:
-    vocals, music = write_stems(tmp_path, [(0, 20)])
-
-    assert mix_brackets(str(tmp_path), [line(2.0, 3.0)], vocals, music) is None
-    assert not (tmp_path / "stems" / "brackets.wav").exists()

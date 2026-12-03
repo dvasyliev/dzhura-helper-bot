@@ -1,5 +1,4 @@
 """The music-only mix with the song's voice kept wherever no lyric line is sung: backing vocals, shouts, intros.
-And the test mix with the voice kept only over the bracketed backing (the «Karaoke + Backing» version).
 
 Parts of a line in round brackets, «Яблуко (Яблуко)», are backing: hidden on screen, and heard in the mix where the voice sings them.
 """
@@ -110,17 +109,6 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
     return list(zip(np.flatnonzero(edges == 1).tolist(), np.flatnonzero(edges == -1).tolist(), strict=True))
 
 
-def _backing_mask(lines: list[dict], frames: int, fps: int) -> np.ndarray:
-    """Frames of the bracket groups, less those on a shown word or within FADE / 2 of one (the smoothing of the gate
-    would leak into the word)."""
-    shown = _mask([(w["start"], w["end"]) for line in lines for w in line["words"]], frames, fps)
-    near = shown.copy()
-    for k in range(1, math.ceil(FADE / 2 * fps) + 1):
-        near[k:] |= shown[:-k]
-        near[:-k] |= shown[k:]
-    return _mask(backing_spans(lines), frames, fps) & ~near
-
-
 def gate_frames(lines: list[dict], voiced: np.ndarray, fps: int = 20) -> tuple[np.ndarray, list[tuple[float, float]]]:
     """Whether the voice stays in each frame, and the (start, end) seconds of each voice cut for being too long.
 
@@ -131,7 +119,13 @@ def gate_frames(lines: list[dict], voiced: np.ndarray, fps: int = 20) -> tuple[n
     a run is not added up across it.
     """
     closed = _closed(lines, len(voiced), fps)
-    backing = _backing_mask(lines, len(voiced), fps)
+    shown = _mask([(w["start"], w["end"]) for line in lines for w in line["words"]], len(voiced), fps)
+    guard = math.ceil(FADE / 2 * fps)
+    near = shown.copy()
+    for k in range(1, guard + 1):
+        near[k:] |= shown[:-k]
+        near[:-k] |= shown[k:]
+    backing = _mask(backing_spans(lines), len(voiced), fps) & ~near
     texted = closed | backing
     open_ = voiced & ~texted
     runs: list[list[int]] = []
@@ -161,39 +155,15 @@ def _smooth(gate: np.ndarray, width: int) -> np.ndarray:
     return np.convolve(padded, np.ones(width) / width, mode="valid")
 
 
-def _write_gated(path: Path, vocals_wav: str, music_wav: str, gate_of) -> np.ndarray:
-    """Writes the music plus the voice where `gate_of(voiced frames)` is true (1/20 s frames), the gate smoothed;
-    returns that gate."""
+def mix_backing(work: str, lines: list[dict], vocals_wav: str, music_wav: str) -> Mix:
+    """Writes <work>/stems/karaoke.wav: the music, plus the voice wherever the lyrics do not have it."""
     info = sf.info(music_wav)
     music, _ = sf.read(music_wav, always_2d=True)
     vocals, _ = sf.read(vocals_wav, always_2d=True)
     vocals = _fit(vocals, len(music))
-    open_ = gate_of(voiced_frames(vocals.mean(axis=1), info.samplerate))
+    open_, cut = gate_frames(lines, voiced_frames(vocals.mean(axis=1), info.samplerate))
     gate = np.repeat(open_, info.samplerate // 20).astype(float)
     gate = _smooth(_fit(gate, len(music)), max(1, round(FADE * info.samplerate)))
-    sf.write(path, music + vocals * gate[:, None], info.samplerate, subtype=info.subtype)
-    return open_
-
-
-def mix_backing(work: str, lines: list[dict], vocals_wav: str, music_wav: str) -> Mix:
-    """Writes <work>/stems/karaoke.wav: the music, plus the voice wherever the lyrics do not have it."""
-    cut: list[tuple[float, float]] = []
-
-    def gate_of(voiced: np.ndarray) -> np.ndarray:
-        open_, found = gate_frames(lines, voiced)
-        cut.extend(found)
-        return open_
-
     path = Path(work) / "stems" / "karaoke.wav"
-    open_ = _write_gated(path, vocals_wav, music_wav, gate_of)
+    sf.write(path, music + vocals * gate[:, None], info.samplerate, subtype=info.subtype)
     return Mix(path=str(path), kept=float(open_.sum()) / 20, cut=cut)
-
-
-def mix_brackets(work: str, lines: list[dict], vocals_wav: str, music_wav: str) -> str | None:
-    """Writes <work>/stems/brackets.wav: the music, plus the voice only where it sings a bracket group (the hidden
-    backing); None for a song with no brackets."""
-    if not backing_spans(lines):
-        return None
-    path = Path(work) / "stems" / "brackets.wav"
-    _write_gated(path, vocals_wav, music_wav, lambda voiced: voiced & _backing_mask(lines, len(voiced), 20))
-    return str(path)

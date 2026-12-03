@@ -351,10 +351,9 @@ def _count_in(work: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"pause": 0.0, "beats": []}
 
 
-def check_mix(work: str, name: str = "karaoke.wav") -> list[Problem]:
-    """A karaoke mix in a song folder's stems (karaoke.wav, brackets.wav): no voice left under a line. Old songs have
-    no mix: nothing to check."""
-    mix = os.path.join(work, "stems", name)
+def check_mix(work: str) -> list[Problem]:
+    """The music-only karaoke mix in a song folder: no voice left under a line. Old songs have no mix: nothing to check."""
+    mix = os.path.join(work, "stems", "karaoke.wav")
     if not os.path.exists(mix):
         return []
     lines = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
