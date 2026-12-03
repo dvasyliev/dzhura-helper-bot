@@ -257,3 +257,30 @@ def test_refine_keeps_every_voice() -> None:
     # Moving the one line of voice 1 would leave it empty: the grouping stays.
     v = np.array([[1.0, 0.0], [1.0, 0.0], [0.9, 0.44]])
     assert refine(v, np.array([0, 0, 1]), 2).tolist() == [0, 0, 1]
+
+
+def blob(centre: list[float], n: int, spread: float, seed: int) -> list[list[float]]:
+    """n voice vectors scattered around one centre."""
+    noise = np.random.default_rng(seed).normal(0, spread, (n, len(centre)))
+    return (np.array(centre) + noise).tolist()
+
+
+def numbered(n: int) -> list[dict]:
+    return [line(f"рядок номер {i}", i * 4, i * 4 + 3) for i in range(n)]
+
+
+def test_two_clearly_different_voices_keep_the_split() -> None:
+    a, b = [1.0] + [0.0] * 15, [0.0] * 15 + [1.0]
+    vectors = blob(a, 5, 0.02, 1) + blob(b, 5, 0.02, 2)
+    assert assign(numbered(10), rows(*vectors), 2) == [0] * 5 + [1] * 5
+
+
+def test_one_voice_split_in_two_is_one_colour() -> None:
+    vectors = blob([1.0] * 64, 12, 0.3, 3)
+    assert assign(numbered(12), rows(*vectors), 2) == [0] * 12
+
+
+def test_one_line_per_voice_keeps_the_split() -> None:
+    # With exactly k lines the silhouette score is undefined, so the check is skipped.
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    assert assign(lines, rows([1, 0], [0.9, 0.1]), 2) == [0, 1]

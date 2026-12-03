@@ -49,7 +49,7 @@ Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, t
 
 ### 🎤 YouTube song → Karaoke
 
-Send a link to a YouTube song and get a karaoke video with the words lighting up as they are sung: music only, with the singer's vocals, or both. A duet gets a colour per singer, counted from the clip's credits (a "Vocalist" line) or Genius; when the bot is not sure, the video is one colour.
+Send a link to a YouTube song and get a karaoke video with the words lighting up as they are sung: music only, with the singer's vocals, or both. A duet gets a colour per singer, counted from the clip's credits (a "Vocalist" line) or Genius; when the bot is not sure, or the voices it splits are not clearly different, the video is one colour.
 
 ### 💻 Mac app
 
