@@ -7,6 +7,8 @@ from typing import TypedDict
 
 import requests
 
+from dzhura_helper_bot.karaoke.repeats import is_label
+
 LRCLIB = "https://lrclib.net/api/search"
 DURATION_TOLERANCE = 10.0
 # Share of lyrics words heard in the Whisper transcript below which the lyrics are taken as another song or version.
@@ -30,17 +32,12 @@ def parse_lrc(lrc: str) -> list[Line]:
     return sorted(lines, key=lambda line: line["lrc_start"] or 0.0)  # always set for LRC lines
 
 
-SECTION = re.compile(
-    r"\(?(приспів|куплет|бридж|програш|припев|chorus|verse|bridge|pre-chorus|intro|outro)( ?\d+)?( ?x ?\d+)?\)?:?", re.I
-)
-
-
 def parse_plain(text: str) -> list[Line]:
-    """Lyrics typed or pasted by the owner: one line per line; labels like «[Приспів]», «Куплет 2:» and numbering are dropped."""
+    """Lyrics typed or pasted by the owner: one line per line; labels like «[Приспів]», «Куплет 2:», tab rows, repeat markers and numbering are dropped."""
     lines: list[Line] = []
     for raw in text.splitlines():
         line = re.sub(r"^\s*\d+[.)]\s*", "", raw).strip()
-        if line and not re.fullmatch(r"\[.*\]", line) and not SECTION.fullmatch(line):
+        if line and not is_label(line):
             lines.append({"text": line, "lrc_start": None})
     return lines
 
