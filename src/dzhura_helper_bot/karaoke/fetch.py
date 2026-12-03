@@ -38,7 +38,16 @@ def song_name(meta: dict) -> str:
 
 def video_name(meta: dict, vocals: bool) -> str:
     """«Coldplay - Yellow (Karaoke)», «Coldplay - Yellow (Vocals)»: the video's file name and title, like the buttons."""
-    return f"{song_name(meta)} ({'Vocals' if vocals else 'Karaoke'})"
+    return f"{song_name(meta)} ({version_label(vocals)})"
+
+
+def version_label(vocals: bool) -> str:
+    return "Vocals" if vocals else "Karaoke"
+
+
+def is_vocals_video(video: str) -> bool:
+    """Whether a video file name («… (Vocals).mp4», «… (Vocals) (HQ).mp4») is the version with the vocals."""
+    return Path(video).stem.removesuffix(" (HQ)").endswith(f"({version_label(True)})")
 
 
 def outputs(meta: dict, versions: list[str]) -> list[tuple[str, bool]]:

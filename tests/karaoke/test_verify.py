@@ -7,6 +7,7 @@ import pytest
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
 from dzhura_helper_bot.karaoke.subtitles import ts
+from dzhura_helper_bot.karaoke import verify as verify_module
 from dzhura_helper_bot.karaoke.verify import (
     Problem,
     check_ass,
@@ -17,6 +18,7 @@ from dzhura_helper_bot.karaoke.verify import (
     check_song,
     check_sync,
     check_voice_in_line,
+    verify,
 )
 
 ASS = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
@@ -238,3 +240,29 @@ def test_check_mix_passes_a_voice_outside_the_lines(tmp_path: Path) -> None:
 def test_verify_without_karaoke_wav_uses_music(tmp_path: Path) -> None:
     (tmp_path / "aligned.json").write_text(json.dumps([line("Раз", 2.0, 4.0)]), encoding="utf-8")
     assert check_mix(str(tmp_path)) == []
+
+
+@pytest.mark.parametrize(
+    ("video", "sound", "reported"),
+    [
+        ("A - T (Karaoke).mp4", "karaoke.wav", ["voice-in-line"]),
+        ("A - T (Karaoke) (HQ).mp4", "karaoke.wav", ["voice-in-line"]),
+        ("A - T (Vocals).mp4", "music.wav", []),
+        ("A - T (Vocals) (HQ).mp4", "music.wav", []),
+        ("A (Vocals) - T (Karaoke).mp4", "karaoke.wav", ["voice-in-line"]),
+    ],
+)
+def test_verify_checks_the_mix_only_for_the_music_version(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, video: str, sound: str, reported: list[str]
+) -> None:
+    work = song_with_mix(tmp_path, (2.0, 4.0))
+    heard: list[str] = []
+
+    def check_video(_video: str, music: str, _pause: float, _clicks: list[float]) -> list[Problem]:
+        heard.append(Path(music).name)
+        return []
+
+    monkeypatch.setattr(verify_module, "check_video", check_video)
+    monkeypatch.setattr(verify_module, "check_song", lambda _work: [])
+    assert [p.check for p in verify(str(work), video)] == reported
+    assert heard == [sound]

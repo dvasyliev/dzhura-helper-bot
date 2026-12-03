@@ -17,6 +17,7 @@ import numpy as np
 
 from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
 from dzhura_helper_bot.karaoke.countin import delay
+from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
 
@@ -316,13 +317,15 @@ def check_song(work: str) -> list[Problem]:
 
 
 def verify(work: str, video: str) -> list[Problem]:
-    """check_song and check_mix, then the rendered video `video` in that folder."""
+    """check_song, then the rendered video `video` in that folder; for the music version, with check_mix."""
     count = _count_in(work)
     stems = os.path.join(work, "stems")
-    mix = os.path.join(stems, "karaoke.wav")  # the video's sound; old songs have only the music
-    music = mix if os.path.exists(mix) else os.path.join(stems, "music.wav")
+    mix = os.path.join(stems, "karaoke.wav")  # the music version's sound; old songs have only the music
+    with_vocals = is_vocals_video(video)  # its sound is the clip's own, checked against the music
+    music = mix if os.path.exists(mix) and not with_vocals else os.path.join(stems, "music.wav")
     video_problems = check_video(os.path.join(work, video), music, count["pause"], count["beats"] or [])
-    return sorted([*check_song(work), *check_mix(work), *video_problems], key=lambda p: p.at)
+    mix_problems = [] if with_vocals else check_mix(work)
+    return sorted([*check_song(work), *mix_problems, *video_problems], key=lambda p: p.at)
 
 
 def main() -> None:
