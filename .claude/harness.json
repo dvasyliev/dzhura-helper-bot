@@ -1,6 +1,6 @@
 {
   "$comment": "Written by the codebase-harness plugin (tasks/apply.mjs). Do not edit; change the answers with /codebase-harness:setup.",
-  "version": "3.0.1",
+  "version": "3.0.3",
   "stacks": [
     "node",
     "python",
