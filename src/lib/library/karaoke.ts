@@ -9,6 +9,13 @@ import type { Version } from "../video/version.ts";
 import { uploads } from "../video/uploads.ts";
 import { bunnyLinks } from "../bunny/stream.ts";
 import { contentsItem, coverUrl } from "./contents.ts";
+import {
+  artistNames,
+  hashtag,
+  LANGUAGES,
+  songLanguage,
+  type Language,
+} from "./karaoke.tags.ts";
 import { withGroup } from "./group.ts";
 import type { Button, Item } from "./reconcile.ts";
 import { LIBRARY_FILE, type LibraryState } from "./state.ts";
@@ -31,6 +38,10 @@ export type Song = {
   files: Partial<
     Record<Version, { file: string; size: number; mtime: number }>
   >;
+  /** Its group in the topic, from the lyrics' letters (the name's without lyrics). */
+  language: Language;
+  /** Each performer's name, from meta.json's artist. */
+  artists: string[];
   /** poster.jpg: the landscape cover the karaoke step makes; a song without one shows its YouTube thumbnail. */
   poster?: { file: string; size: number; mtime: number };
 };
@@ -59,10 +70,14 @@ const DIRS: Dirs = {
 /** The karaoke video's meta.json, as dzhura_helper_bot.karaoke.karaoke writes it. */
 export const KARAOKE_META = z.object({
   id: z.string(),
+  artist: z.string().optional(),
   duration: z.number(),
   width: z.number(),
   height: z.number(),
 });
+
+/** The lyrics lyrics.json keeps, a line each. */
+const LYRICS = z.array(z.object({ text: z.string() }));
 
 /** «S (Karaoke).mp4» → name S, version music; HQ copies and other files don't match. */
 const VIDEO = new RegExp(
@@ -93,7 +108,14 @@ export async function songs(dir: string = DIRS.karaoke): Promise<Song[]> {
       files[version] = { file: full, size: stats.size, mtime: stats.mtimeMs };
     }
     if (Object.keys(files).length === 0) continue;
-    const { id, ...video } = meta;
+    const { id, artist, ...video } = meta;
+    const lyrics = await readJsonOrUndefined(
+      path.join(dir, folder, "lyrics.json"),
+      LYRICS,
+    );
+    const language = songLanguage(
+      lyrics ? lyrics.map((line) => line.text).join(" ") : name,
+    );
     const posterFile = path.join(dir, folder, "poster.jpg");
     const posterStats = await statOrUndefined(posterFile);
     const poster = posterStats && {
@@ -107,6 +129,8 @@ export async function songs(dir: string = DIRS.karaoke): Promise<Song[]> {
       id,
       meta: video,
       files,
+      language,
+      artists: artist ? artistNames(artist) : [],
       ...(poster && { poster }),
     });
   }
@@ -171,24 +195,71 @@ function versionButton(
   return makeButton(song.id, version);
 }
 
-/** The pinned first message: each song's name, a link to its card once posted. */
+/** The songs of each language, in the order of `ordered`; empty groups left out. */
+function byLanguage(ordered: Song[]): { title: string; songs: Song[] }[] {
+  return LANGUAGES.map(({ language, title }) => ({
+    title,
+    songs: ordered.filter((song) => song.language === language),
+  })).filter((group) => group.songs.length > 0);
+}
+
+/** The pinned first message: each song's name under its language, a link to its card once posted. */
 function contents(
   ordered: Song[],
   link: (key: string) => string | undefined,
 ): Item {
-  const lines = ordered.map((song) => {
-    const url = link(`${song.folder}/song`);
-    const name = escape(song.name);
-    return url ? `• <a href="${escape(url)}">${name}</a>` : `• ${name}`;
-  });
+  const lines = byLanguage(ordered).flatMap(({ title, songs }, i) => [
+    ...(i > 0 ? [""] : []),
+    `${title} · ${songs.length}`,
+    ...songs.map((song) => {
+      const url = link(`${song.folder}/song`);
+      const name = escape(song.name);
+      return url ? `• <a href="${escape(url)}">${name}</a>` : `• ${name}`;
+    }),
+  ]);
   return contentsItem(
     `🎤 ${bold("Karaoke")} · ${ordered.length} songs\n`,
     lines,
   );
 }
 
+/** Each artist's hashtag in one form, the first met: «МЕРІ» and «Мері» search the same. */
+function tagForms(all: Song[]): Map<string, string> {
+  const forms = new Map<string, string>();
+  for (const name of all.flatMap((song) => song.artists)) {
+    const tag = hashtag(name);
+    if (tag && !forms.has(tag.toLowerCase())) forms.set(tag.toLowerCase(), tag);
+  }
+  return forms;
+}
+
+/** A song's artists' hashtags, each in its one form. */
+function songTags(song: Song, forms: Map<string, string>): string[] {
+  const tags = song.artists
+    .map((name) => hashtag(name)?.toLowerCase())
+    .filter((tag) => tag !== undefined)
+    .map((tag) => forms.get(tag)!);
+  return [...new Set(tags)];
+}
+
+/** The second pinned message: the artists' hashtags under each language they sing in. */
+function artistsItem(ordered: Song[], forms: Map<string, string>): Item {
+  const groups = byLanguage(ordered).flatMap(({ title, songs }) => {
+    const tags = [...new Set(songs.flatMap((s) => songTags(s, forms)))].sort(
+      (a, b) => a.localeCompare(b),
+    );
+    return tags.length ? [`${title}\n${tags.join(" ")}`] : [];
+  });
+  return {
+    key: "artists",
+    kind: "text",
+    text: [`🏷 ${bold("Artists")}`, ...groups].join("\n\n"),
+    pin: true,
+  };
+}
+
 /**
- * The contents, then per song its card (`<folder>/song`: name and original clip under its cover, a button per
+ * The contents, the artists' tags, then per song its card (`<folder>/song`: name and original clip under its cover, a button per
  * version); no video is posted. Posted songs keep their place, new ones go at the end, oldest first.
  */
 export function karaokeItems(
@@ -207,15 +278,17 @@ export function karaokeItems(
     const [pa, pb] = [place(a), place(b)];
     return pa === pb ? newest(a) - newest(b) : pa < pb ? -1 : 1;
   });
+  const forms = tagForms(ordered);
   const cards = ordered.map((song): Item => {
     const key = `${song.folder}/song`;
-    const text = `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}`;
+    const tags = songTags(song, forms);
+    const text = `🎤 ${bold(escape(song.name))}\nhttps://youtu.be/${song.id}${tags.length ? `\n${tags.join(" ")}` : ""}`;
     const buttons = VERSIONS.map((v) => versionButton(song, v, youtube, bunny));
     return song.poster
       ? { key, kind: "photo", ...song.poster, caption: text, buttons }
       : { key, kind: "text", text, preview: coverUrl(song.id), buttons };
   });
-  return [contents(ordered, link), ...cards];
+  return [contents(ordered, link), artistsItem(ordered, forms), ...cards];
 }
 
 /** Each song had a message per version, then a video slot; now only its card: those messages go. */

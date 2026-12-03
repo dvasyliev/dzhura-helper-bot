@@ -17,18 +17,32 @@ vi.mock("../telegram/owner.ts", () => ({ ownerId: () => 7 }));
 
 const meta = { duration: 10, width: 640, height: 360 };
 
-function song(folder: string, files: Song["files"]): Song {
-  return { folder, name: folder, id: `id-${folder}`, meta, files };
+function song(
+  folder: string,
+  files: Song["files"],
+  more: Partial<Song> = {},
+): Song {
+  return {
+    folder,
+    name: folder,
+    id: `id-${folder}`,
+    meta,
+    files,
+    language: "uk",
+    artists: [],
+    ...more,
+  };
 }
 
 const file = (name: string, mtime = 1) => ({ file: name, size: 5, mtime });
 
 describe("karaokeItems", () => {
-  it("starts with a pinned contents: each song's name, linked to its card once posted", () => {
+  it("starts with a pinned contents: songs grouped by language, each linked to its card once posted", () => {
     const items = karaokeItems(
       [
         song("A & B", { music: file("A (Karaoke).mp4", 1) }),
-        song("C", { vocals: file("C (Vocals).mp4", 2) }),
+        song("C", { vocals: file("C (Vocals).mp4", 2) }, { language: "en" }),
+        song("D", { vocals: file("D (Vocals).mp4", 3) }, { language: "en" }),
       ],
       [],
       {},
@@ -37,8 +51,41 @@ describe("karaokeItems", () => {
     expect(items[0]).toEqual({
       key: "contents",
       kind: "text",
-      text: '🎤 <b>Karaoke</b> · 2 songs\n\n• <a href="https://t.me/c/1/9/3">A &amp; B</a>\n• C',
+      text: '🎤 <b>Karaoke</b> · 3 songs\n\n🇺🇦 <b>Ukrainian</b> · 1\n• <a href="https://t.me/c/1/9/3">A &amp; B</a>\n\n🇬🇧 <b>English</b> · 2\n• C\n• D',
       pin: true,
+    });
+  });
+
+  it("then a pinned message of the artists' tags grouped by language, one form per tag", () => {
+    const items = karaokeItems(
+      [
+        song("A", { music: file("a", 1) }, { artists: ["Шугар", "МЕРІ"] }),
+        song("B", { music: file("b", 2) }, { artists: ["Мері", "Drevo"] }),
+        song(
+          "C",
+          { music: file("c", 3) },
+          { artists: ["Баста"], language: "other" },
+        ),
+      ],
+      [],
+      {},
+    );
+    expect(items[1]).toEqual({
+      key: "artists",
+      kind: "text",
+      text: "🏷 <b>Artists</b>\n\n🇺🇦 <b>Ukrainian</b>\n#Drevo #МЕРІ #Шугар\n\n🌍 <b>Other</b>\n#Баста",
+      pin: true,
+    });
+  });
+
+  it("a card ends with its artists' tags", () => {
+    const [, , card] = karaokeItems(
+      [song("S", { music: file("s") }, { artists: ["Jerry Heil", "YARMAK"] })],
+      [],
+      {},
+    );
+    expect(card).toMatchObject({
+      text: "🎤 <b>S</b>\nhttps://youtu.be/id-S\n#JerryHeil #YARMAK",
     });
   });
 
@@ -53,8 +100,12 @@ describe("karaokeItems", () => {
       [],
       { "Song (Karaoke)": "abc", "Song (Vocals)": "def" },
     );
-    expect(items.map((i) => i.key)).toEqual(["contents", "Song/song"]);
-    expect(items[1]).toEqual({
+    expect(items.map((i) => i.key)).toEqual([
+      "contents",
+      "artists",
+      "Song/song",
+    ]);
+    expect(items[2]).toEqual({
       key: "Song/song",
       kind: "text",
       text: "🎤 <b>Song</b>\nhttps://youtu.be/id-Song",
@@ -68,7 +119,7 @@ describe("karaokeItems", () => {
 
   it("a song with a poster is a photo card: the poster, the same text as its caption, the same buttons", () => {
     const poster = file("/k/Song/poster.jpg", 3);
-    const [, card] = karaokeItems(
+    const [, , card] = karaokeItems(
       [{ ...song("Song", { music: file("Song (Karaoke).mp4") }), poster }],
       [],
       { "Song (Karaoke)": "abc" },
@@ -86,7 +137,7 @@ describe("karaokeItems", () => {
   });
 
   it("a version not made yet gets a button that makes it", () => {
-    const [, card] = karaokeItems(
+    const [, , card] = karaokeItems(
       [song("Song", { music: file("Song (Karaoke).mp4") })],
       [],
       { "Song (Karaoke)": "abc" },
@@ -101,7 +152,7 @@ describe("karaokeItems", () => {
 
   it("a version being made shows ⏳ and its progress on its button", () => {
     setMaking("id-Song", "vocals", "3/7");
-    const [, card] = karaokeItems(
+    const [, , card] = karaokeItems(
       [song("Song", { music: file("Song (Karaoke).mp4") })],
       [],
       { "Song (Karaoke)": "abc" },
@@ -121,8 +172,12 @@ describe("karaokeItems", () => {
       [],
       {},
     );
-    expect(items.map((i) => i.key)).toEqual(["contents", "Song/song"]);
-    expect(items[1]).toMatchObject({
+    expect(items.map((i) => i.key)).toEqual([
+      "contents",
+      "artists",
+      "Song/song",
+    ]);
+    expect(items[2]).toMatchObject({
       buttons: [
         { text: "🎵 Make Karaoke", data: "karaoke:make:id-Song:music" },
         { text: "🎤 Make Vocals", data: "karaoke:make:id-Song:vocals" },
@@ -134,12 +189,16 @@ describe("karaokeItems", () => {
     const a = song("A", { music: file("A (Karaoke).mp4", 5) });
     const b = song("B", { music: file("B (Karaoke).mp4", 3) });
     const c = song("C", { music: file("C (Karaoke).mp4", 1) });
-    const keys = karaokeItems([a, b, c], ["contents", "B/song", "B/video"], {
-      "A (Karaoke)": "a",
-      "B (Karaoke)": "b",
-      "C (Karaoke)": "c",
-    }).map((i) => i.key);
-    expect(keys).toEqual(["contents", "B/song", "C/song", "A/song"]);
+    const keys = karaokeItems(
+      [a, b, c],
+      ["contents", "artists", "B/song", "B/video"],
+      {
+        "A (Karaoke)": "a",
+        "B (Karaoke)": "b",
+        "C (Karaoke)": "c",
+      },
+    ).map((i) => i.key);
+    expect(keys).toEqual(["contents", "artists", "B/song", "C/song", "A/song"]);
   });
 });
 
@@ -182,7 +241,13 @@ describe("songs", () => {
 
     const result = await songs(dir);
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ folder: "X", id: "i1", meta });
+    expect(result[0]).toMatchObject({
+      folder: "X",
+      id: "i1",
+      meta,
+      artists: ["a"],
+      language: "en",
+    });
     expect(Object.keys(result[0]!.files)).toEqual(["music"]);
     expect(result[0]!.poster).toMatchObject({
       file: join(dir, "X/poster.jpg"),
@@ -204,11 +269,21 @@ describe("songs", () => {
     );
     await writeFile(join(dir, "S (abc)/S (Vocals).mp4"), "x");
 
+    await writeFile(
+      join(dir, "S (abc)/lyrics.json"),
+      JSON.stringify([{ text: "Ти будеш моїм", lrc_start: 1 }]),
+    );
+
     const [found] = await songs(dir);
-    expect(found).toMatchObject({ folder: "S (abc)", name: "S" });
+    expect(found).toMatchObject({
+      folder: "S (abc)",
+      name: "S",
+      language: "uk",
+      artists: [],
+    });
     expect(found!.files.vocals?.file).toBe(join(dir, "S (abc)/S (Vocals).mp4"));
     const items = karaokeItems([found!], [], { "S (Vocals)": "v" });
-    expect(items[1]).toMatchObject({
+    expect(items[2]).toMatchObject({
       buttons: [
         expect.anything(),
         { text: "🎤 Vocals", url: "https://youtu.be/v" },
@@ -224,7 +299,7 @@ describe("songs", () => {
       undefined,
       { "S (Vocals)": "https://player.mediadelivery.net/play/7/g" },
     );
-    expect(items[1]).toMatchObject({
+    expect(items[2]).toMatchObject({
       buttons: [
         { text: "🎵 Karaoke", url: "https://youtu.be/k" },
         {
@@ -285,13 +360,13 @@ describe("syncKaraoke", () => {
     expect(api.createForumTopic).toHaveBeenCalledWith(-100, "Karaoke videos", {
       icon_custom_emoji_id: "5382003830487523366",
     });
-    expect(synced?.changed).toEqual(["contents", "S/song"]);
+    expect(synced?.changed).toEqual(["contents", "artists", "S/song"]);
     expect(api.sendVideo).not.toHaveBeenCalled();
     // A second pass links the posted card in the contents.
     expect(api.editMessageText).toHaveBeenCalledWith(
       -100,
       1,
-      expect.stringContaining('/9/2">S</a>'),
+      expect.stringContaining('/9/3">S</a>'),
       expect.anything(),
     );
   });
@@ -316,6 +391,7 @@ describe("syncKaraoke", () => {
             threadId: 9,
             messages: [
               posted("contents", 1, "text"),
+              posted("artists", 6, "text"),
               posted("S/song", 2, "text"),
               posted("S/music", 3, "video"),
               posted("S/vocals", 4, "text"),

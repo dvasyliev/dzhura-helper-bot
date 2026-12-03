@@ -12,6 +12,8 @@ function song(name: string, extra: Partial<Song> = {}): Song {
     id: `id-${name}`,
     meta,
     files: { music: file("m.mp4"), vocals: file("v.mp4") },
+    language: "uk",
+    artists: [],
     ...extra,
   };
 }
