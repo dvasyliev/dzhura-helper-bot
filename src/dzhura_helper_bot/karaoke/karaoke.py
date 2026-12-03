@@ -205,7 +205,7 @@ def run(job: Job) -> None:
     for (name, _), (out, full) in zip(names, made, strict=True):
         problems = verify(work, os.path.basename(full))
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
-            f.write("\n".join(problems) or "OK")
+            f.write("\n".join(map(str, problems)) or "OK")
         print(f"verify {name}: {len(problems)} problems", *problems, sep="\n", file=sys.stderr)
         emit(
             {

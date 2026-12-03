@@ -1,19 +1,23 @@
-"""Checks a finished karaoke against the vocals for the mistakes seen so far; prints each problem with its time.
+"""Checks a karaoke for the mistakes seen so far: the words and subtitles before the render, the video after it.
 
+Each problem has a check id and a time on the video (after the count-in pause).
 Run: uv run python -m dzhura_helper_bot.karaoke.verify "<song folder>" "<video name>.mp4"
 """
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
 from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE
-from dzhura_helper_bot.karaoke.subtitles import DIGITS, MARKER_GAP
+from dzhura_helper_bot.karaoke.countin import delay
+from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
 PROBE_TIMEOUT = 10 * 60
@@ -22,6 +26,20 @@ SILENT_TAIL = 0.5  # a word held this long over silence is stretched past the si
 MISPLACED = 0.4  # no voice this close after a word's start: the word is not where it is sung
 FAST = 6.0  # words per second no one sings
 SYNC = 0.15  # the video's sound may drift this far from the clip's music
+SYNC_REACH = 0.5  # the sound is cut from the same file, so a real offset is small; further is the next bar of the beat
+SLACK = 0.3  # a line may show or hide this much past SHOW_AHEAD and HIDE_AFTER (rounding, fades)
+NO_TEXT = 2.0  # seconds of singing with no line on screen
+
+
+@dataclass
+class Problem:
+    check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
+    # early, no-text, length, click, sound-sync
+    at: float
+    text: str
+
+    def __str__(self) -> str:
+        return f"{_at(self.at)} {self.text}"
 
 
 def _loudness(samples: np.ndarray) -> tuple[np.ndarray, float]:
@@ -34,7 +52,7 @@ def _at(t: float) -> str:
     return f"{int(t // 60)}:{t % 60:05.2f}"
 
 
-def check_words(lines: list[dict], samples: np.ndarray) -> list[str]:
+def check_words(lines: list[dict], samples: np.ndarray) -> list[Problem]:
     """Words held over silence, and words placed where no one sings."""
     rms, loud = _loudness(samples)
     voiced = rms > loud
@@ -44,32 +62,35 @@ def check_words(lines: list[dict], samples: np.ndarray) -> list[str]:
             a, b = int(w["start"] * 20), int(w["end"] * 20)
             silent = int((~voiced[a:b]).sum()) / 20
             if silent >= SILENT_TAIL and silent > (b - a) / 40:
-                problems.append(f"{_at(w['start'])} «{w['text']}» held {silent:.1f} s over silence")
+                problems.append(Problem("silent-word", w["start"], f"«{w['text']}» held {silent:.1f} s over silence"))
             if not voiced[max(0, a - 2) : a + int(MISPLACED * 20)].any():
-                problems.append(f"{_at(w['start'])} «{w['text']}» starts where no one sings")
+                problems.append(Problem("misplaced-word", w["start"], f"«{w['text']}» starts where no one sings"))
     return problems
 
 
-def check_lines(lines: list[dict], lrc: list[dict]) -> list[str]:
+def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
     """Overlapping lines, lines squeezed into too little time, lines far from their LRC timing."""
     problems = []
     for a, b in zip(lines, lines[1:], strict=False):
         if b["words"][0]["start"] < a["words"][-1]["end"] - 0.05:
-            problems.append(f"{_at(b['words'][0]['start'])} «{b['text']}» starts before «{a['text']}» ends")
+            problems.append(
+                Problem("overlap", b["words"][0]["start"], f"«{b['text']}» starts before «{a['text']}» ends")
+            )
     for line in lines:
         span = line["words"][-1]["end"] - line["words"][0]["start"]
         if len(line["words"]) > 2 and len(line["words"]) / max(span, 0.01) > FAST:
-            problems.append(f"{_at(line['words'][0]['start'])} «{line['text']}» squeezed into {span:.1f} s")
+            problems.append(
+                Problem("squeezed", line["words"][0]["start"], f"«{line['text']}» squeezed into {span:.1f} s")
+            )
     if lrc and all(l["lrc_start"] is not None for l in lrc):
         drifts = [a["words"][0]["start"] - l["lrc_start"] for a, l in zip(lines, lrc, strict=True)]
         offset = sorted(drifts)[len(drifts) // 2]
         for i, (line, d) in enumerate(zip(lines, drifts, strict=True)):
+            start = line["words"][0]["start"]
             if abs(d - offset) > MAX_DRIFT:
-                problems.append(
-                    f"{_at(line['words'][0]['start'])} «{line['text']}» {d - offset:+.1f} s from its LRC time"
-                )
+                problems.append(Problem("lrc-drift", start, f"«{line['text']}» {d - offset:+.1f} s from its LRC time"))
             nxt = lrc[i + 1]["lrc_start"] if i + 1 < len(lrc) else None
-            span = line["words"][-1]["end"] - line["words"][0]["start"]
+            span = line["words"][-1]["end"] - start
             before_break = i + 1 < len(lines) and lines[i + 1]["words"][0]["start"] - line["words"][-1]["end"] > BREAK
             if (
                 not before_break
@@ -77,7 +98,7 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[str]:
                 and lrc[i]["lrc_start"] is not None
                 and span < CRAMMED * (nxt - lrc[i]["lrc_start"]) / 2
             ):
-                problems.append(f"{_at(line['words'][0]['start'])} «{line['text']}» much shorter than in the LRC")
+                problems.append(Problem("short-line", start, f"«{line['text']}» much shorter than in the LRC"))
     return problems
 
 
@@ -94,21 +115,73 @@ def _events(ass: str) -> list[tuple[float, float, str, str]]:
     return out
 
 
-def check_ass(ass: str, lines: list[dict]) -> list[str]:
-    """Every countdown bar has all its digits; every line after a pause has its marker."""
+def _lyrics(ass: str) -> list[tuple[float, float, list[tuple[str, float, float]]]]:
+    """Each lyric line's show and hide time and its words' fill times, read from the \\k waits and \\kf fills."""
+    out = []
+    for show, hide, style, text in _events(ass):
+        if style != "Lyric":
+            continue
+        t, words = show, []
+        for tag, centis, word in re.findall(r"\{\\(kf|k)(\d+)\}([^{]*)", text):
+            if tag == "kf":
+                words.append((word.strip(), t, t + int(centis) / 100))
+            t += int(centis) / 100
+        if words:
+            out.append((show, hide, words))
+    return out
+
+
+def check_ass(ass: str, lines: list[dict]) -> list[Problem]:
+    """Every countdown bar has all its digits; every line after a pause has its marker; no line shows up too early
+    or stays too long."""
     events = _events(ass)
     problems = []
-    for start, end, style, _ in events:
-        if style == "Countdown" and "\\clip" in _:
+    for start, end, style, text in events:
+        if style == "Countdown" and "\\clip" in text:
             digits = [e for e in events if e[2] == "Digit" and start - 0.01 <= e[0] < end + 0.5]
             if len(digits) < DIGITS:
-                problems.append(f"{_at(start)} countdown shows {len(digits)} digits, not {DIGITS}")
+                problems.append(Problem("countdown", start, f"countdown shows {len(digits)} digits, not {DIGITS}"))
     markers = [e[1] for e in events if e[2] == "Marker"]
     for prev, line in zip([None, *lines], lines, strict=False):
         start = line["words"][0]["start"]
         gap = start - (prev["words"][-1]["end"] if prev else 0.0)
         if gap >= MARKER_GAP and not any(abs(m - start - 0.05) < 0.1 for m in markers):
-            problems.append(f"{_at(start)} «{line['text']}» after a {gap:.1f} s pause has no marker")
+            problems.append(Problem("marker", start, f"«{line['text']}» after a {gap:.1f} s pause has no marker"))
+    for show, hide, words in _lyrics(ass):
+        text, sung_from, sung_to = " ".join(w[0] for w in words), words[0][1], words[-1][2]
+        if sung_from - show > SHOW_AHEAD + SLACK:
+            problems.append(
+                Problem("early", (show + sung_from) / 2, f"«{text}» shows {sung_from - show:.1f} s before it is sung")
+            )
+        if hide - sung_to > HIDE_AFTER + SLACK:
+            problems.append(
+                Problem("hang", (sung_to + hide) / 2, f"«{text}» stays {hide - sung_to:.1f} s after it is sung")
+            )
+    return problems
+
+
+def check_no_text(ass: str, samples: np.ndarray, pause: float = 0.0) -> list[Problem]:
+    """Stretches where the vocal stem is loud but no line is on screen; `samples` start at the song, after `pause`."""
+    hop = SAMPLE_RATE // 10  # 0.1 s frames
+    n = len(samples) // hop
+    db = 20 * np.log10(np.sqrt((samples[: n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-9)
+    loud = db > max(float(np.percentile(db, 95)) - 18, -60)
+    shown = np.zeros(n, dtype=bool)
+    for show, hide, _ in _lyrics(ass):
+        shown[max(0, int(np.floor((show - pause) * 10))) : max(0, int(np.ceil((hide - pause) * 10)))] = True
+    problems = []
+    i = 0
+    while i < n:
+        if loud[i] and not shown[i]:
+            j = i
+            while j < n and not shown[j] and (loud[j] or (j + 1 < n and loud[j + 1])):  # a 0.1 s dip does not end it
+                j += 1
+            if (j - i) / 10 >= NO_TEXT:
+                problems.append(
+                    Problem("no-text", i / 10 + pause, f"singing for {(j - i) / 10:.1f} s with no line on screen")
+                )
+            i = j
+        i += 1
     return problems
 
 
@@ -144,20 +217,15 @@ def _length(video: str, kind: str) -> float:
     return float(out)
 
 
-def check_video(video: str, music: str, pause: float, clicks: list[float]) -> list[str]:
-    """Picture and sound of equal length, clicks inside the pause, the sound in step with the clip's music."""
+def check_sync(sound: np.ndarray, music: np.ndarray, pause: float, sr: int = 11025) -> list[Problem]:
+    """The video's sound (from the song's start) in step with the clip's music, every 30 s."""
     import librosa
 
+    hop = 256
+    got = librosa.onset.onset_strength(y=sound, sr=sr, hop_length=hop)
+    want = librosa.onset.onset_strength(y=music, sr=sr, hop_length=hop)
+    fps, reach = sr / hop, int(SYNC_REACH * sr / hop)
     problems = []
-    v, a = _length(video, "v"), _length(video, "a")
-    if abs(v - a) > 0.2:
-        problems.append(f"picture {v:.1f} s, sound {a:.1f} s")
-    if clicks and clicks[-1] + 0.05 > pause:
-        problems.append(f"{_at(clicks[-1])} a count-in click falls on the song (it starts at {_at(pause)})")
-    sr, hop = 11025, 256
-    got = librosa.onset.onset_strength(y=_decode(video, sr, pause), sr=sr, hop_length=hop)
-    want = librosa.onset.onset_strength(y=_decode(music, sr), sr=sr, hop_length=hop)
-    fps, reach = sr / hop, int(2 * sr / hop)
     for t in range(10, int(len(want) / fps) - 30, 30):
         s, e = int(t * fps), int((t + 20) * fps)
         x = want[s:e] - want[s:e].mean()
@@ -169,42 +237,49 @@ def check_video(video: str, music: str, pause: float, clicks: list[float]) -> li
         if scores:
             lag = max(scores, key=lambda d: scores[d]) / fps
             if abs(lag) > SYNC:
-                problems.append(f"{_at(t + pause)} sound {lag:+.2f} s off the clip's music")
+                problems.append(Problem("sound-sync", t + pause, f"sound {lag:+.2f} s off the clip's music"))
     return problems
 
 
-def verify(song: str, video: str) -> list[str]:
-    from ctc_forced_aligner import load_audio
+def check_video(video: str, music: str, pause: float, clicks: list[float]) -> list[Problem]:
+    """Picture and sound of equal length, clicks inside the pause, the sound in step with the clip's music."""
+    problems = []
+    v, a = _length(video, "v"), _length(video, "a")
+    if abs(v - a) > 0.2:
+        problems.append(Problem("length", min(v, a), f"picture {v:.1f} s, sound {a:.1f} s"))
+    if clicks and clicks[-1] + 0.05 > pause:
+        problems.append(Problem("click", clicks[-1], f"a count-in click falls on the song (it starts at {_at(pause)})"))
+    sr = 11025
+    return [*problems, *check_sync(_decode(video, sr, pause), _decode(music, sr), pause, sr)]
 
-    import torch
 
-    lines = json.loads(Path(song, "aligned.json").read_text(encoding="utf-8"))
-    lrc = json.loads(Path(song, "lyrics.json").read_text(encoding="utf-8"))
-    countin_file = os.path.join(song, "countin.json")
-    count = (
-        json.loads(Path(countin_file).read_text(encoding="utf-8"))
-        if os.path.exists(countin_file)
-        else {"pause": 0.0, "beats": []}
-    )
-    samples = load_audio(os.path.join(song, "stems", "vocals.wav"), torch.float32, "cpu").numpy()
-    ass = Path(song, "karaoke.ass").read_text(encoding="utf-8")
-    shown = [
-        {
-            **l,
-            "words": [
-                {**w, "start": w["start"] + count["pause"], "end": w["end"] + count["pause"]} for w in l["words"]
-            ],
-        }
-        for l in lines
+def _count_in(work: str) -> dict:
+    path = Path(work, "countin.json")
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"pause": 0.0, "beats": []}
+
+
+def check_song(work: str) -> list[Problem]:
+    """The words, lines and subtitles in a song folder, before the render: no video or model needed."""
+    lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
+    lrc = json.loads(Path(work, "lyrics.json").read_text(encoding="utf-8"))
+    pause = _count_in(work)["pause"]
+    samples = _decode(os.path.join(work, "stems", "vocals.wav"), SAMPLE_RATE)
+    ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
+    sung = [*check_words(lines, samples), *check_lines(lines, lrc)]  # in the song's time
+    problems = [
+        *(replace(p, at=p.at + pause) for p in sung),
+        *check_ass(ass, delay(lines, pause)),
+        *check_no_text(ass, samples, pause),
     ]
-    return [
-        *check_words(lines, samples),
-        *check_lines(lines, lrc),
-        *check_ass(ass, shown),
-        *check_video(
-            os.path.join(song, video), os.path.join(song, "stems", "music.wav"), count["pause"], count["beats"] or []
-        ),
-    ]
+    return sorted(problems, key=lambda p: p.at)
+
+
+def verify(work: str, video: str) -> list[Problem]:
+    """check_song, then the rendered video `video` in that folder."""
+    count = _count_in(work)
+    music = os.path.join(work, "stems", "music.wav")
+    video_problems = check_video(os.path.join(work, video), music, count["pause"], count["beats"] or [])
+    return sorted([*check_song(work), *video_problems], key=lambda p: p.at)
 
 
 def main() -> None:
@@ -213,7 +288,7 @@ def main() -> None:
     parser.add_argument("video", help="the karaoke video's file name in that folder")
     args = parser.parse_args()
     problems = verify(args.song, args.video)
-    print("\n".join(problems) or "OK", file=sys.stderr)
+    print("\n".join(map(str, problems)) or "OK", file=sys.stderr)
     sys.exit(1 if problems else 0)
 
 

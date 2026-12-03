@@ -587,27 +587,27 @@ def test_verify_catches_session_mistakes() -> None:
     voice[16000 : 16000 * 3] = 0.3  # sung at 1-3 s
     voice[16000 * 15 :] = 0.3  # the next verse at 15 s
     stretched = [{"text": "redemption", "words": [{"text": "redemption", "start": 2.0, "end": 14.0}]}]
-    assert any("over silence" in p for p in check_words(stretched, voice))
+    assert any("over silence" in str(p) for p in check_words(stretched, voice))
     lost = [{"text": "Hmm", "words": [{"text": "Hmm", "start": 6.0, "end": 7.0}]}]
-    assert any("no one sings" in p for p in check_words(lost, voice))
+    assert any("no one sings" in str(p) for p in check_words(lost, voice))
 
     overlap = [
         {"text": "A", "words": [{"text": "A", "start": 1.0, "end": 3.0}]},
         {"text": "B", "words": [{"text": "B", "start": 2.0, "end": 4.0}]},
     ]
-    assert any("starts before" in p for p in check_lines(overlap, []))
+    assert any("starts before" in str(p) for p in check_lines(overlap, []))
     squeezed = [
         {
             "text": "a b c d e f g h i",
             "words": [{"text": x, "start": 1 + k * 0.1, "end": 1.05 + k * 0.1} for k, x in enumerate("abcdefghi")],
         }
     ]
-    assert any("squeezed" in p for p in check_lines(squeezed, []))
+    assert any("squeezed" in str(p) for p in check_lines(squeezed, []))
 
     no_marker = build_ass([{"text": "Раз", "words": [w("Раз", 10.0, 10.5)]}], 1280, 720, "T").replace(
         ",Marker,", ",Other,"
     )
-    assert any("no marker" in p for p in check_ass(no_marker, [{"text": "Раз", "words": [w("Раз", 10.0, 10.5)]}]))
+    assert any("no marker" in str(p) for p in check_ass(no_marker, [{"text": "Раз", "words": [w("Раз", 10.0, 10.5)]}]))
     fine = build_ass([{"text": "Раз", "words": [w("Раз", 10.0, 10.5)]}], 1280, 720, "T")
     assert check_ass(fine, [{"text": "Раз", "words": [w("Раз", 10.0, 10.5)]}]) == []
 

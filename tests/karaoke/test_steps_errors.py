@@ -69,12 +69,12 @@ def test_check_words_clean() -> None:
 
 def test_check_words_held_over_silence() -> None:
     problems = check_words([line("a", (1.0, 5.0))], voice((1.0, 2.0)))
-    assert len(problems) == 1 and "held 3.0 s over silence" in problems[0]
+    assert len(problems) == 1 and "held 3.0 s over silence" in str(problems[0])
 
 
 def test_check_words_starts_where_no_one_sings() -> None:
     problems = check_words([line("a", (6.0, 6.2))], voice((1.0, 2.0)))
-    assert len(problems) == 1 and "starts where no one sings" in problems[0]
+    assert len(problems) == 1 and "starts where no one sings" in str(problems[0])
 
 
 def test_check_lines_clean() -> None:
@@ -84,26 +84,26 @@ def test_check_lines_clean() -> None:
 
 def test_check_lines_overlap() -> None:
     problems = check_lines([line("a", (1.0, 3.0)), line("b", (2.0, 4.0))], [])
-    assert len(problems) == 1 and "starts before" in problems[0]
+    assert len(problems) == 1 and "starts before" in str(problems[0])
 
 
 def test_check_lines_squeezed() -> None:
     problems = check_lines([line("a b c", (1.0, 1.1), (1.1, 1.2), (1.2, 1.3))], [])
-    assert len(problems) == 1 and "squeezed" in problems[0]
+    assert len(problems) == 1 and "squeezed" in str(problems[0])
 
 
 def test_check_lines_far_from_lrc() -> None:
     lines = [line("a", (1.0, 2.0)), line("b", (3.0, 4.0)), line("c", (15.0, 16.0))]
     lrc = [line("a", lrc=1.0), line("b", lrc=3.0), line("c", lrc=5.0)]
     problems = check_lines(lines, lrc)
-    assert len(problems) == 1 and "«c»" in problems[0] and "from its LRC time" in problems[0]
+    assert len(problems) == 1 and "«c»" in str(problems[0]) and "from its LRC time" in str(problems[0])
 
 
 def test_check_lines_much_shorter_than_lrc() -> None:
     lines = [line("a", (1.0, 1.3)), line("b", (3.0, 4.0))]
     lrc = [line("a", lrc=1.0), line("b", lrc=3.0)]
     problems = check_lines(lines, lrc)
-    assert len(problems) == 1 and "much shorter than in the LRC" in problems[0]
+    assert len(problems) == 1 and "much shorter than in the LRC" in str(problems[0])
 
 
 def test_check_lines_without_lrc_times_skips_the_lrc_checks() -> None:
@@ -122,7 +122,7 @@ def test_check_ass_countdown_missing_digits() -> None:
     ass = ASS + event("0:00:00.00", "0:00:04.00", "Countdown", "{\\clip(0,0,1,1)}")
     ass += event("0:00:00.00", "0:00:01.00", "Digit", "4") + event("0:00:01.00", "0:00:02.00", "Digit", "3")
     problems = check_ass(ass, [])
-    assert problems == ["0:00.00 countdown shows 2 digits, not 4"]
+    assert [str(p) for p in problems] == ["0:00.00 countdown shows 2 digits, not 4"]
 
 
 def test_check_ass_countdown_complete() -> None:
@@ -134,7 +134,7 @@ def test_check_ass_countdown_complete() -> None:
 
 def test_check_ass_missing_marker_after_pause() -> None:
     problems = check_ass(ASS, [line("a", (10.0, 11.0))])
-    assert len(problems) == 1 and "has no marker" in problems[0]
+    assert len(problems) == 1 and "has no marker" in str(problems[0])
 
 
 def test_check_ass_marker_present() -> None:
