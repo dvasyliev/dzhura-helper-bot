@@ -889,6 +889,8 @@ class Stubbed:
         monkeypatch.setattr(karaoke_module, "mix_backing", lambda *_: self.mix)
         monkeypatch.setattr(karaoke_module, "check_mix", lambda _: self.mix_problems)
         monkeypatch.setattr(karaoke_module, "check_video", self.check_video)
+        monkeypatch.setattr(karaoke_module, "check_timing", lambda _work: [])
+        monkeypatch.setattr(karaoke_module, "check_fill", lambda _video, _ass: [])
         monkeypatch.setattr(karaoke_module, "storyboard", self.storyboard)
         monkeypatch.setattr(karaoke_module, "emit", self.events.append)
 

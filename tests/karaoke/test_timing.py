@@ -1,0 +1,91 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from dzhura_helper_bot.karaoke import timing
+from dzhura_helper_bot.karaoke.subtitles import build_ass
+from dzhura_helper_bot.karaoke.timing import fill_times, marks
+
+
+def song(shift: float = 0.0) -> list[dict]:
+    words = [("Раз", 1.0, 1.6), ("два", 1.8, 2.4), ("три", 2.6, 3.2)]
+    ws = [{"text": t, "start": s + shift, "end": e + shift} for t, s, e in words]
+    return [{"text": "Раз два три", "words": ws}]
+
+
+def render(tmp_path: Path, ass: str) -> str:
+    (tmp_path / "karaoke.ass").write_text(ass, encoding="utf-8")
+    video = str(tmp_path / "clip.mp4")
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:d=5", "-vf", "ass=karaoke.ass", video],
+        cwd=tmp_path,
+        check=True,
+        timeout=60,
+    )
+    return video
+
+
+def test_fill_runs_on_time_on_a_rendered_clip(tmp_path: Path) -> None:
+    ass = build_ass(song(), 640, 360, "T")
+    times = fill_times(render(tmp_path, ass), ass)
+    assert [t[0] for t in times] == ["Раз", "два", "три"]
+    assert all(start is not None and end is not None for _, _, start, end in times)
+    assert all(abs(start) < 0.3 and abs(end) < 0.3 for _, _, start, end in times)  # type: ignore[arg-type]
+
+
+def test_fill_shows_a_clip_rendered_from_shifted_words(tmp_path: Path) -> None:
+    video = render(tmp_path, build_ass(song(0.6), 640, 360, "T"))
+    times = fill_times(video, build_ass(song(), 640, 360, "T"))
+    assert all(start is not None and start > 0.4 for _, _, start, _ in times)
+
+
+def folder(tmp_path: Path, language: str = "uk") -> Path:
+    (tmp_path / "listen.json").write_text(json.dumps({"language": language}), encoding="utf-8")
+    words = [{"text": t, "start": s, "end": s + 0.4} for t, s in [("Раз", 1.0), ("(о-о)", 1.5), ("два", 2.0)]]
+    (tmp_path / "aligned.json").write_text(json.dumps([{"text": "Раз (о-о) два", "words": words}]), encoding="utf-8")
+    return tmp_path
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    made: list[str] = []
+
+    def second(_wav: str, words: list[str]) -> list[dict]:
+        made.append("second")
+        return [{"i": i, "text": w, "start": float(i), "end": i + 0.5} for i, w in enumerate(words)]
+
+    def heard(_wav: str, _language: str) -> list[dict]:
+        made.append("heard")
+        return [{"text": "Раз", "start": 1.0, "end": 1.4}]
+
+    monkeypatch.setattr(timing, "_second", second)
+    monkeypatch.setattr(timing, "_heard", heard)
+    return made
+
+
+def test_marks_align_the_full_lines_and_return_only_the_shown_words(tmp_path: Path, calls: list[str]) -> None:
+    found = marks(str(folder(tmp_path)))
+    assert found is not None
+    second, heard = found
+    assert [w["text"] for w in second] == ["Раз", "два"]
+    assert heard == [{"text": "Раз", "start": 1.0, "end": 1.4}]
+    assert calls == ["heard", "second"]
+
+
+def test_marks_are_reused_while_the_words_stay_the_same(tmp_path: Path, calls: list[str]) -> None:
+    work = folder(tmp_path)
+    first = marks(str(work))
+    assert marks(str(work)) == first
+    assert calls == ["heard", "second"]
+    lines = json.loads((work / "aligned.json").read_text(encoding="utf-8"))
+    lines[0]["words"][2]["text"] = "три"
+    (work / "aligned.json").write_text(json.dumps(lines), encoding="utf-8")
+    marks(str(work))
+    assert calls == ["heard", "second", "second"]
+
+
+def test_marks_skip_a_song_that_is_not_ukrainian(tmp_path: Path, calls: list[str]) -> None:
+    assert marks(str(folder(tmp_path, "en"))) is None
+    assert calls == []

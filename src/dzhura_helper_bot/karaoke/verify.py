@@ -22,6 +22,7 @@ from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
+from dzhura_helper_bot.karaoke.timing import fill_times, marks
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
 PROBE_TIMEOUT = 10 * 60
@@ -32,12 +33,14 @@ SYNC_REACH = 0.5  # the sound is cut from the same file, so a real offset is sma
 SLACK = 0.3  # a line may show or hide this much past SHOW_AHEAD and HIDE_AFTER (rounding, fades)
 NO_TEXT = 2.0  # seconds of singing with no line on screen
 VOICE_IN_LINE = -50.0  # dBFS: the karaoke mix minus the music is quieter than this under a line, or a voice is left
+WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
+MARK_REACH = 4.0  # the same word in another mark further than this is another repeat of it
 
 
 @dataclass
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
-    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label
+    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill
     at: float
     text: str
 
@@ -218,6 +221,50 @@ def check_labels(ass: str) -> list[Problem]:
     return problems
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"[^\w]", "", text.lower())
+
+
+def _nearest(marks: list[dict], text: str, at: float) -> dict | None:
+    near = [m for m in marks if _plain(m["text"]) == _plain(text) and abs(m["start"] - at) < MARK_REACH]
+    return min(near, key=lambda m: abs(m["start"] - at)) if near else None
+
+
+def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: float) -> list[Problem]:
+    """A shown word that starts or ends more than WORD_TIME off both other marks (the second aligner's and Whisper's,
+    in song time), on the same side. Where the two others disagree with each other (a long «у-у-у», an echo) nothing
+    is settled, so nothing is reported."""
+    problems = []
+    for _, _, words in _lyrics(ass):
+        for text, start, end in words:
+            if not _plain(text):
+                continue
+            b, h = _nearest(second, text, start - pause), _nearest(heard, text, start - pause)
+            if b is None or h is None:
+                continue
+            for edge, ours in (("start", start - pause), ("end", end - pause)):
+                db, dh = ours - b[edge], ours - h[edge]
+                if abs(db) > WORD_TIME and abs(dh) > WORD_TIME and db * dh > 0:
+                    lo, hi = sorted((abs(db), abs(dh)))
+                    side = "late" if db > 0 else "early"
+                    problems.append(
+                        Problem("word-time", start, f"«{text}» {edge}s {lo:.1f}–{hi:.1f} s {side} by two other marks")
+                    )
+                    break  # one line per word
+    return problems
+
+
+def check_fill(video: str, ass: str) -> list[Problem]:
+    """A word whose blue fill on the rendered video starts or ends more than WORD_TIME off the subtitles' time."""
+    problems = []
+    for text, at, start, end in fill_times(video, ass):
+        if start is None or end is None:
+            problems.append(Problem("fill", at, f"«{text}» never fills on the video"))
+        elif max(abs(start), abs(end)) > WORD_TIME:
+            problems.append(Problem("fill", at, f"«{text}» fills {start:+.1f} s, ends {end:+.1f} s off its time"))
+    return problems
+
+
 def _decode(path: str, sr: int = 11025, start: float = 0.0) -> np.ndarray:
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-ss", str(start), "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
@@ -324,16 +371,27 @@ def check_song(work: str) -> list[Problem]:
     return sorted(problems, key=lambda p: p.at)
 
 
+def check_timing(work: str) -> list[Problem]:
+    """check_word_times on a song folder, against the marks of timing.marks (cached; a non-Ukrainian song has none)."""
+    found = marks(work)
+    if found is None:
+        return []
+    ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
+    return check_word_times(ass, *found, _count_in(work)["pause"])
+
+
 def verify(work: str, video: str) -> list[Problem]:
-    """check_song, then the rendered video `video` in that folder; for the music version, with check_mix."""
+    """check_song and check_timing, then the rendered video `video` in that folder; for the music version, with
+    check_mix."""
     count = _count_in(work)
     stems = os.path.join(work, "stems")
     mix = os.path.join(stems, "karaoke.wav")  # the music version's sound; old songs have only the music
     with_vocals = is_vocals_video(video)  # its sound is the clip's own, checked against the music
     music = mix if os.path.exists(mix) and not with_vocals else os.path.join(stems, "music.wav")
-    video_problems = check_video(os.path.join(work, video), music, count["pause"], count["beats"] or [])
+    path, ass = os.path.join(work, video), Path(work, "karaoke.ass").read_text(encoding="utf-8")
+    video_problems = [*check_video(path, music, count["pause"], count["beats"] or []), *check_fill(path, ass)]
     mix_problems = [] if with_vocals else check_mix(work)
-    return sorted([*check_song(work), *mix_problems, *video_problems], key=lambda p: p.at)
+    return sorted([*check_song(work), *check_timing(work), *mix_problems, *video_problems], key=lambda p: p.at)
 
 
 def main() -> None:

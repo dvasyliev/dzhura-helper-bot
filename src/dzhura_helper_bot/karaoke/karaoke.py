@@ -58,7 +58,15 @@ from dzhura_helper_bot.karaoke.repeats import variants  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
-from dzhura_helper_bot.karaoke.verify import Problem, check_mix, check_song, check_video, vocals  # noqa: E402
+from dzhura_helper_bot.karaoke.verify import (  # noqa: E402
+    Problem,
+    check_fill,
+    check_mix,
+    check_song,
+    check_timing,
+    check_video,
+    vocals,
+)  # noqa: E402
 from dzhura_helper_bot.shared import mychords  # noqa: E402
 
 UNSUPPORTED = "Only Ukrainian, Russian and English songs are supported."
@@ -303,6 +311,7 @@ def run(job: Job) -> None:
         aligned = fixed
         write_song(aligned)
         problems = check_song(work)
+    problems = sorted([*problems, *check_timing(work)], key=lambda p: p.at)  # two more models: once, after the fixes
     mix = (
         mix_backing(work, split_backing(aligned), vocals_wav, music_wav) if BACKING_VOCALS else None
     )  # music + the voice kept
@@ -333,7 +342,9 @@ def run(job: Job) -> None:
             if mix:
                 info.append(f"voice kept outside the lines: {mix.kept:.1f} s")
                 mixed = mix_problems
-        video_problems = check_video(os.path.join(work, os.path.basename(full)), sound, pause, beats or [])
+        video = os.path.join(work, os.path.basename(full))
+        with open(ass_path, encoding="utf-8") as f:
+            video_problems = [*check_video(video, sound, pause, beats or []), *check_fill(video, f.read())]
         left = sorted([*problems, *mixed, *video_problems], key=lambda p: p.at)
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join([*info, *map(str, left)] if left else [*info, "OK"]))

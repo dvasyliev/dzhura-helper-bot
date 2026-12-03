@@ -1,0 +1,182 @@
+"""Two independent marks for each sung word, to check ours against, and when each word's fill really runs on a video.
+
+The marks: a second forced alignment with a Ukrainian wav2vec2 model (Cyrillic letters, no romanization, unlike the
+MMS model in align.py), and Whisper's word timestamps. Both are cached in <song folder>/marks.json.
+"""
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import cast
+
+import numpy as np
+
+from dzhura_helper_bot.karaoke.backing import split_backing
+from dzhura_helper_bot.karaoke.listen import WHISPER_MODEL
+from dzhura_helper_bot.karaoke.subtitles import text_width
+
+SECOND_MODEL = "robinhad/wav2vec2-xls-r-300m-uk"
+FPS, WIDTH = 10, 480  # the video is read at 10 frames a second, 480 px wide: enough for 0.5 s, cheap to decode
+FILL_TIMEOUT = 10 * 60
+
+
+def _letters(word: str, vocab: set[str]) -> str:
+    return "".join(c for c in word.lower() if c in vocab and c not in "|' ")
+
+
+def _second(vocals_wav: str, words: list[str]) -> list[dict]:
+    """Each word with letters the model knows, with "i", its place in `words`."""
+    import torch
+    from ctc_forced_aligner import generate_emissions, get_spans, load_alignment_model, load_audio, postprocess_results
+    from ctc_forced_aligner.alignment_utils import forced_align, merge_repeats
+
+    model, tokenizer = load_alignment_model("cpu", model_path=SECOND_MODEL, dtype=torch.float32)
+    ids = {k.lower(): v for k, v in tokenizer.get_vocab().items()}
+    emissions, stride = generate_emissions(model, load_audio(vocals_wav, model.dtype, model.device), batch_size=4)
+    ids["<star>"] = emissions.shape[1] - 1  # the column generate_emissions adds for text not in the lyrics
+    kept = [(i, w, _letters(w, set(ids))) for i, w in enumerate(words)]
+    kept = [(i, w, n) for i, w, n in kept if n]
+    tokens = [t for _, _, n in kept for t in ("<star>", " ".join(n))]
+    chunks = [t for _, w, _ in kept for t in ("<star>", w)]
+    idx = [ids[c] for c in " ".join(tokens).split(" ")]
+    path, scores = forced_align(
+        emissions.unsqueeze(0).float().numpy(), np.asarray([idx], dtype=np.int64), blank=tokenizer.pad_token_id
+    )
+    names = {v: k for k, v in ids.items()}
+    segments = merge_repeats(path.squeeze().tolist(), names)
+    spans = get_spans(tokens, segments, names[tokenizer.pad_token_id])
+    return [
+        {"i": i, "text": r["text"], "start": round(r["start"], 2), "end": round(r["end"], 2)}
+        for (i, _, _), r in zip(kept, postprocess_results(chunks, spans, stride, scores), strict=True)
+    ]
+
+
+def _heard(vocals_wav: str, language: str) -> list[dict]:
+    import mlx_whisper
+
+    result = mlx_whisper.transcribe(
+        vocals_wav,
+        path_or_hf_repo=WHISPER_MODEL,
+        word_timestamps=True,
+        condition_on_previous_text=False,
+        language=language,
+        verbose=None,
+    )
+    return [
+        {"text": w["word"].strip(), "start": round(w["start"], 2), "end": round(w["end"], 2)}
+        for s in cast(list[dict], result["segments"])
+        for w in s.get("words", [])
+    ]
+
+
+def marks(work: str) -> tuple[list[dict], list[dict]] | None:
+    """(second aligner's words, Whisper's words) in song time for a Ukrainian song, else None (the model is Ukrainian).
+    The second aligner gets the full lines, backing included, so the echoes do not pull the words; only the shown words
+    (outside brackets) are returned. It is redone when the lyrics' words change; Whisper's only depends on the voice."""
+    if json.loads(Path(work, "listen.json").read_text(encoding="utf-8"))["language"] != "uk":
+        return None
+    vocals_wav = os.path.join(work, "stems", "vocals.wav")
+    lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
+    every = [w for ln in lines for w in ln["words"]]
+    shown = {id(w) for ln in split_backing(lines) for w in ln["words"]}  # the same word objects, backing left out
+    words = [w["text"] for w in every]
+    cache = Path(work, "marks.json")
+    old = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
+    heard = old.get("heard") or _heard(vocals_wav, "uk")
+    second = old["second"] if old.get("words") == words else _second(vocals_wav, words)
+    cache.write_text(json.dumps({"words": words, "second": second, "heard": heard}, ensure_ascii=False), "utf-8")
+    return [w for w in second if id(every[w["i"]]) in shown], heard
+
+
+def _numbers(pattern: str, text: str) -> list[int]:
+    """The integers `pattern`'s groups match in `text`; build_ass always writes them, so a miss is a broken file."""
+    found = re.search(pattern, text)
+    if not found:
+        raise ValueError(f"no {pattern} in the subtitles")
+    return [int(g) for g in found.groups()]
+
+
+def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float]]:
+    """Each shown word: (text, left x, right x, baseline y, font size, when the fill should pass 10% and 90% of it),
+    in the ASS's own pixels. \\kf sweeps the word with its trailing space, so 90% of the glyphs is reached earlier."""
+    font = _numbers(r"Style: Lyric,[^,]*,(\d+)", ass)[0]
+    out = []
+    for row in ass.splitlines():
+        if not row.startswith("Dialogue:") or ",Lyric," not in row:
+            continue
+        parts = row.split(",", 9)
+        h, m, s = parts[1].split(":")
+        t = int(h) * 3600 + int(m) * 60 + float(s)
+        cx, y = _numbers(r"\\pos\((\d+),(\d+)\)", parts[9])
+        fs = re.search(r"\\fs(\d+)", parts[9])
+        size = int(fs.group(1)) if fs else font
+        pieces = []
+        for tag, centis, text in re.findall(r"\{[^}]*?\\(kf|k)(\d+)[^}]*\}([^{]*)", parts[9]):
+            if tag == "kf":
+                pieces.append((text, t, int(centis) / 100))
+            t += int(centis) / 100
+        x = cx - text_width("".join(p[0] for p in pieces), size) / 2
+        for text, start, d in pieces:
+            full, glyphs = text_width(text, size), text_width(text.rstrip(), size)
+            if text.strip():
+                out.append(
+                    (
+                        text.strip(),
+                        x,
+                        x + glyphs,
+                        y,
+                        size,
+                        start + d * 0.1 * glyphs / full,
+                        start + d * 0.9 * glyphs / full,
+                    )
+                )
+            x += full
+    return out
+
+
+def fill_times(video: str, ass: str) -> list[tuple[str, float, float | None, float | None]]:
+    """(word, when its fill should start, how much later it starts and ends on the video or None if never). Read from
+    the colour of the word's glyphs in the frames: the share of sung blue among them passing 10% and 90%."""
+    boxes = _boxes(ass)
+    if not boxes:
+        return []
+    play_w = _numbers(r"PlayResX: (\d+)", ass)[0]
+    play_h = _numbers(r"PlayResY: (\d+)", ass)[0]
+    sc = WIDTH / play_w
+    height = round(play_h * sc / 2) * 2
+    top = max(0, int(min(y - size for _, _, _, y, size, _, _ in boxes) * sc))
+    bottom = min(height, int(max(y for _, _, _, y, _, _, _ in boxes) * sc) + 1)
+    raw = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            video,
+            "-vf",
+            f"fps={FPS},scale={WIDTH}:{height},crop={WIDTH}:{bottom - top}:0:{top}",
+        ]
+        + ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True,
+        check=True,
+        timeout=FILL_TIMEOUT,
+    ).stdout
+    frames = np.frombuffer(raw, np.uint8).reshape(-1, bottom - top, WIDTH, 3)
+    out = []
+    for text, x0, x1, y, size, at10, at90 in boxes:
+        i0 = max(0, int((at10 - 1) * FPS))
+        rows = slice(int((y - size * 0.75) * sc) - top, int((y - size * 0.1) * sc) - top)
+        box = frames[i0 : int((at90 + 2) * FPS), rows, int(x0 * sc) : int(x1 * sc) + 1].astype(np.int16)
+        r, g, b = box[..., 0], box[..., 1], box[..., 2]
+        blue = (b > 150) & (b - r > 90) & (g > 90) & (g < 190)  # SUNG #1E90E0 and its anti-aliased edge
+        white = (r > 170) & (g > 170) & (b > 170)
+        share = blue.sum(axis=(1, 2)) / np.maximum((blue | white).sum(axis=(1, 2)), 1)
+
+        def passes(level: float, want: float) -> float | None:
+            hits = np.nonzero(share >= level)[0]
+            return None if not len(hits) else (i0 + hits[0]) / FPS - want
+
+        out.append((text, at10, passes(0.1, at10), passes(0.9, at90)))
+    return out

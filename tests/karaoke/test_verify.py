@@ -18,6 +18,7 @@ from dzhura_helper_bot.karaoke.verify import (
     check_song,
     check_sync,
     check_voice_in_line,
+    check_word_times,
     verify,
 )
 
@@ -298,5 +299,39 @@ def test_verify_checks_the_mix_only_for_the_music_version(
 
     monkeypatch.setattr(verify_module, "check_video", check_video)
     monkeypatch.setattr(verify_module, "check_song", lambda _work: [])
+    monkeypatch.setattr(verify_module, "check_timing", lambda _work: [])
+    monkeypatch.setattr(verify_module, "check_fill", lambda _video, _ass: [])
+    (work / "karaoke.ass").write_text(ASS, encoding="utf-8")
     assert [p.check for p in verify(str(work), video)] == reported
     assert heard == [sound]
+
+
+LATE = json.loads((Path(__file__).parent / "fixtures" / "ikona_late.json").read_text(encoding="utf-8"))
+
+
+def test_word_time_flags_the_words_both_other_marks_put_earlier() -> None:
+    ass = ASS + "\n".join(LATE["events"]) + "\n"
+    problems = check_word_times(ass, LATE["second"], LATE["heard"], 0.0)
+    assert [p.text.split("»")[0] + "»" for p in problems] == ["«Просто»", "«знай»", "«Вона»", "«ікона.»"]
+    assert all(p.check == "word-time" and "late" in p.text for p in problems)
+    assert abs(problems[0].at - 141.46) < 0.01
+
+
+def test_word_time_counts_the_count_in_pause() -> None:
+    ass = ASS + lyric(4.0, 6.0, ("Раз", 5.0, 5.5))  # on the video, after a 2 s pause: 3.0 in the song
+    marks = [{"text": "Раз", "start": 2.0, "end": 2.5}]
+    assert [p.check for p in check_word_times(ass, marks, marks, 2.0)] == ["word-time"]
+    assert check_word_times(ass, [{"text": "Раз", "start": 3.0, "end": 3.5}], marks, 2.0) == []
+
+
+@pytest.mark.parametrize(
+    ("second", "heard"),
+    [
+        ([{"text": "у-у-у", "start": 3.0, "end": 4.0}], [{"text": "у-у-у", "start": 7.0, "end": 8.0}]),  # both sides
+        ([{"text": "у-у-у", "start": 3.0, "end": 4.0}], []),  # Whisper did not hear it
+        ([{"text": "у-у-у", "start": 3.0, "end": 4.0}], [{"text": "у-у-у", "start": 5.2, "end": 6.2}]),  # one agrees
+    ],
+)
+def test_word_time_reports_nothing_the_other_marks_do_not_both_settle(second: list[dict], heard: list[dict]) -> None:
+    ass = ASS + lyric(4.0, 7.0, ("у-у-у", 5.0, 6.0))
+    assert check_word_times(ass, second, heard, 0.0) == []
