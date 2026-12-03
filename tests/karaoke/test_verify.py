@@ -147,22 +147,22 @@ def test_check_song_times_are_on_the_video(tmp_path: Path) -> None:
     assert sorted((p.check, p.at) for p in problems) == [("hang", 10.75), ("misplaced-word", 8.0), ("silent-word", 8.0)]
 
 
-def test_check_song_excuses_backing_and_matches_the_lrc_without_the_dropped_lines(tmp_path: Path) -> None:
+def test_check_song_reads_the_full_lines_and_excuses_the_backing_not_in_the_subtitles(tmp_path: Path) -> None:
     (tmp_path / "stems").mkdir()
     with wave.open(str(tmp_path / "stems" / "vocals.wav"), "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(SAMPLE_RATE)
         f.writeframes((vocals((0.5, 1.5), (5.0, 9.0), seconds=10) * 32767).astype(np.int16).tobytes())
-    lines = [
-        {
-            **line("Раз", 0.5, 1.5),
-            "backing": [{"text": "(Ей", "start": 5.0, "end": 8.0}, {"text": "ой)", "start": 8, "end": 9}],
-        }
-    ]
+    echo = {
+        "text": "(Ей ой)",
+        "singer": 0,
+        "lrc_start": 5.0,
+        "words": [{"text": "(Ей", "start": 5.0, "end": 8.0}, {"text": "ой)", "start": 8, "end": 9}],
+    }
+    lines = [line("Раз", 0.5, 1.5, lrc=0.5), echo]  # aligned.json holds the lines as they were sung, brackets in
     (tmp_path / "aligned.json").write_text(json.dumps(lines), encoding="utf-8")
-    lrc = [line("Раз", 0, 0, lrc=0.5), line("(Ей ой)", 0, 0, lrc=5.0)]  # the all-bracket line is gone from aligned.json
-    (tmp_path / "lyrics.json").write_text(json.dumps(lrc), encoding="utf-8")
+    (tmp_path / "lyrics.json").write_text(json.dumps(lines), encoding="utf-8")
     (tmp_path / "karaoke.ass").write_text(ASS + lyric(0.5, 1.7, ("Раз", 0.5, 1.5)), encoding="utf-8")
     assert check_song(str(tmp_path)) == []
 

@@ -1042,7 +1042,7 @@ def test_run_renders_the_karaoke_version_from_the_backing_mix(tmp_path, monkeypa
         assert f.read() == "lyrics: own, variant 1\nOK", "the mix problems are of the karaoke version only"
 
 
-def test_run_hides_the_bracketed_backing_and_keeps_it_in_aligned_json(
+def test_run_keeps_the_bracketed_backing_in_aligned_json_and_hides_it_on_screen(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from dzhura_helper_bot.karaoke.backing import split_backing
@@ -1056,10 +1056,10 @@ def test_run_hides_the_bracketed_backing_and_keeps_it_in_aligned_json(
     stub.run()
     with open(os.path.join(stub.work, "aligned.json"), encoding="utf-8") as f:
         written = json.load(f)
-    assert written[0]["text"] == "Раз" and [x["text"] for x in written[0]["words"]] == ["Раз"]
-    assert written[0]["backing"] == [{"text": "(Раз)", "start": 11.1, "end": 11.8}]
-    assert split_backing(written) == written, "a rerun that reads aligned.json back changes nothing"
-    assert mixed[0][0]["backing"] == written[0]["backing"], "the mix gets the lines with their backing"
+    assert written[0]["text"] == "Раз (Раз)" and [x["text"] for x in written[0]["words"]] == ["Раз", "(Раз)"]
+    assert "backing" not in written[0], "aligned.json keeps the full lines"
+    assert split_backing(written)[0]["backing"] == [{"text": "(Раз)", "start": 11.1, "end": 11.8}]
+    assert mixed[0][0]["backing"] == split_backing(written)[0]["backing"], "the mix gets the lines with their backing"
     ((_, shown, *_),) = stub.storyboards
     assert [x["text"] for x in shown[0]["words"]] == ["Раз"]
 
@@ -1079,3 +1079,47 @@ def test_run_renders_the_karaoke_version_from_the_plain_music_by_default(
     assert stub.video_checks == [("A - T (Karaoke).mp4", "music.wav")]
     with open(os.path.join(stub.work, "A - T (Karaoke) - verify.txt"), encoding="utf-8") as f:
         assert f.read() == "lyrics: own, variant 1\nOK", "no mix line and no mix checks"
+
+
+def test_run_spreads_the_full_lines_and_hides_the_brackets_only_in_the_subtitles(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dzhura_helper_bot.karaoke.align import SAMPLE_RATE, spread_crammed, voiced_frames
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    squeezed = Problem("squeezed", 10.0, "«Раз» squeezed into 0.3 s")
+    stub = Stubbed(tmp_path, monkeypatch, [[squeezed], []])
+    # a crammed line with its echo in brackets, voiced from 10 to 12 s, then a line sung at 14-15 s
+    sung = [
+        {
+            "text": "Раз два три (Раз два)",
+            "singer": 1,
+            "words": [
+                w("Раз", 10.0, 10.1),
+                w("два", 10.1, 10.2),
+                w("три", 10.2, 10.3),
+                w("(Раз", 11.0, 11.5),
+                w("два)", 11.5, 12.0),
+            ],
+        },
+        {"text": "Чотири", "singer": 1, "words": [w("Чотири", 14.0, 15.0)]},
+    ]
+    samples = np.zeros(16 * SAMPLE_RATE, dtype=np.float32)
+    samples[10 * SAMPLE_RATE : 12 * SAMPLE_RATE] = 0.5
+    samples[14 * SAMPLE_RATE : 15 * SAMPLE_RATE] = 0.5
+    monkeypatch.setattr(karaoke_module, "place_words", lambda *_: json.loads(json.dumps(sung)))
+    monkeypatch.setattr(karaoke_module, "spread_crammed", spread_crammed)
+    monkeypatch.setattr(karaoke_module, "vocals", lambda _: samples)
+    shown_in_ass: list[list[dict]] = []
+    monkeypatch.setattr(karaoke_module, "build_ass", lambda lines, *_: shown_in_ass.append(lines) or "ass")
+
+    stub.run()
+
+    expected = spread_crammed(json.loads(json.dumps(sung)), voiced_frames(samples, SAMPLE_RATE))
+    assert expected[0]["words"][2]["end"] == 10.3, "with the echo counted, the line is not crammed: nothing moves"
+    with open(os.path.join(stub.work, "aligned.json"), encoding="utf-8") as f:
+        written = json.load(f)
+    assert [ln["words"] for ln in written] == [ln["words"] for ln in expected], "timing is done on the full lines"
+    assert written[0]["text"] == "Раз два три (Раз два)"
+    assert [[x["text"] for x in ln["words"]] for ln in shown_in_ass[-1]] == [["Раз", "два", "три"], ["Чотири"]]
+    assert shown_in_ass[-1][0]["words"] == expected[0]["words"][:3]

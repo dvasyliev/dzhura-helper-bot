@@ -272,7 +272,7 @@ def run(job: Job) -> None:
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)
 
-    aligned = split_backing(place_words(work, vocals_wav, lines, language, meta, job.genius_token))
+    aligned = place_words(work, vocals_wav, lines, language, meta, job.genius_token)
 
     emit({"step": "render"})
     title = f"{meta['artist']} — {meta['track']}" if meta["artist"] and meta["track"] else meta["title"]
@@ -285,11 +285,11 @@ def run(job: Job) -> None:
     width, height = wide_size(meta["width"], meta["height"])  # a square clip is made landscape, with blurred sides
 
     def write_song(lines: list[dict]) -> None:
-        """aligned.json (without singers, as place_words leaves it) and the subtitles of `lines`."""
+        """aligned.json (the full lines, without singers as place_words leaves it) and the subtitles of `lines` without their backing."""
         with open(os.path.join(work, "aligned.json"), "w", encoding="utf-8") as f:
             json.dump([{k: v for k, v in ln.items() if k != "singer"} for ln in lines], f, ensure_ascii=False, indent=1)
         with open(ass_path, "w", encoding="utf-8") as f:
-            f.write(build_ass(delay(lines, pause), width, height, title, beats))
+            f.write(build_ass(delay(split_backing(lines), pause), width, height, title, beats))
 
     if job.one_colour:
         for ln in aligned:
@@ -303,7 +303,9 @@ def run(job: Job) -> None:
         aligned = fixed
         write_song(aligned)
         problems = check_song(work)
-    mix = mix_backing(work, aligned, vocals_wav, music_wav) if BACKING_VOCALS else None  # music + the voice kept
+    mix = (
+        mix_backing(work, split_backing(aligned), vocals_wav, music_wav) if BACKING_VOCALS else None
+    )  # music + the voice kept
     mix_problems = (
         [
             *check_mix(work),
@@ -337,7 +339,7 @@ def run(job: Job) -> None:
             f.write("\n".join([*info, *map(str, left)] if left else [*info, "OK"]))
         print(f"verify {name}: {len(left)} problems", *left, sep="\n", file=sys.stderr)
         if k == 0:
-            emit_storyboard(work, os.path.join(work, os.path.basename(full)), aligned, pause, left)
+            emit_storyboard(work, os.path.join(work, os.path.basename(full)), split_backing(aligned), pause, left)
         emit(
             {
                 "video": out,

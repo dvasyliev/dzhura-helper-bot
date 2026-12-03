@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
-from dzhura_helper_bot.karaoke.backing import backing_spans, shown_text
+from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
@@ -296,7 +296,7 @@ def check_mix(work: str) -> list[Problem]:
     mix = os.path.join(work, "stems", "karaoke.wav")
     if not os.path.exists(mix):
         return []
-    lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
+    lines = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
     music = _decode(os.path.join(work, "stems", "music.wav"))
     return check_voice_in_line(lines, _decode(mix), music, 11025, _count_in(work)["pause"])
 
@@ -310,17 +310,16 @@ def check_song(work: str) -> list[Problem]:
     """The words, lines and subtitles in a song folder, before the render: no video or model needed."""
     lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
     lrc = json.loads(Path(work, "lyrics.json").read_text(encoding="utf-8"))
-    if len(lrc) != len(lines):  # a line of nothing but backing has left aligned.json
-        lrc = [l for l in lrc if shown_text(l["text"])]
+    shown = split_backing(lines)  # the subtitles have no backing
     pause = _count_in(work)["pause"]
     samples = vocals(work)
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
     sung = [*check_words(lines, samples), *check_lines(lines, lrc)]  # in the song's time
     problems = [
         *(replace(p, at=p.at + pause) for p in sung),
-        *check_ass(ass, delay(lines, pause)),
+        *check_ass(ass, delay(shown, pause)),
         *check_labels(ass),
-        *check_no_text(ass, samples, pause, backing_spans(lines)),
+        *check_no_text(ass, samples, pause, backing_spans(shown)),
     ]
     return sorted(problems, key=lambda p: p.at)
 
