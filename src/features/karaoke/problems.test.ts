@@ -1,37 +1,9 @@
+import { fakeApi } from "./setup.testing.ts";
 import { describe, expect, it, vi } from "vitest";
 import { syncKaraoke } from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
-import { enableYoutube, karaoke } from "./index.ts";
+import { karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
-
-const fakes = await vi.hoisted(() => import("./index.testing.ts"));
-vi.mock("../../lib/telegram/owner.ts", () => fakes.ownerMock);
-vi.mock("./youtube.ts", () => fakes.youtubeMock);
-vi.mock("../../lib/library/karaoke.ts", async (original) =>
-  fakes.libraryMock(await original()),
-);
-vi.mock("../../lib/jobs/jobs.ts", () => fakes.jobsMock);
-vi.mock("./pipeline.ts", () => fakes.pipelineMock);
-vi.mock("../../lib/video/info.ts", async (original) =>
-  fakes.videoInfoMock(await original()),
-);
-
-enableYoutube({ clientId: "id", clientSecret: "secret", playlistId: "list" });
-
-function fakeApi() {
-  const sendMessage = vi.fn(
-    async (_chat: number, _text: string, _options?: object) => ({
-      message_id: 1,
-    }),
-  );
-  return new Proxy(
-    { sendMessage, editMessageText: vi.fn(async () => true) },
-    {
-      get: (target, name) =>
-        Reflect.get(target, name) ?? vi.fn(async () => true),
-    },
-  );
-}
 
 const video = (problems?: string[]) => ({
   video: "/k/Song/Song (Karaoke).mp4",
@@ -48,7 +20,7 @@ async function runJob(videos: ReturnType<typeof video>[]) {
     changed: [],
     link: () => "https://t.me/c/1/2/3",
   });
-  const api = fakeApi();
+  const api = fakeApi(1);
   await pressButton(karaoke.composer!, api, "karaoke:make:dQw4w9WgXcQ:music");
   await vi.waitFor(() =>
     expect(
