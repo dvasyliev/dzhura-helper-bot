@@ -1,0 +1,93 @@
+"""The music-only mix with the song's voice kept wherever no lyric line is sung: backing vocals, shouts, intros."""
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+from dzhura_helper_bot.karaoke.align import BREAK, voiced_frames
+
+LEAD = 0.6  # seconds before a line's first word where the voice is cut
+TAIL = 0.2  # seconds after its last word
+MIN_GAP = 1.0  # a gap between two cut spans shorter than this is cut too
+MAX_UNTEXTED = 8.0  # a voice outside the lyrics longer than this is not backing: it is cut and reported
+FADE = 0.15  # seconds of the box that smooths the gate
+
+
+@dataclass
+class Mix:
+    path: str
+    kept: float  # seconds of voice left in the mix
+    cut: list[tuple[float, float]]  # voice outside the lyrics cut for being too long (song time)
+
+
+def _closed(lines: list[dict], frames: int, fps: int) -> np.ndarray:
+    """Frames where the voice is cut: around each line, with the gaps shorter than MIN_GAP between lines closed."""
+    spans: list[list[float]] = []
+    for line in sorted(lines, key=lambda l: l["words"][0]["start"]):
+        start, end = line["words"][0]["start"] - LEAD, line["words"][-1]["end"] + TAIL
+        if spans and start - spans[-1][1] < MIN_GAP:
+            spans[-1][1] = max(spans[-1][1], end)
+        else:
+            spans.append([start, end])
+    closed = np.zeros(frames, dtype=bool)
+    for start, end in spans:
+        closed[max(0, math.floor(start * fps)) : math.ceil(end * fps)] = True
+    return closed
+
+
+def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """(first, end) frame of each run of true."""
+    edges = np.diff(np.concatenate([[0], mask.astype(np.int8), [0]]))
+    return list(zip(np.flatnonzero(edges == 1).tolist(), np.flatnonzero(edges == -1).tolist(), strict=True))
+
+
+def gate_frames(lines: list[dict], voiced: np.ndarray, fps: int = 20) -> tuple[np.ndarray, list[tuple[float, float]]]:
+    """Whether the voice stays in each frame, and the (start, end) seconds of each voice cut for being too long.
+
+    The voice goes where a line is sung. Elsewhere it stays, unless one stretch of it, silences up to BREAK
+    included, is longer than MAX_UNTEXTED: that is a verse the lyrics lack, not backing.
+    """
+    closed = _closed(lines, len(voiced), fps)
+    open_ = voiced & ~closed
+    runs: list[list[int]] = []
+    for first, end in _runs(open_):
+        if runs and (first - runs[-1][1]) / fps <= BREAK and not closed[runs[-1][1] : first].any():
+            runs[-1][1] = end
+        else:
+            runs.append([first, end])
+    cut = []
+    for first, end in runs:
+        if (end - first) / fps > MAX_UNTEXTED:
+            open_[first:end] = False
+            cut.append((first / fps, end / fps))
+    return open_, cut
+
+
+def _fit(samples: np.ndarray, length: int) -> np.ndarray:
+    """Padded with silence or trimmed to `length` samples."""
+    if len(samples) >= length:
+        return samples[:length]
+    return np.pad(samples, [(0, length - len(samples))] + [(0, 0)] * (samples.ndim - 1))
+
+
+def _smooth(gate: np.ndarray, width: int) -> np.ndarray:
+    """A box average of `width` samples, so the gate has no step."""
+    padded = np.pad(gate, (width // 2, (width - 1) // 2), mode="edge")
+    return np.convolve(padded, np.ones(width) / width, mode="valid")
+
+
+def mix_backing(work: str, lines: list[dict], vocals_wav: str, music_wav: str) -> Mix:
+    """Writes <work>/stems/karaoke.wav: the music, plus the voice wherever the lyrics do not have it."""
+    info = sf.info(music_wav)
+    music, _ = sf.read(music_wav, always_2d=True)
+    vocals, _ = sf.read(vocals_wav, always_2d=True)
+    vocals = _fit(vocals, len(music))
+    open_, cut = gate_frames(lines, voiced_frames(vocals.mean(axis=1), info.samplerate))
+    gate = np.repeat(open_, info.samplerate // 20).astype(float)
+    gate = _smooth(_fit(gate, len(music)), max(1, round(FADE * info.samplerate)))
+    path = Path(work) / "stems" / "karaoke.wav"
+    sf.write(path, music + vocals * gate[:, None], info.samplerate, subtype=info.subtype)
+    return Mix(path=str(path), kept=float(open_.sum()) / 20, cut=cut)

@@ -29,6 +29,7 @@ dependencies = [
     "pypdfium2>=5.15.2",
     "requests>=2.34.2",
     "scikit-learn>=1.9.1",
+    "soundfile>=0.14.0",
     "spacy>=3.8.18",
     "tenacity>=9.2.1",
     "torch>=2.15.0",
