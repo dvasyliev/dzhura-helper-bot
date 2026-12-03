@@ -1,5 +1,6 @@
 """Word timings for known lyrics on the vocal stem (ctc-forced-aligner, MMS model, romanized text)."""
 
+import math
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -18,6 +19,8 @@ VOICE_GAP = 0.3  # a silence longer than this ends the line's voice
 BREAK = 2.0  # a silence longer than this is a break between verses: a re-aligned line does not reach past it
 MIN_WORD = 0.1  # seconds a word needs at least: a narrower window between neighbours is not re-aligned into
 SAMPLE_RATE = 16000  # ctc-forced-aligner's load_audio
+FAST = 6.0  # words per second no one sings
+MISPLACED = 0.4  # no voice this close after a word's start: the word is not where it is sung
 
 
 def voiced_span(
@@ -123,6 +126,84 @@ def spread(texts: list[str], start: float, end: float) -> list[dict]:
     return words
 
 
+def _pace(line: dict) -> float:
+    """Words a second."""
+    return len(line["words"]) / max(line["words"][-1]["end"] - line["words"][0]["start"], 0.01)
+
+
+def is_squeezed(line: dict) -> bool:
+    """More than two words sung faster than anyone sings."""
+    return len(line["words"]) > 2 and _pace(line) > FAST
+
+
+def is_misplaced(start: float, voiced: np.ndarray) -> bool:
+    """No one sings (as `voiced_frames` gives it) right at or after a word starting at `start` s."""
+    a = int(start * 20)
+    return not voiced[max(0, a - 2) : a + int(MISPLACED * 20)].any()
+
+
+def _crammed(line: dict, voiced: np.ndarray) -> bool:
+    """Squeezed, or with a word where no one sings."""
+    return is_squeezed(line) or any(is_misplaced(w["start"], voiced) for w in line["words"])
+
+
+def _voice_between(lines: list[dict], voiced: np.ndarray, i: int, j: int) -> np.ndarray:
+    """The voiced 1/20 s frames between the end of line i-1 and the start of line j+1."""
+    after = math.ceil(lines[i - 1]["words"][-1]["end"] * 20) if i else 0
+    before = int(lines[j + 1]["words"][0]["start"] * 20) if j + 1 < len(lines) else len(voiced)
+    return np.flatnonzero(voiced[after:before]) + after
+
+
+def _room(lines: list[dict], voiced: np.ndarray, i: int, j: int) -> tuple[int, int, np.ndarray] | None:
+    """Lines i..j, widened towards the slower neighbour until the voice between their neighbours fits their words at
+    FAST a second; None when even the whole song does not."""
+    while True:
+        frames = _voice_between(lines, voiced, i, j)
+        if len(frames) / 20 * FAST >= sum(len(lines[k]["words"]) for k in range(i, j + 1)):
+            return i, j, frames
+        sides = [k for k in (i - 1, j + 1) if 0 <= k < len(lines)]
+        if not sides:
+            return None
+        k = min(sides, key=lambda k: _pace(lines[k]))
+        i, j = min(i, k), max(j, k)
+
+
+def _lay(lines: list[dict], frames: np.ndarray) -> list[dict]:
+    """The lines' words laid one after another over the voiced frames, each by its length."""
+    texts = [w["text"] for line in lines for w in line["words"]]
+    bounds = np.cumsum([0, *map(len, texts)]) / sum(map(len, texts)) * len(frames)
+    k, hi, out = 0, 0, []
+    for line in lines:
+        words = []
+        for w in line["words"]:
+            lo = min(max(int(bounds[k]), hi), len(frames) - 1)  # after the previous word: short words share no frame
+            hi = min(max(int(bounds[k + 1]), lo + 1), len(frames))
+            words.append({**w, "start": round(frames[lo] / 20, 3), "end": round((frames[hi - 1] + 1) / 20, 3)})
+            k += 1
+        out.append({**line, "words": words})
+    return out
+
+
+def spread_crammed(lines: list[dict], voiced: np.ndarray) -> list[dict]:
+    """Each run of lines sung too fast or off the voice (as `voiced_frames` gives it) gets its words laid over the voice
+    between its neighbours, the run widened towards the slower neighbour until that voice has room for them."""
+    out = [dict(l) for l in lines]
+    i = 0
+    while i < len(out):
+        if not _crammed(out[i], voiced):
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(out) and _crammed(out[j + 1], voiced):
+            j += 1
+        room = _room(out, voiced, i, j)
+        if room:
+            i, j, frames = room
+            out[i : j + 1] = _lay(out[i : j + 1], frames)
+        i = j + 1
+    return out
+
+
 @dataclass
 class _Clip:
     """The vocal stem as the aligner sees it: its emissions, tokenizer, frame length and raw samples."""
@@ -179,8 +260,14 @@ def _load_clip(vocals_wav: str, language: str) -> _Clip:
 
 
 def _full_pass(clip: _Clip, lines: list[Line]) -> list[dict]:
-    """All lyrics aligned in one go over the whole clip, cut back into lines."""
-    words = clip.words_in(" ".join(l["text"] for l in lines), 0, clip.frames, "segment")
+    """All lyrics aligned in one go over the clip up to where the voice ends, cut back into lines: given the silence
+    after the song, the aligner stretches the last words over it and puts the ones it cannot place at its end."""
+    sung = np.flatnonzero(voiced_frames(clip.samples, SAMPLE_RATE))
+    last = min(int((sung[-1] + 1) / 20 / clip.frame), clip.frames) if len(sung) else clip.frames
+    text = " ".join(l["text"] for l in lines)
+    words = clip.words_in(text, 0, last, "segment")
+    if words is None and last < clip.frames:  # the voice heard ends too early for the words (a quiet outro)
+        words = clip.words_in(text, 0, clip.frames, "segment")
     if words is None:
         raise ValueError("The lyrics are too long for the clip.")
     aligned, k = [], 0

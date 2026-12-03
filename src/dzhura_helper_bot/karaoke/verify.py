@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE
+from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
 
@@ -23,8 +23,6 @@ from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, 
 PROBE_TIMEOUT = 10 * 60
 HOP = SAMPLE_RATE // 20  # 50 ms frames
 SILENT_TAIL = 0.5  # a word held this long over silence is stretched past the singing
-MISPLACED = 0.4  # no voice this close after a word's start: the word is not where it is sung
-FAST = 6.0  # words per second no one sings
 SYNC = 0.15  # the video's sound may drift this far from the clip's music
 SYNC_REACH = 0.5  # the sound is cut from the same file, so a real offset is small; further is the next bar of the beat
 SLACK = 0.3  # a line may show or hide this much past SHOW_AHEAD and HIDE_AFTER (rounding, fades)
@@ -63,7 +61,7 @@ def check_words(lines: list[dict], samples: np.ndarray) -> list[Problem]:
             silent = int((~voiced[a:b]).sum()) / 20
             if silent >= SILENT_TAIL and silent > (b - a) / 40:
                 problems.append(Problem("silent-word", w["start"], f"«{w['text']}» held {silent:.1f} s over silence"))
-            if not voiced[max(0, a - 2) : a + int(MISPLACED * 20)].any():
+            if is_misplaced(w["start"], voiced):
                 problems.append(Problem("misplaced-word", w["start"], f"«{w['text']}» starts where no one sings"))
     return problems
 
@@ -77,8 +75,8 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
                 Problem("overlap", b["words"][0]["start"], f"«{b['text']}» starts before «{a['text']}» ends")
             )
     for line in lines:
-        span = line["words"][-1]["end"] - line["words"][0]["start"]
-        if len(line["words"]) > 2 and len(line["words"]) / max(span, 0.01) > FAST:
+        if is_squeezed(line):
+            span = line["words"][-1]["end"] - line["words"][0]["start"]
             problems.append(
                 Problem("squeezed", line["words"][0]["start"], f"«{line['text']}» squeezed into {span:.1f} s")
             )
