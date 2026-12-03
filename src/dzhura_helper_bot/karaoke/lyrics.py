@@ -7,7 +7,7 @@ from typing import TypedDict
 
 import requests
 
-from dzhura_helper_bot.karaoke.repeats import is_label
+from dzhura_helper_bot.karaoke.repeats import is_label, strip_end_mark
 
 LRCLIB = "https://lrclib.net/api/search"
 DURATION_TOLERANCE = 10.0
@@ -38,7 +38,7 @@ def parse_plain(text: str) -> list[Line]:
     for raw in text.splitlines():
         line = re.sub(r"^\s*\d+[.)]\s*", "", raw).strip()
         if line and not is_label(line):
-            lines.append({"text": line, "lrc_start": None})
+            lines.append({"text": strip_end_mark(line), "lrc_start": None})
     return lines
 
 

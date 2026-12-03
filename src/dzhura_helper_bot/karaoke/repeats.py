@@ -1,9 +1,15 @@
 """Repeat markers and section labels in plain lyrics («x2», «(2 рази)», «Приспів:», tab rows): what is never sung."""
 
 import re
+from collections.abc import Sequence
 
-# «x2», «х2» (Cyrillic х), «×3», «(2 рази)», «(двічі)», «2 рази»: how many times the line or block is sung.
-MARK = re.compile(r"\(?\s*(?:[xх×]\s*\d+|\d+\s*рази?|двічі|тричі)\s*\)?", re.I)
+_TIMES = r"(?:[xх×]\s*\d+|\d+\s*[xх×])"  # «x2», «х2» (Cyrillic х), «×3», «2x»
+_WORDS = r"(?:\d+\s*рази?|двічі|тричі|twice)"  # «2 рази», «двічі»
+# «x2», «2x», «(2 рази)», «(двічі)», «twice»: how many times the line or block is sung, in all.
+MARK = re.compile(rf"\(?\s*(?:{_TIMES}|{_WORDS})\s*\)?", re.I)
+# At the end of a sung row only the unambiguous forms: «Я Адам x2», «Обійми мене (2 рази)», not «Я бачив тебе двічі».
+_END_MARK = re.compile(rf"\s+(?:\(\s*(?:{_TIMES}|{_WORDS})\s*\)|{_TIMES})\s*$", re.I)
+_CHORUS_LABEL = re.compile(r"[\[(]?(?:приспів|припев|chorus)", re.I)
 
 _LABEL_WORDS = (
     "приспів|припев|куплет|бридж|програш|проигрыш|вступ|вст|кода|соло|аутро|інтро"
@@ -32,3 +38,112 @@ def is_label(row: str) -> bool:
         or _NAMED_LABEL.fullmatch(text)
         or MARK.fullmatch(text)
     )
+
+
+def _times(row: str) -> int:
+    """How many times in all the marker in the row says it is sung (1 without a marker)."""
+    mark = MARK.search(row)
+    if not mark:
+        return 1
+    digits = re.search(r"\d+", mark.group())
+    if digits:
+        return max(1, int(digits.group()))
+    return 3 if "тричі" in mark.group().lower() else 2
+
+
+def _split_end_mark(row: str) -> tuple[str, int]:
+    """A sung row without the marker at its end, and how many times it is sung («Я Адам x2» -> «Я Адам», 2)."""
+    mark = _END_MARK.search(row)
+    return (row[: mark.start()], _times(mark.group())) if mark else (row, 1)
+
+
+def strip_end_mark(row: str) -> str:
+    """The row without a repeat marker at its end («Я Адам x2» -> «Я Адам»); a marker mid-line is text."""
+    return _split_end_mark(row.strip())[0]
+
+
+def _sung(rows: Sequence[str]) -> list[str]:
+    return [row for row in rows if not is_label(row)]
+
+
+def _paragraphs(text: str) -> list[list[str]]:
+    paragraphs: list[list[str]] = [[]]
+    for row in text.splitlines():
+        if row.strip():
+            paragraphs[-1].append(row.strip())
+        elif paragraphs[-1]:
+            paragraphs.append([])
+    return [paragraph for paragraph in paragraphs if paragraph]
+
+
+def _is_chorus_label(row: str) -> bool:
+    return bool(_CHORUS_LABEL.match(row) and is_label(row))
+
+
+def _rows_after(paragraph: list[str], start: int) -> list[str]:
+    """The rows after a label, up to the next label or the end of the paragraph."""
+    rows: list[str] = []
+    for row in paragraph[start:]:
+        if is_label(row):
+            break
+        rows.append(row)
+    return rows
+
+
+def _written(rows: list[str]) -> list[str]:
+    """Sung rows with their end markers written out: «Я Адам x2» -> «Я Адам», «Я Адам»."""
+    out: list[str] = []
+    for row in rows:
+        text, times = _split_end_mark(row)
+        out.extend([text] * times)
+    return out
+
+
+def _chorus(paragraphs: list[list[str]]) -> list[str]:
+    """The lines under the first chorus label that has any."""
+    for paragraph in paragraphs:
+        for i, row in enumerate(paragraph):
+            if _is_chorus_label(row) and (rows := _rows_after(paragraph, i + 1)):
+                return _written(rows)
+    return []
+
+
+def _expand_paragraph(paragraph: list[str], chorus: list[str], previous: list[str], *, by_line: bool) -> list[str]:
+    out: list[str] = []
+    i = 0
+    while i < len(paragraph):
+        row = paragraph[i]
+        i += 1
+        if MARK.fullmatch(row):  # a bare marker repeats what is above it
+            base = _sung(out) or _sung(previous)
+            out.extend((base[-1:] if by_line else base) * (_times(row) - 1))
+        elif is_label(row):
+            under = _rows_after(paragraph, i)
+            block = _written(under) or (chorus if _is_chorus_label(row) else [])
+            out.append(row)
+            out.extend(block * _times(row))
+            i += len(under)
+        else:
+            out.extend(_written([row]))
+    return out
+
+
+def _write_out(text: str, *, by_line: bool) -> str:
+    paragraphs = _paragraphs(text)
+    chorus = _chorus(paragraphs)
+    done: list[list[str]] = []
+    for paragraph in paragraphs:
+        done.append(_expand_paragraph(paragraph, chorus, done[-1] if done else [], by_line=by_line))
+    return "\n\n".join("\n".join(paragraph) for paragraph in done if paragraph)
+
+
+def variants(text: str) -> list[str]:
+    """Readings of lyrics with repeats: as written, then with every marker and bare chorus label written out (a bare
+    marker repeats the paragraph above it, or only the line above it). Distinct; which one is sung is for the caller
+    to judge, from the transcript."""
+    readings = [text]
+    for by_line in (False, True):
+        reading = _write_out(text, by_line=by_line)
+        if reading not in readings and reading.split() != text.split():
+            readings.append(reading)
+    return readings
