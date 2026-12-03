@@ -256,12 +256,17 @@ def _count_in(work: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"pause": 0.0, "beats": []}
 
 
+def vocals(work: str) -> np.ndarray:
+    """The song's vocal stem as the word checks and `voiced_frames` read it."""
+    return _decode(os.path.join(work, "stems", "vocals.wav"), SAMPLE_RATE)
+
+
 def check_song(work: str) -> list[Problem]:
     """The words, lines and subtitles in a song folder, before the render: no video or model needed."""
     lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
     lrc = json.loads(Path(work, "lyrics.json").read_text(encoding="utf-8"))
     pause = _count_in(work)["pause"]
-    samples = _decode(os.path.join(work, "stems", "vocals.wav"), SAMPLE_RATE)
+    samples = vocals(work)
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
     sung = [*check_words(lines, samples), *check_lines(lines, lrc)]  # in the song's time
     problems = [

@@ -718,3 +718,114 @@ def test_words_in_gives_nothing_when_the_window_is_too_short_for_the_text() -> N
     # the aligner crashes the whole process when a window has fewer frames than the text has letters
     clip = _Clip(np.zeros((30, 1), dtype=np.float32), None, 20, "ukr", np.zeros(16000, dtype=np.float32))
     assert clip.words_in("Тисячі людей, ти самотня теж", 0, 30, "edges") is None
+
+
+class Stubbed:
+    """`run` with the heavy steps replaced: what check_song finds comes from `finds`, one list per call."""
+
+    def __init__(self, tmp_path, monkeypatch: pytest.MonkeyPatch, finds: list[list]) -> None:
+        from dzhura_helper_bot.karaoke import separate as separate_module
+
+        self.work = str(tmp_path)
+        self.events: list[dict] = []
+        self.checks = 0
+        self.spreads = 0
+        self.rendered: list[str] = []
+        self.singers_in_ass: list[list[int | None]] = []
+        self.finds = finds
+        self.video_problems: list = []
+        meta = {"artist": "A", "track": "T", "title": "A - T", "duration": 30.0, "width": 1280, "height": 720}
+        monkeypatch.setattr(karaoke_module, "fetch", lambda *_: (self.work, meta))
+        monkeypatch.setattr(karaoke_module, "save_poster", lambda *_: None)
+        monkeypatch.setattr(separate_module, "separate", lambda _: ("vocals.wav", "music.wav"))
+        monkeypatch.setattr(karaoke_module, "listen", lambda *_: {"lines": [], "text": "раз", "language": "uk"})
+        monkeypatch.setattr(karaoke_module, "place_words", self.place_words)
+        monkeypatch.setattr(karaoke_module, "count_in", lambda _: (0.0, None))
+        monkeypatch.setattr(karaoke_module, "build_ass", self.build_ass)
+        monkeypatch.setattr(karaoke_module, "check_song", self.check_song)
+        monkeypatch.setattr(karaoke_module, "vocals", lambda _: np.zeros(16000, dtype=np.float32))
+        monkeypatch.setattr(karaoke_module, "spread_crammed", self.spread_crammed)
+        monkeypatch.setattr(karaoke_module, "render", self.render)
+        monkeypatch.setattr(karaoke_module, "check_video", lambda *_: self.video_problems)
+        monkeypatch.setattr(karaoke_module, "emit", self.events.append)
+
+    def place_words(self, *_) -> list[dict]:
+        return [{"text": "Раз", "words": [w("Раз", 10.0, 11.0)], "singer": 1}]
+
+    def build_ass(self, lines: list[dict], *_) -> str:
+        self.singers_in_ass.append([ln.get("singer") for ln in lines])
+        return "ass " + " ".join(str(ln["words"][0]["start"]) for ln in lines)
+
+    def check_song(self, work: str) -> list:
+        self.checks += 1
+        return self.finds[min(self.checks, len(self.finds)) - 1]
+
+    def spread_crammed(self, lines: list[dict], _voiced) -> list[dict]:
+        self.spreads += 1
+        return [{**ln, "words": [w("Раз", 12.0 + self.spreads, 13.0 + self.spreads)]} for ln in lines]
+
+    def render(self, ass_path: str, outputs: list, *_, **__) -> list[tuple[str, str]]:
+        with open(ass_path, encoding="utf-8") as f:
+            self.rendered.append(f.read())
+        return [(out, out) for _, out in outputs]
+
+    def run(self, **job) -> dict:
+        karaoke_module.run(
+            karaoke_module.Job(url="u", id="x", versions=["music"], data_dir="d", lyrics_text="Раз", **job)
+        )
+        return next(e for e in self.events if "video" in e)
+
+
+def test_run_spreads_crammed_lines_and_checks_again(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    squeezed = Problem("squeezed", 10.0, "«Раз» squeezed into 0.2 s")
+    stub = Stubbed(tmp_path, monkeypatch, [[squeezed], []])
+    video = stub.run()
+    assert stub.spreads == 1 and stub.checks == 2, "one fix, then a check of the fixed song"
+    assert stub.rendered == ["ass 13.0"], "the render is of the fixed lines"
+    with open(os.path.join(stub.work, "aligned.json"), encoding="utf-8") as f:
+        fixed = json.load(f)
+    assert fixed[0]["words"][0]["start"] == 13.0 and "singer" not in fixed[0]
+    assert video["problems"] == []
+
+
+def test_run_fixes_at_most_twice(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    stuck = Problem("misplaced-word", 10.0, "«Раз» starts where no one sings")
+    stub = Stubbed(tmp_path, monkeypatch, [[stuck]])
+    video = stub.run()
+    assert stub.spreads == 2 and stub.checks == 3
+    assert video["problems"] == [str(stuck)], "what the fixes did not cure goes to the video event"
+
+
+def test_run_stops_when_no_fix_applies(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    hang = Problem("hang", 20.0, "«Раз» stays 4.0 s after it is sung")
+    stub = Stubbed(tmp_path, monkeypatch, [[hang]])
+    video = stub.run()
+    assert stub.spreads == 0 and stub.checks == 1
+    assert video["problems"] == [str(hang)]
+
+
+def test_run_adds_the_video_checks_to_the_problems_and_the_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    hang = Problem("hang", 20.0, "«Раз» stays 4.0 s after it is sung")
+    stub = Stubbed(tmp_path, monkeypatch, [[hang]])
+    stub.video_problems = [Problem("length", 5.0, "picture 30.0 s, sound 29.0 s")]
+    video = stub.run()
+    assert video["problems"] == ["0:05.00 picture 30.0 s, sound 29.0 s", "0:20.00 «Раз» stays 4.0 s after it is sung"]
+    with open(os.path.join(stub.work, "A - T (Karaoke) - verify.txt"), encoding="utf-8") as f:
+        assert f.read().splitlines() == video["problems"]
+
+
+def test_run_one_colour_makes_every_singer_0(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.run()
+    assert stub.singers_in_ass == [[1]], "the singers stay as marked by default"
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.run(one_colour=True)
+    assert stub.singers_in_ass == [[0]]

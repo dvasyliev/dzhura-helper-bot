@@ -22,7 +22,13 @@ from pydantic import BaseModel
 warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.karaoke import align as align_module  # noqa: E402
-from dzhura_helper_bot.karaoke.align import ALIGNER_LANGUAGE, align  # noqa: E402
+from dzhura_helper_bot.karaoke.align import (  # noqa: E402
+    ALIGNER_LANGUAGE,
+    SAMPLE_RATE,
+    align,
+    spread_crammed,
+    voiced_frames,
+)
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -47,9 +53,11 @@ from dzhura_helper_bot.karaoke.lyrics import (
 from dzhura_helper_bot.karaoke.render import render  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
-from dzhura_helper_bot.karaoke.verify import verify  # noqa: E402
+from dzhura_helper_bot.karaoke.verify import Problem, check_song, check_video, vocals  # noqa: E402
 
 UNSUPPORTED = "Only Ukrainian, Russian and English songs are supported."
+MAX_FIXES = 2  # rounds of fix and check before the render
+FIXED_BY_SPREADING = {"squeezed", "misplaced-word"}  # check ids spread_crammed repairs
 
 events = sys.stdout
 sys.stdout = sys.stderr  # libraries that print must not mix into the events
@@ -96,6 +104,7 @@ class Job(BaseModel):
     use_transcript: bool = False
     reuse: bool = False
     genius_token: str | None = None  # who sings, for the duet colours; without it the names in the title are used
+    one_colour: bool = False  # every line one singer, when the colours the voices were split into look wrong
 
 
 def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]] | None:
@@ -139,6 +148,15 @@ def place_words(
     elif singers.mark_singers(work, vocals_wav, aligned, meta, token):
         remember(work, "singers", singers_key)
     return aligned
+
+
+def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[dict]:
+    """The lines with the fixes the problems call for (crammed lines spread over the voice); `aligned` itself when no
+    fix applies or none changes anything, so the caller knows to stop."""
+    if not any(p.check in FIXED_BY_SPREADING for p in problems):
+        return aligned
+    fixed = spread_crammed(aligned, voiced_frames(vocals(work), SAMPLE_RATE))
+    return aligned if fixed == aligned else fixed
 
 
 def run(job: Job) -> None:
@@ -192,8 +210,26 @@ def run(job: Job) -> None:
         json.dump({"pause": pause, "beats": beats or []}, f)
     ass_path = os.path.join(work, "karaoke.ass")
     width, height = wide_size(meta["width"], meta["height"])  # a square clip is made landscape, with blurred sides
-    with open(ass_path, "w", encoding="utf-8") as f:
-        f.write(build_ass(delay(aligned, pause), width, height, title, beats))
+
+    def write_song(lines: list[dict]) -> None:
+        """aligned.json (without singers, as place_words leaves it) and the subtitles of `lines`."""
+        with open(os.path.join(work, "aligned.json"), "w", encoding="utf-8") as f:
+            json.dump([{k: v for k, v in ln.items() if k != "singer"} for ln in lines], f, ensure_ascii=False, indent=1)
+        with open(ass_path, "w", encoding="utf-8") as f:
+            f.write(build_ass(delay(lines, pause), width, height, title, beats))
+
+    if job.one_colour:
+        for ln in aligned:
+            ln["singer"] = 0
+    write_song(aligned)
+    problems = check_song(work)
+    for _ in range(MAX_FIXES):
+        fixed = fix_round(work, aligned, problems)
+        if fixed is aligned:
+            break
+        aligned = fixed
+        write_song(aligned)
+        problems = check_song(work)
     names = outputs(meta, job.versions)
     made = render(
         ass_path,
@@ -203,10 +239,13 @@ def run(job: Job) -> None:
         widen=widen_filter(meta["width"], meta["height"]),
     )
     for (name, _), (out, full) in zip(names, made, strict=True):
-        problems = verify(work, os.path.basename(full))
+        left = sorted(
+            [*problems, *check_video(os.path.join(work, os.path.basename(full)), music_wav, pause, beats or [])],
+            key=lambda p: p.at,
+        )
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
-            f.write("\n".join(map(str, problems)) or "OK")
-        print(f"verify {name}: {len(problems)} problems", *problems, sep="\n", file=sys.stderr)
+            f.write("\n".join(map(str, left)) or "OK")
+        print(f"verify {name}: {len(left)} problems", *left, sep="\n", file=sys.stderr)
         emit(
             {
                 "video": out,
@@ -215,6 +254,7 @@ def run(job: Job) -> None:
                 "duration": duration,
                 "width": width,
                 "height": height,
+                "problems": [str(p) for p in left],
             }
         )
 
