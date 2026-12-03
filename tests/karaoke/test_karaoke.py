@@ -899,7 +899,10 @@ class Stubbed:
         monkeypatch.setattr(karaoke_module, "spread_crammed", self.spread_crammed)
         monkeypatch.setattr(karaoke_module, "render", self.render)
         monkeypatch.setattr(karaoke_module, "mix_backing", lambda *_: self.mix)
-        monkeypatch.setattr(karaoke_module, "check_mix", lambda _: self.mix_problems)
+        self.brackets: str | None = None
+        self.mix_checks: list[str] = []
+        monkeypatch.setattr(karaoke_module, "mix_brackets", lambda *_: self.brackets)
+        monkeypatch.setattr(karaoke_module, "check_mix", self.check_mix)
         monkeypatch.setattr(karaoke_module, "check_video", self.check_video)
         monkeypatch.setattr(karaoke_module, "check_timing", lambda _work: [])
         monkeypatch.setattr(karaoke_module, "check_fill", lambda _video, _ass: [])
@@ -932,6 +935,10 @@ class Stubbed:
             raise self.storyboard_error
         self.storyboards.append((video, lines, pause, out_dir, extra))
         return [os.path.join(out_dir, "sheet-01.jpg")] * self.sheets
+
+    def check_mix(self, _work: str, name: str = "karaoke.wav") -> list:
+        self.mix_checks.append(name)
+        return self.mix_problems
 
     def check_video(self, video: str, music: str, *_) -> list:
         self.video_checks.append((os.path.basename(video), music))
@@ -988,6 +995,31 @@ def test_run_adds_the_video_checks_to_the_problems_and_the_file(tmp_path, monkey
     assert video["problems"] == ["0:05.00 picture 30.0 s, sound 29.0 s", "0:20.00 «Раз» stays 4.0 s after it is sung"]
     with open(os.path.join(stub.work, "A - T (Karaoke) - verify.txt"), encoding="utf-8") as f:
         assert f.read().splitlines()[2:] == video["problems"], "after the lyrics and voice lines"
+
+
+def test_run_renders_a_karaoke_backing_test_version_the_bot_does_not_get(tmp_path, monkeypatch) -> None:
+    # Панічка: the second singer's bracketed replies heard, in a file of its own, kept out of the bot until tested
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.brackets = "stems/brackets.wav"
+    stub.run(versions=["music", "vocals"])
+    assert stub.sounds == ["music.wav", "clip", "stems/brackets.wav"]
+    assert [os.path.basename(e["full"]) for e in stub.events if "video" in e] == [
+        "A - T (Karaoke).mp4",
+        "A - T (Vocals).mp4",
+    ]
+    assert ("A - T (Karaoke + Backing).mp4", "stems/brackets.wav") in stub.video_checks
+    assert stub.mix_checks == ["brackets.wav"]
+    assert os.path.exists(os.path.join(stub.work, "A - T (Karaoke + Backing) - verify.txt"))
+
+
+def test_run_renders_no_backing_version_without_backing_or_a_karaoke_version(tmp_path, monkeypatch) -> None:
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.run()
+    assert stub.sounds == ["music.wav"]
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.brackets = "stems/brackets.wav"
+    stub.run(versions=["vocals"])
+    assert stub.sounds == ["clip"]
 
 
 def test_run_one_colour_makes_every_singer_0(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
