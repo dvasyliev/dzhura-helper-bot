@@ -61,6 +61,16 @@ def test_page_lyrics_reads_the_recording() -> None:
     assert page_lyrics(song_page("Комети", "DAMNITSKYI", LYRICS)) == ("Комети", "DAMNITSKYI", LYRICS)
 
 
+def test_page_lyrics_decodes_html_entities() -> None:
+    # Перша дискотека: the site's JSON-LD carries «Сліпий Мс кричить &quot;де ваші руки?&quot;»
+    text = "Сліпий Мс кричить &quot;де ваші руки?&quot; в мікрофон"
+    assert page_lyrics(song_page("Перша дискотека", "Сусіди Стерплять", text)) == (
+        "Перша дискотека",
+        "Сусіди Стерплять",
+        'Сліпий Мс кричить "де ваші руки?" в мікрофон',
+    )
+
+
 def test_page_lyrics_without_a_recording() -> None:
     assert page_lyrics("<html></html>") is None
 

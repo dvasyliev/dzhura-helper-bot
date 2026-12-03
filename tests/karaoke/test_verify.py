@@ -11,6 +11,7 @@ from dzhura_helper_bot.karaoke import verify as verify_module
 from dzhura_helper_bot.karaoke.verify import (
     Problem,
     check_ass,
+    check_entities,
     check_labels,
     check_lines,
     check_mix,
@@ -235,6 +236,17 @@ def test_labels_on_screen() -> None:
         ("lyrics-label", "a label on screen: «Я Адам (2 рази)»"),
     ]
     assert problems[0].at == 1.5
+
+
+def test_html_entities_on_screen() -> None:
+    # Перша дискотека 1:28: «Сліпий Мс кричить &quot;де ваші руки?&quot; в мікрофон»
+    ass = ASS + lyric(
+        1.0, 5.0, ("кричить", 1.5, 2.0), ("&quot;де", 2.0, 2.5), ("руки?&#34;", 2.5, 3.0), ("R&B", 3.0, 3.5)
+    )
+    assert [(p.check, p.at, p.text) for p in check_entities(ass)] == [
+        ("html-entity", 2.0, "HTML code on screen: «&quot;де»"),
+        ("html-entity", 2.5, "HTML code on screen: «руки?&#34;»"),
+    ]
 
 
 def screen_text(text: str) -> str:

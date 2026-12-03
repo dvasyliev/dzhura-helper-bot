@@ -2,6 +2,7 @@
 
 import json
 import sys
+from html import unescape
 from html.parser import HTMLParser
 
 from curl_cffi.requests.exceptions import RequestException
@@ -84,7 +85,8 @@ def page_lyrics(html: str) -> tuple[str, str, str] | None:
         data = json.loads(script)
         if isinstance(data, dict) and data.get("@type") == "MusicRecording":
             recording = _Recording.model_validate(data)
-            return recording.name, recording.byArtist.name, recording.recordingOf.lyrics.text.strip()
+            lyrics = unescape(recording.recordingOf.lyrics.text)  # the site escapes the quotes in it twice
+            return recording.name, recording.byArtist.name, lyrics.strip()
     return None
 
 

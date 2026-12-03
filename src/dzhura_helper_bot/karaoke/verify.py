@@ -221,6 +221,19 @@ def check_labels(ass: str) -> list[Problem]:
     return problems
 
 
+_ENTITY = re.compile(r"&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);")
+
+
+def check_entities(ass: str) -> list[Problem]:
+    """HTML code a lyrics site left in the text, on screen as a word: «&quot;де»."""
+    return [
+        Problem("html-entity", start, f"HTML code on screen: «{text}»")
+        for _, _, words in _lyrics(ass)
+        for text, start, _ in words
+        if _ENTITY.search(text)
+    ]
+
+
 def _plain(text: str) -> str:
     return re.sub(r"[^\w]", "", text.lower())
 
@@ -366,6 +379,7 @@ def check_song(work: str) -> list[Problem]:
         *(replace(p, at=p.at + pause) for p in sung),
         *check_ass(ass, delay(shown, pause)),
         *check_labels(ass),
+        *check_entities(ass),
         *check_no_text(ass, samples, pause, backing_spans(shown)),
     ]
     return sorted(problems, key=lambda p: p.at)
