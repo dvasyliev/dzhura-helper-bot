@@ -30,6 +30,7 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     spread_crammed,
     voiced_frames,
 )
+from dzhura_helper_bot.karaoke.backing import mix_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -57,7 +58,7 @@ from dzhura_helper_bot.karaoke.repeats import variants  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
-from dzhura_helper_bot.karaoke.verify import Problem, check_song, check_video, vocals  # noqa: E402
+from dzhura_helper_bot.karaoke.verify import Problem, check_mix, check_song, check_video, vocals  # noqa: E402
 from dzhura_helper_bot.shared import mychords  # noqa: E402
 
 UNSUPPORTED = "Only Ukrainian, Russian and English songs are supported."
@@ -297,21 +298,32 @@ def run(job: Job) -> None:
         aligned = fixed
         write_song(aligned)
         problems = check_song(work)
+    mix = mix_backing(work, aligned, vocals_wav, music_wav)  # music + the voice the lyrics do not have
+    mix_problems = [
+        *check_mix(work),
+        *(Problem("untexted-voice", s + pause, f"voice with no lyrics for {e - s:.1f} s, cut") for s, e in mix.cut),
+    ]
     names = outputs(meta, job.versions)
     made = render(
         ass_path,
-        [("clip" if vocals else music_wav, os.path.join(work, f"{name}.mp4")) for name, vocals in names],
+        [("clip" if vocals else mix.path, os.path.join(work, f"{name}.mp4")) for name, vocals in names],
         duration,
         count_in=(pause, beats or []),
         widen=widen_filter(meta["width"], meta["height"]),
     )
-    for k, ((name, _), (out, full)) in enumerate(zip(names, made, strict=True)):
-        left = sorted(
-            [*problems, *check_video(os.path.join(work, os.path.basename(full)), music_wav, pause, beats or [])],
-            key=lambda p: p.at,
-        )
+    for k, ((name, with_vocals), (out, full)) in enumerate(zip(names, made, strict=True)):
+        info = [f"lyrics: {source}"]
+        mixed: list[Problem] = []
+        if with_vocals:
+            sound = music_wav  # the clip's own sound has the vocals, so it is checked against the music
+        else:
+            sound = mix.path
+            info.append(f"voice kept outside the lines: {mix.kept:.1f} s")
+            mixed = mix_problems
+        video_problems = check_video(os.path.join(work, os.path.basename(full)), sound, pause, beats or [])
+        left = sorted([*problems, *mixed, *video_problems], key=lambda p: p.at)
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
-            f.write("\n".join(map(str, left)) or "OK")
+            f.write("\n".join([*info, *map(str, left)] if left else [*info, "OK"]))
         print(f"verify {name}: {len(left)} problems", *left, sep="\n", file=sys.stderr)
         if k == 0:
             emit_storyboard(work, os.path.join(work, os.path.basename(full)), aligned, pause, left)

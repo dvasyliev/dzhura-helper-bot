@@ -26,6 +26,7 @@ from dzhura_helper_bot.karaoke import singers as singers_module
 from dzhura_helper_bot.karaoke.karaoke import find_lyrics, matching_lyrics, own_lines, place_words
 from dzhura_helper_bot.karaoke.countin import count_in, delay
 from dzhura_helper_bot.karaoke.fetch import find_song, outputs, song_name, video_name
+from dzhura_helper_bot.karaoke.backing import Mix
 from dzhura_helper_bot.karaoke.lyrics import (
     closeness,
     same_artist,
@@ -821,12 +822,16 @@ class Stubbed:
         self.checks = 0
         self.spreads = 0
         self.rendered: list[str] = []
+        self.sounds: list[str] = []
         self.singers_in_ass: list[list[int | None]] = []
         self.finds = finds
         self.video_problems: list = []
         self.storyboards: list[tuple] = []
         self.storyboard_error: Exception | None = None
         self.sheets = 1
+        self.mix = Mix("stems/karaoke.wav", 0.0, [])
+        self.mix_problems: list = []
+        self.video_checks: list[tuple[str, str]] = []
         meta = {"artist": "A", "track": "T", "title": "A - T", "duration": 30.0, "width": 1280, "height": 720}
         monkeypatch.setattr(karaoke_module, "fetch", lambda *_: (self.work, meta))
         monkeypatch.setattr(karaoke_module, "save_poster", lambda *_: None)
@@ -839,7 +844,9 @@ class Stubbed:
         monkeypatch.setattr(karaoke_module, "vocals", lambda _: np.zeros(16000, dtype=np.float32))
         monkeypatch.setattr(karaoke_module, "spread_crammed", self.spread_crammed)
         monkeypatch.setattr(karaoke_module, "render", self.render)
-        monkeypatch.setattr(karaoke_module, "check_video", lambda *_: self.video_problems)
+        monkeypatch.setattr(karaoke_module, "mix_backing", lambda *_: self.mix)
+        monkeypatch.setattr(karaoke_module, "check_mix", lambda _: self.mix_problems)
+        monkeypatch.setattr(karaoke_module, "check_video", self.check_video)
         monkeypatch.setattr(karaoke_module, "storyboard", self.storyboard)
         monkeypatch.setattr(karaoke_module, "emit", self.events.append)
 
@@ -859,6 +866,7 @@ class Stubbed:
         return [{**ln, "words": [w("Раз", 12.0 + self.spreads, 13.0 + self.spreads)]} for ln in lines]
 
     def render(self, ass_path: str, outputs: list, *_, **__) -> list[tuple[str, str]]:
+        self.sounds = [sound for sound, _ in outputs]
         with open(ass_path, encoding="utf-8") as f:
             self.rendered.append(f.read())
         return [(out, out) for _, out in outputs]
@@ -868,6 +876,10 @@ class Stubbed:
             raise self.storyboard_error
         self.storyboards.append((video, lines, pause, out_dir, extra))
         return [os.path.join(out_dir, "sheet-01.jpg")] * self.sheets
+
+    def check_video(self, video: str, music: str, *_) -> list:
+        self.video_checks.append((os.path.basename(video), music))
+        return self.video_problems
 
     def run(self, **job) -> dict:
         job = {"versions": ["music"], **job}
@@ -918,7 +930,7 @@ def test_run_adds_the_video_checks_to_the_problems_and_the_file(tmp_path, monkey
     video = stub.run()
     assert video["problems"] == ["0:05.00 picture 30.0 s, sound 29.0 s", "0:20.00 «Раз» stays 4.0 s after it is sung"]
     with open(os.path.join(stub.work, "A - T (Karaoke) - verify.txt"), encoding="utf-8") as f:
-        assert f.read().splitlines() == video["problems"]
+        assert f.read().splitlines()[2:] == video["problems"], "after the lyrics and voice lines"
 
 
 def test_run_one_colour_makes_every_singer_0(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -961,3 +973,26 @@ def test_run_sends_no_storyboard_event_without_sheets(tmp_path, monkeypatch: pyt
     stub.sheets = 0
     stub.run()
     assert [k for e in stub.events for k in ("storyboard", "video") if k in e] == ["video"]
+
+
+def test_run_renders_the_karaoke_version_from_the_backing_mix(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.mix = Mix("stems/karaoke.wav", 3.5, [(30.0, 45.0)])
+    stub.mix_problems = [Problem("voice-in-line", 12.0, "voice under a line")]
+    stub.run(versions=["music", "vocals"])
+    assert stub.sounds == ["stems/karaoke.wav", "clip"], "the vocals version keeps the clip's own sound"
+    assert stub.video_checks == [
+        ("A - T (Karaoke).mp4", "stems/karaoke.wav"),
+        ("A - T (Vocals).mp4", "music.wav"),
+    ], "the mix is checked against itself, the clip against the music"
+    with open(os.path.join(stub.work, "A - T (Karaoke) - verify.txt"), encoding="utf-8") as f:
+        assert f.read().splitlines() == [
+            "lyrics: own, variant 1",
+            "voice kept outside the lines: 3.5 s",
+            "0:12.00 voice under a line",
+            "0:30.00 voice with no lyrics for 15.0 s, cut",
+        ]
+    with open(os.path.join(stub.work, "A - T (Vocals) - verify.txt"), encoding="utf-8") as f:
+        assert f.read() == "lyrics: own, variant 1\nOK", "the mix problems are of the karaoke version only"
