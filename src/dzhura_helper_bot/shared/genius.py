@@ -1,14 +1,20 @@
-"""Genius API client: who sings a song (the primary and featured artists), found strictly by its title and one of its artists."""
+"""Genius client: who sings a song (the primary and featured artists, from the API) and its lyrics (from the site),
+found strictly by its title and one of its artists."""
 
+import json
 import re
 import sys
+from html.parser import HTMLParser
 
 import requests
+from curl_cffi.requests.exceptions import RequestException
 from pydantic import BaseModel
 
 from dzhura_helper_bot.shared.retry import retry_transient
+from dzhura_helper_bot.shared.web import get_page
 
 API = "https://api.genius.com"
+SITE_SEARCH = "https://genius.com/api/search/song"  # the site's own search: needs no token
 TIMEOUT = 10  # seconds per request
 ARTIST_PAGES = 3  # pages of 50 of the artist's songs read when search misses the song
 
@@ -98,3 +104,83 @@ def find_artists(token: str, artist_names: list[str], title: str) -> list[str] |
         print(f"genius: {type(error).__name__} looking up {title!r}", file=sys.stderr)
         return None
     return [song.primary_artist.name, *(a.name for a in song.featured_artists)]
+
+
+class _SiteSong(BaseModel):
+    title: str
+    url: str
+    primary_artist_names: str
+
+
+class _Lyrics(HTMLParser):
+    """The text of the page's lyrics blocks: <br> as a new line, the parts marked to leave out of a copy skipped."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.blocks: list[str] = []
+        self._depth = 0  # divs open inside a lyrics block; 0 outside it
+        self._skip = 0  # the depth of a left-out part, 0 outside one
+        self._text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = dict(attrs)
+        if not self._depth:
+            if tag == "div" and a.get("data-lyrics-container") == "true":
+                self._depth, self._text = 1, []
+            return
+        if tag == "div":
+            self._depth += 1
+            if not self._skip and a.get("data-exclude-from-selection") == "true":
+                self._skip = self._depth
+        elif tag == "br" and not self._skip:
+            self._text.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self._depth or tag != "div":
+            return
+        if self._skip == self._depth:
+            self._skip = 0
+        self._depth -= 1
+        if not self._depth:
+            self.blocks.append("".join(self._text).strip())
+
+    def handle_data(self, data: str) -> None:
+        if self._depth and not self._skip:
+            self._text.append(data)
+
+
+def page_lyrics(html: str) -> str:
+    """The lyrics on a Genius song page, «[Приспів]» marks and all."""
+    parser = _Lyrics()
+    parser.feed(html)
+    return "\n".join(b for b in parser.blocks if b)
+
+
+def _site_song(names: list[str], artist_names: list[str], title: str) -> str | None:
+    want = normalise(title)
+    for query in [*(f"{a} {title}" for a in artist_names), title]:
+        for section in json.loads(get_page(SITE_SEARCH, q=query))["response"]["sections"]:
+            for hit in section["hits"]:
+                song = _SiteSong.model_validate(hit["result"])
+                artist = normalise(song.primary_artist_names)
+                if normalise(song.title) == want and any(n in artist for n in names):
+                    return song.url
+    return None
+
+
+def find_lyrics(artist_names: list[str], title: str) -> str | None:
+    """The lyrics of the song from the Genius site, or None when no song has both this title and one of these
+    artists."""
+    names = [n for n in (normalise(a) for a in artist_names) if n]
+    if not names:
+        return None
+    try:
+        url = _site_song(names, artist_names, title)
+        if url is None:
+            return None
+        lyrics = page_lyrics(get_page(url))
+    except (RequestException, ValueError, KeyError) as error:
+        # The caller tries the next site.
+        print(f"genius: {type(error).__name__} looking up lyrics of {title!r}", file=sys.stderr)
+        return None
+    return lyrics or None

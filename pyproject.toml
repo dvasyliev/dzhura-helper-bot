@@ -8,6 +8,7 @@ dependencies = [
     "audio-separator[cpu]>=0.48",
     "audioread>=3.1.0",
     "ctc-forced-aligner",
+    "curl-cffi>=0.17.0",
     "docling>=2.153.0",
     "docling-core>=2.108.0",
     "en-core-web-sm",

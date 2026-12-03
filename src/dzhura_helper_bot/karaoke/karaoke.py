@@ -7,8 +7,8 @@ With "reuse", a version whose video was made before is not made again: its video
 Steps cache their output in the song's folder, <data_dir>/<Artist - Title>/ (found again by the id), so a second run of the same clip only redoes what changed.
 Prints JSON lines: {"step": "download"|"separate"|"listen"|"lyrics"|"align"|"render"} as each starts;
 then a {"storyboard": {"sheets": [...], "expected": path}} (contact sheets of the video, before the first video), then a {"video": path, "full": full-quality path, "title", "duration", "width", "height"} per version in order, or
-{"error": "..."}. Lyrics come from the owner, else LRCLIB, else mychords.net; when no site has lyrics that match what was
-heard, the transcript is used and a {"guessed_lyrics": "..."} comes before the align step.
+{"error": "..."}. Lyrics come from the owner, else the first site in SITES with lyrics that match what was heard; when none
+has, the transcript is used and a {"guessed_lyrics": "..."} comes before the align step.
 Usage: echo '<job>' | uv run python -m dzhura_helper_bot.karaoke.karaoke
 """
 
@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import warnings
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel
@@ -68,11 +69,10 @@ from dzhura_helper_bot.karaoke.verify import (  # noqa: E402
     check_video,
     vocals,
 )  # noqa: E402
-from dzhura_helper_bot.shared import mychords  # noqa: E402
+from dzhura_helper_bot.shared import genius, mychords, pisni  # noqa: E402
 
 UNSUPPORTED = "Only Ukrainian, Russian and English songs are supported."
 MAX_FIXES = 2  # rounds of fix and check before the render
-SYNCED_MARGIN = 0.03  # another text must be this much closer to what was heard to beat the LRCLIB synced one
 FIXED_BY_SPREADING = {"squeezed", "misplaced-word"}  # check ids spread_crammed repairs
 
 events = sys.stdout
@@ -111,16 +111,41 @@ def find_lyrics(meta: dict, language: str) -> dict | Literal["unreachable"] | No
     return pick(seen, None, meta["duration"]) or ("unreachable" if unreachable else None)
 
 
-def mychords_lyrics(meta: dict) -> str | None:
-    """mychords.net lyrics of the clip: by the first credited artist and the track, then by «Artist – Title» from the
+def _site_lyrics(meta: dict, find: Callable[[list[str], str], str | None]) -> str | None:
+    """A lyrics site's text of the clip: by the first credited artist and the track, then by «Artist – Title» from the
     video title."""
     first_artist = (meta["artist"] or "").split(",")[0].strip()
     tries = [(first_artist, meta["track"]), split_title(meta["title"] or "")]
     for artist, track in dict.fromkeys(t for t in tries if t and all(t)):
-        text = mychords.find_lyrics([artist], bare_track(track))
+        text = find([artist], bare_track(track))
         if text:
             return text
     return None
+
+
+def _plain(source: str, text: str | None) -> list[tuple[str, list[Line]]]:
+    """A plain text as lines, once for each way of reading its repeat markers."""
+    return [(f"{source}, variant {n}", parse_plain(variant)) for n, variant in _readings(text or "")] if text else []
+
+
+def _lrclib(meta: dict, language: str) -> list[tuple[str, list[Line]]]:
+    found = find_lyrics(meta, language)
+    if not isinstance(found, dict):
+        return []
+    if found.get("syncedLyrics"):
+        return [("lrclib synced", parse_lrc(found["syncedLyrics"]))]
+    return _plain("lrclib plain", found.get("plainLyrics"))
+
+
+# Lyrics sites, searched in this order: the first with a text that matches what was heard wins. pisni.in.ua and Genius
+# come first, as they write out the repeats a singer sings, which Whisper drops (so a closeness score would prefer a
+# text without them). pisni.org.ua is not here: it forbids programs in its robots.txt.
+SITES: list[Callable[[dict, str], list[tuple[str, list[Line]]]]] = [
+    lambda meta, _: _plain("pisni.in.ua", _site_lyrics(meta, pisni.find_lyrics)),
+    lambda meta, _: _plain("genius", _site_lyrics(meta, genius.find_lyrics)),
+    _lrclib,
+    lambda meta, _: _plain("mychords", _site_lyrics(meta, mychords.find_lyrics)),
+]
 
 
 def _fits(lines: list[Line], heard: str) -> bool:
@@ -129,30 +154,16 @@ def _fits(lines: list[Line], heard: str) -> bool:
 
 
 def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str, str] | None:
-    """The lines closest to what was heard among those of LRCLIB and mychords.net (a text with repeat markers counts
-    once for each way of reading them), with the language they are in and where they came from; None when neither
-    site has lyrics that match what was heard (or both are unreachable). The LRCLIB synced lines, which carry times,
-    stay unless another text is closer by SYNCED_MARGIN. A tie keeps the order: LRCLIB synced, LRCLIB plain,
-    mychords."""
-    candidates: list[tuple[str, list[Line]]] = []
-    found = find_lyrics(meta, language)
-    if isinstance(found, dict):
-        plain, synced = found.get("plainLyrics") or "", found.get("syncedLyrics") or ""
-        if synced:
-            candidates.append(("lrclib synced", parse_lrc(synced)))
-        else:
-            candidates += [(f"lrclib plain, variant {n}", parse_plain(text)) for n, text in _readings(plain)]
-    text = mychords_lyrics(meta)
-    if text:
-        candidates += [(f"mychords, variant {n}", parse_plain(variant)) for n, variant in _readings(text)]
-    candidates = [(source, drop_unheard_edges(lines, heard)) for source, lines in candidates]
-    fitting = [(source, lines) for source, lines in candidates if _fits(lines, heard)]
-    if not fitting:
-        return None
-    source, lines = max(fitting, key=lambda c: closeness(c[1], heard))  # max keeps the first of equals
-    if fitting[0][0] == "lrclib synced" and closeness(lines, heard) < closeness(fitting[0][1], heard) + SYNCED_MARGIN:
-        source, lines = fitting[0]
-    return lines, text_language("\n".join(ln["text"] for ln in lines)) or language, source
+    """The lines of the first site in SITES whose text matches what was heard (a text with repeat markers counts once
+    for each way of reading them, and the closest reading wins), with the language they are in and where they came
+    from; None when no site has lyrics that match what was heard (or none answers)."""
+    for site in SITES:
+        candidates = [(source, drop_unheard_edges(lines, heard)) for source, lines in site(meta, language)]
+        fitting = [(source, lines) for source, lines in candidates if _fits(lines, heard)]
+        if fitting:
+            source, lines = max(fitting, key=lambda c: closeness(c[1], heard))  # max keeps the first of equals
+            return lines, text_language("\n".join(ln["text"] for ln in lines)) or language, source
+    return None
 
 
 def _readings(text: str) -> list[tuple[int, str]]:
