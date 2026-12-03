@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.25.0 (2026-12-03)
+
+### Features
+
+- render a karaoke + backing test version with the bracketed backing heard (d52aa67)
+- check word times against two other marks and the fill on the video (4def0bc)
+- keep backing vocals off by default (dddd561)
+- hide bracketed backing and keep it in the mix when sung (1565371)
+- render the karaoke version from the backing mix (8c682c2)
+- check for a voice under a line and labels on screen (a24d30f)
+- keep the voice outside the lyric lines in the karaoke mix (ca3c9fe)
+- compare LRCLIB and mychords lyrics with what was heard (90f3013)
+- write out repeats in lyrics (b2fcb12)
+- look for lyrics on mychords.net, then use the transcript (66bcd38)
+
+### Fixes
+
+- decode the HTML codes in pisni.in.ua lyrics (ead4552)
+- check a second singer's fill and storyboard long songs (d1fc878)
+- take the lyrics that cover the most of what was heard (180d46d)
+- take the lyrics from the first site that fits, pisni.in.ua first (5702679)
+- drop the spoken lines around the song that the recording lacks (bd67c95)
+- drop the chord sheets' «N.C» rows from the lyrics (1a4614b)
+- measure a word's fill only while its line shows (2b22e2f)
+- judge and spread lines by their own words, not their bracketed backing (698b673)
+- align without any bracketed backing the model does not hear (65f2ace)
+- keep word timing on the full lines and hide brackets only on screen (ba11585)
+- keep backing off the words in the smoothed mix (1afeae2)
+- document where untexted-voice runs and test the gate merge (d555450)
+- verify the mix only for the music version (72c36b4)
+- strip and flag every form of a repeat marker (1a424ce)
+- keep LRCLIB synced lyrics unless another text is clearly closer (9085a20)
+- lines no longer late on words the aligner cannot hear (9c398ff)
+- drop labels, tab rows and markers from plain lyrics (a350460)
+- a storyboard with a numpy count-in pause (714f132)
+- keep the videos when the one-colour re-run fails, a short review timeout (c31adea)
+- colour by the clearest split of the voices, up to the credited singers (261da96)
+
+### Other
+
+- one setup for the done and problems tests (4750afa)
+- catalogue notes from the remade songs (d798ab5)
+
 ## 0.24.0 (2026-12-03)
 
 ### Features
