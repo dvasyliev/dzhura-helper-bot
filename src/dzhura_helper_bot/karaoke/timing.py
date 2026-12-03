@@ -5,6 +5,7 @@ MMS model in align.py), and Whisper's word timestamps. Both are cached in <song 
 """
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -98,9 +99,9 @@ def _numbers(pattern: str, text: str) -> list[int]:
     return [int(g) for g in found.groups()]
 
 
-def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float]]:
-    """Each shown word: (text, left x, right x, baseline y, font size, when the fill should pass 10% and 90% of it),
-    in the ASS's own pixels. \\kf sweeps the word with its trailing space, so 90% of the glyphs is reached earlier."""
+def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float, float]]:
+    """Each shown word: (text, left x, right x, baseline y, font size, when the fill should pass 10% and 90% of it,
+    when its line shows), in the ASS's own pixels. \\kf sweeps the word with its trailing space, so 90% of the glyphs is reached earlier."""
     font = _numbers(r"Style: Lyric,[^,]*,(\d+)", ass)[0]
     out = []
     for row in ass.splitlines():
@@ -108,7 +109,7 @@ def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float]]
             continue
         parts = row.split(",", 9)
         h, m, s = parts[1].split(":")
-        t = int(h) * 3600 + int(m) * 60 + float(s)
+        t = shown = int(h) * 3600 + int(m) * 60 + float(s)
         cx, y = _numbers(r"\\pos\((\d+),(\d+)\)", parts[9])
         fs = re.search(r"\\fs(\d+)", parts[9])
         size = int(fs.group(1)) if fs else font
@@ -130,6 +131,7 @@ def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float]]
                         size,
                         start + d * 0.1 * glyphs / full,
                         start + d * 0.9 * glyphs / full,
+                        shown,
                     )
                 )
             x += full
@@ -146,8 +148,8 @@ def fill_times(video: str, ass: str) -> list[tuple[str, float, float | None, flo
     play_h = _numbers(r"PlayResY: (\d+)", ass)[0]
     sc = WIDTH / play_w
     height = round(play_h * sc / 2) * 2
-    top = max(0, int(min(y - size for _, _, _, y, size, _, _ in boxes) * sc))
-    bottom = min(height, int(max(y for _, _, _, y, _, _, _ in boxes) * sc) + 1)
+    top = max(0, int(min(y - size for _, _, _, y, size, *_ in boxes) * sc))
+    bottom = min(height, int(max(y for _, _, _, y, *_ in boxes) * sc) + 1)
     raw = subprocess.run(
         [
             "ffmpeg",
@@ -165,8 +167,8 @@ def fill_times(video: str, ass: str) -> list[tuple[str, float, float | None, flo
     ).stdout
     frames = np.frombuffer(raw, np.uint8).reshape(-1, bottom - top, WIDTH, 3)
     out = []
-    for text, x0, x1, y, size, at10, at90 in boxes:
-        i0 = max(0, int((at10 - 1) * FPS))
+    for text, x0, x1, y, size, at10, at90, shown in boxes:
+        i0 = max(0, int((at10 - 1) * FPS), math.ceil(shown * FPS))  # the line before may have filled this spot
         rows = slice(int((y - size * 0.75) * sc) - top, int((y - size * 0.1) * sc) - top)
         box = frames[i0 : int((at90 + 2) * FPS), rows, int(x0 * sc) : int(x1 * sc) + 1].astype(np.int16)
         r, g, b = box[..., 0], box[..., 1], box[..., 2]

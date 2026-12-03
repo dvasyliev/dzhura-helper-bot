@@ -64,13 +64,12 @@ def check_words(lines: list[dict], samples: np.ndarray) -> list[Problem]:
     voiced = rms > loud
     problems = []
     for line in lines:
-        own = {id(w) for w in lead(line)["words"]}  # backing in brackets is sung over the lead, wherever it lands
-        for w in line["words"]:
+        for w in lead(line)["words"]:  # backing in brackets is hidden and sung over the lead, wherever it lands
             a, b = int(w["start"] * 20), int(w["end"] * 20)
             silent = int((~voiced[a:b]).sum()) / 20
             if silent >= SILENT_TAIL and silent > (b - a) / 40:
                 problems.append(Problem("silent-word", w["start"], f"«{w['text']}» held {silent:.1f} s over silence"))
-            if id(w) in own and is_misplaced(w["start"], voiced):
+            if is_misplaced(w["start"], voiced):
                 problems.append(Problem("misplaced-word", w["start"], f"«{w['text']}» starts where no one sings"))
     return problems
 

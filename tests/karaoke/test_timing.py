@@ -41,6 +41,22 @@ def test_fill_shows_a_clip_rendered_from_shifted_words(tmp_path: Path) -> None:
     assert all(start is not None and start > 0.4 for _, _, start, _ in times)
 
 
+def test_fill_is_measured_only_while_its_line_is_shown(tmp_path: Path) -> None:
+    # ІКОНА 3:03: «Просто знайомі» shows where «Для неї я просто знайомий» was filled a moment before
+    head = build_ass(song(), 640, 360, "T").split("[Events]")[0]
+    rows = [
+        "Dialogue: 2,0:00:00.00,0:00:01.50,Lyric,,0,0,0,,{\\an2\\pos(320,280)}{\\k10}{\\kf60}Раз",
+        "Dialogue: 2,0:00:01.50,0:00:04.00,Lyric,,0,0,0,,{\\an2\\pos(320,280)}{\\k50}{\\kf60}Два",
+    ]
+    ass = head + "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    ass += "\n".join(rows) + "\n"
+
+    times = fill_times(render(tmp_path, ass), ass)
+
+    assert [t[0] for t in times] == ["Раз", "Два"]
+    assert all(start is not None and abs(start) < 0.3 for _, _, start, _ in times)
+
+
 def folder(tmp_path: Path, language: str = "uk") -> Path:
     (tmp_path / "listen.json").write_text(json.dumps({"language": language}), encoding="utf-8")
     words = [{"text": t, "start": s, "end": s + 0.4} for t, s in [("Раз", 1.0), ("(о-о)", 1.5), ("два", 2.0)]]
