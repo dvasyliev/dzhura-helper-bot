@@ -5,7 +5,7 @@ import tempfile
 
 import pytest
 
-from dzhura_helper_bot.karaoke.storyboard import storyboard
+from dzhura_helper_bot.karaoke.storyboard import _expected, storyboard
 from dzhura_helper_bot.karaoke.subtitles import build_ass
 
 SIZE = (1280, 720)
@@ -56,6 +56,7 @@ def test_storyboard_makes_two_sheets_and_expected_json() -> None:
         assert at["time"] == "0:01.60" and at["filling"] == {
             "text": "Line 5",
             "colour": "orange",
+            "singing": "Line",
             "words_sung": 0,
             "words": 2,
         }
@@ -96,3 +97,25 @@ def test_storyboard_with_no_moments_clears_the_old_sheets() -> None:
                 f.write("old")
         assert storyboard(video, [], 0.0, out, extra=[]) == []
         assert os.listdir(out) == []
+
+
+def test_storyboard_gives_a_moment_at_the_first_frame_its_own_frame() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        video = make_video(tmp, 3)
+        with open(os.path.join(tmp, "karaoke.ass"), "w", encoding="utf-8") as f:
+            f.write(build_ass(LINES[:2], *SIZE, "T"))  # first-word moments at 0.4 and 0.7
+        out = os.path.join(tmp, "storyboard")
+        storyboard(video, LINES[:2], 0.0, out, extra=[0.0])  # no-text at 0:00.00: the first frame has no previous pts
+        with open(os.path.join(out, "expected.json"), encoding="utf-8") as f:
+            assert [m["at"] for m in json.load(f)["moments"]] == [0.0, 0.4, 0.7]
+
+
+def test_expected_names_the_word_being_sung_and_null_between_words() -> None:
+    line = {
+        "text": "one two",
+        "words": [{"text": "one", "start": 1.0, "end": 1.5}, {"text": "two", "start": 2.0, "end": 2.5}],
+    }
+    pause = 0.5
+    assert _expected(1.9, [line], pause, [])["filling"]["singing"] == "one"  # type: ignore[index]  # 1.0 + 0.5 <= 1.9 < 1.5 + 0.5
+    assert _expected(2.2, [line], pause, [])["filling"]["singing"] is None  # type: ignore[index]  # between the words
+    assert _expected(2.7, [line], pause, [])["filling"]["singing"] == "two"  # type: ignore[index]

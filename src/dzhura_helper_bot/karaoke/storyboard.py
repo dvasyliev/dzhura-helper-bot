@@ -66,7 +66,8 @@ def _moments(lines: list[dict], pause: float, extra: list[float], duration: floa
 
 
 def _expected(at: float, lines: list[dict], pause: float, screen: list[tuple[float, float, str, str]]) -> dict:
-    """What a frame at video time `at` should show: the lines on screen, and the line being sung with how far it is."""
+    """What a frame at video time `at` should show: the lines on screen, and the line being sung with how far it is
+    and the word being sung."""
     filling = next(
         (ln for ln in lines if ln["words"][0]["start"] + pause <= at <= ln["words"][-1]["end"] + pause), None
     )
@@ -77,6 +78,9 @@ def _expected(at: float, lines: list[dict], pause: float, screen: list[tuple[flo
         "filling": {
             "text": " ".join(word["text"] for word in filling["words"]),
             "colour": COLOUR_NAMES[filling.get("singer", 0)],
+            "singing": next(
+                (word["text"] for word in filling["words"] if word["start"] + pause <= at < word["end"] + pause), None
+            ),
             "words_sung": sum(word["end"] + pause <= at for word in filling["words"]),
             "words": len(filling["words"]),
         }
@@ -104,8 +108,9 @@ def storyboard(video: str, lines: list[dict], pause: float, out_dir: str, extra:
 
     top, band = lyric_band(width, height)
     # A moment's frame is the first one at or after it. The label is the moment's number (n counts the frames drawtext
-    # gets, from 0) and the frame's own time: minutes, seconds, hundredths.
-    pick = "+".join(f"lt(prev_pts*TB,{at:.3f})*gte(t,{at:.3f})" for at in moments)
+    # gets, from 0) and the frame's own time: minutes, seconds, hundredths. The first frame has no previous pts (NAN),
+    # so it counts as "before the moment" too.
+    pick = "+".join(f"if(isnan(prev_pts),1,lt(prev_pts*TB,{at:.3f}))*gte(t,{at:.3f})" for at in moments)
     cs = "trunc(t*100+0.5)"
     label = (
         f"#%{{eif\\:n+1\\:d}} "
