@@ -119,3 +119,14 @@ def test_expected_names_the_word_being_sung_and_null_between_words() -> None:
     assert _expected(1.9, [line], pause, [])["filling"]["singing"] == "one"  # type: ignore[index]  # 1.0 + 0.5 <= 1.9 < 1.5 + 0.5
     assert _expected(2.2, [line], pause, [])["filling"]["singing"] is None  # type: ignore[index]  # between the words
     assert _expected(2.7, [line], pause, [])["filling"]["singing"] == "two"  # type: ignore[index]
+
+
+def test_expected_is_json_with_a_numpy_pause() -> None:
+    # the count-in pause comes from numpy: a sum of numpy booleans is an int64, which json cannot write
+    import numpy as np
+
+    line = {
+        "text": "one two",
+        "words": [{"text": "one", "start": 1.0, "end": 1.5}, {"text": "two", "start": 2.0, "end": 2.5}],
+    }
+    json.dumps(_expected(2.7, [line], np.float64(0.5), []))

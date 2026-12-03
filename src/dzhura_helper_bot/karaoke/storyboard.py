@@ -81,7 +81,7 @@ def _expected(at: float, lines: list[dict], pause: float, screen: list[tuple[flo
             "singing": next(
                 (word["text"] for word in filling["words"] if word["start"] + pause <= at < word["end"] + pause), None
             ),
-            "words_sung": sum(word["end"] + pause <= at for word in filling["words"]),
+            "words_sung": int(sum(word["end"] + pause <= at for word in filling["words"])),  # a numpy pause: int64
             "words": len(filling["words"]),
         }
         if filling
