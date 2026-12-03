@@ -99,6 +99,8 @@ function attempt(
   model: string,
   effort: Effort | undefined,
   timeoutMs: number,
+  tools: string[],
+  cwd: string | undefined,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const { ANTHROPIC_API_KEY: _key, ...env } = process.env;
@@ -111,7 +113,7 @@ function attempt(
         model,
         ...(effort ? ["--effort", effort] : []),
         "--tools",
-        "",
+        tools.join(","),
         "--no-session-persistence",
         "--output-format",
         "json",
@@ -123,7 +125,13 @@ function attempt(
         "",
       ],
       // A stopped job kills claude and emits an AbortError, rejected below as StoppedError.
-      { env, stdio: ["pipe", "pipe", "pipe"], signal, killSignal: "SIGKILL" },
+      {
+        env,
+        cwd,
+        stdio: ["pipe", "pipe", "pipe"],
+        signal,
+        killSignal: "SIGKILL",
+      },
     );
     const timer = setTimeout(() => {
       reject(
@@ -168,7 +176,8 @@ function attempt(
 
 /**
  * Runs `claude -p` with a system prompt file and `input` on stdin; returns the reply text and hands its usage and model
- * to `onUsage`; `model` defaults to sonnet, `effort` to the model's own. A failed run (exit, timeout, bad output) is tried once more after a short
+ * to `onUsage`; `model` defaults to sonnet, `effort` to the model's own. `tools` are the built-in tools it may use (none
+ * by default; a tool reads and writes only under its working folder) and `cwd` that folder (the process's own by default). A failed run (exit, timeout, bad output) is tried once more after a short
  * random wait, each try with its own `timeoutMs`; a usage limit is never retried: the caller waits for its reset, nor
  * a stopped job.
  */
@@ -181,15 +190,20 @@ export function runClaude(
     effort,
     timeoutMs = TIMEOUT_MS,
     retryMs = 2000,
+    tools = [],
+    cwd,
   }: {
     model?: string;
     effort?: Effort;
     timeoutMs?: number;
     retryMs?: number;
+    tools?: string[];
+    cwd?: string;
   } = {},
 ): Promise<string> {
   return pRetry(
-    () => attempt(promptFile, input, onUsage, model, effort, timeoutMs),
+    () =>
+      attempt(promptFile, input, onUsage, model, effort, timeoutMs, tools, cwd),
     {
       retries: 1,
       minTimeout: retryMs,

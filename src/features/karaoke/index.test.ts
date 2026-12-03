@@ -120,11 +120,11 @@ describe("karaoke make-it button", () => {
         undefined,
       ),
     );
-    // The press shows 1/7 at once, the job again when it starts (no edit: nothing changed).
+    // The press shows 1/8 at once, the job again when it starts (no edit: nothing changed).
     expect(vi.mocked(setMaking).mock.calls.map((c) => c[2])).toEqual([
-      "1/7",
-      "1/7",
-      "2/7",
+      "1/8",
+      "1/8",
+      "2/8",
       undefined,
     ]);
   });
@@ -139,7 +139,7 @@ describe("karaoke queued make-it job", () => {
     expect(vi.mocked(setMaking).mock.lastCall).toEqual([
       "dQw4w9WgXcQ",
       "vocals",
-      "1/7",
+      "1/8",
     ]);
     await onCancel?.();
     expect(vi.mocked(setMaking).mock.lastCall).toEqual([
@@ -161,7 +161,7 @@ describe("karaoke card buttons", () => {
       1,
       "dQw4w9WgXcQ",
       "vocals",
-      "1/7",
+      "1/8",
     );
     expect(vi.mocked(syncKaraoke).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(videoInfo).mock.invocationCallOrder[0]!,

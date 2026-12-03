@@ -1,4 +1,10 @@
-import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -141,6 +147,35 @@ describe("runClaude", () => {
   const ok = `echo '{"is_error":false,"result":"done"}'`;
   const fail = `echo boom >&2; exit 1`;
   const limit = `echo '{"is_error":true,"result":"Claude usage limit reached|1764100800"}'`;
+
+  it("passes no tools by default, and the tools and working folder it is given", async () => {
+    const bin = await mkdtemp(join(tmpdir(), "claude-bin-"));
+    const args = join(bin, "args");
+    await writeFile(
+      join(bin, "claude"),
+      `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' "$@" > "${args}"\npwd >> "${args}"\n${ok}\n`,
+    );
+    await chmod(join(bin, "claude"), 0o755);
+    vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
+    const lines = async () => (await readFile(args, "utf8")).split("\n");
+
+    await runClaude("p.md", "hi");
+    expect((await lines()).slice(0, 7)).toEqual([
+      "-p",
+      "--model",
+      "sonnet",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--output-format",
+    ]);
+
+    const folder = await realpath(await mkdtemp(join(tmpdir(), "claude-cwd-")));
+    await runClaude("p.md", "hi", undefined, { tools: ["Read"], cwd: folder });
+    const given = await lines();
+    expect(given.slice(3, 5)).toEqual(["--tools", "Read"]);
+    expect(given.filter(Boolean).at(-1)).toBe(folder);
+  });
 
   it("retries a run that fails once", async () => {
     const runs = await fakeClaude(fail, ok);

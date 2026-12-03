@@ -3,8 +3,10 @@ import { z } from "zod";
 import { readdirEntriesOrEmpty, statOrUndefined } from "../../lib/fs/absent.ts";
 import { readJsonOrUndefined } from "../../lib/fs/json.ts";
 import { KARAOKE_META } from "../../lib/library/karaoke.ts";
+import { StoppedError } from "../../lib/jobs/stop.ts";
 import { runPython } from "../../lib/python/python.ts";
 import type { Version } from "../../lib/video/version.ts";
+import { reviewStoryboard, type ReviewProblem } from "./review.ts";
 
 export type KaraokeJob = {
   url: string;
@@ -30,12 +32,19 @@ const KARAOKE_EVENT = z.union([
       "lyrics",
       "align",
       "render",
+      "review",
     ]),
+  }),
+  /** The contact sheets of the first rendered video, for the review; the bot does not pass it on. */
+  z.object({
+    storyboard: z.object({ sheets: z.array(z.string()), expected: z.string() }),
   }),
   z.object({
     video: z.string(),
     /** The same video in full quality, for YouTube; equals `video` when it fits Telegram. */
     full: z.string(),
+    /** Problems the checks measured and could not fix, «m:ss.ss <check> <text>»; a re-used video has none. */
+    problems: z.array(z.string()).optional(),
     // The bot does not read these; Python's Meta may leave them None.
     title: z.string().nullish(),
     duration: z.number().nullish(),
@@ -53,7 +62,11 @@ const KARAOKE_EVENT = z.union([
     })),
   z.object({ error: z.string() }),
 ]);
-export type KaraokeEvent = z.infer<typeof KARAOKE_EVENT>;
+export type KaraokeEvent = Exclude<
+  z.infer<typeof KARAOKE_EVENT>,
+  { storyboard: unknown }
+>;
+type VideoEvent = Extract<KaraokeEvent, { video: string }>;
 
 const DATA_DIR = "data/karaoke";
 
@@ -83,10 +96,8 @@ export function enableGenius(token: string): void {
   geniusToken = token;
 }
 
-/** Runs the Python module dzhura_helper_bot.karaoke.karaoke through uv, yielding its progress and its result. */
-export async function* runKaraoke(
-  job: KaraokeJob,
-): AsyncGenerator<KaraokeEvent> {
+/** One run of the Python module dzhura_helper_bot.karaoke.karaoke through uv, yielding what it prints. */
+function runPythonJob(job: KaraokeJob, oneColour: boolean) {
   const input = {
     url: job.url,
     id: job.id,
@@ -96,9 +107,54 @@ export async function* runKaraoke(
     use_transcript: job.useTranscript ?? false,
     reuse: job.reuse ?? false,
     genius_token: geniusToken ?? null,
+    one_colour: oneColour,
   };
-  yield* runPython("dzhura_helper_bot.karaoke.karaoke", input, {
+  return runPython("dzhura_helper_bot.karaoke.karaoke", input, {
     schema: KARAOKE_EVENT,
     background: true,
   });
+}
+
+/**
+ * Makes the videos and has Claude review a storyboard of the first one. The videos are held until the review is done,
+ * and then carry what it found in `problems`. When it finds the colours wrong, the videos are made once more with every
+ * line in one colour (not reviewed again), and the other findings go with those videos. A review that fails never stops the videos.
+ */
+export async function* runKaraoke(
+  job: KaraokeJob,
+): AsyncGenerator<KaraokeEvent> {
+  let storyboard: { sheets: string[]; expected: string } | undefined;
+  const videos: VideoEvent[] = [];
+  for await (const event of runPythonJob(job, false)) {
+    if ("storyboard" in event) storyboard = event.storyboard;
+    else if ("video" in event) videos.push(event);
+    else yield event;
+  }
+  let found: ReviewProblem[] = [];
+  if (storyboard) {
+    yield { step: "review" };
+    try {
+      found = await reviewStoryboard(storyboard.sheets, storyboard.expected);
+    } catch (error) {
+      if (error instanceof StoppedError) throw error;
+      // The review is a bonus: the videos go out with the problems the checks measured.
+      console.error("Storyboard review failed:", error);
+    }
+  }
+  // Only the colours change in a re-render, so the times of the other findings still hold.
+  const notes = found
+    .filter((p) => p.kind !== "colours")
+    .map((p) => `${p.at} «${p.line}» ${p.note}`);
+  let final = videos;
+  if (found.some((p) => p.kind === "colours")) {
+    final = [];
+    for await (const event of runPythonJob({ ...job, reuse: false }, true)) {
+      if ("video" in event) final.push(event);
+      else if (!("storyboard" in event)) yield event;
+    }
+  }
+  for (const video of final)
+    yield notes.length
+      ? { ...video, problems: [...(video.problems ?? []), ...notes] }
+      : video;
 }

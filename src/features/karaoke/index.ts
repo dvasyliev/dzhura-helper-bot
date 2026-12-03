@@ -42,6 +42,7 @@ const STEPS = {
   lyrics: "Looking for the lyrics",
   align: "Fitting the words to the singing",
   render: "Building the video",
+  review: "Checking the video",
   upload: "Uploading the video",
 } satisfies Record<
   Extract<KaraokeEvent, { step: string }>["step"] | "upload",
