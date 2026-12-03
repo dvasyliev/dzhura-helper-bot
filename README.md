@@ -49,7 +49,7 @@ Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, t
 
 ### 🎤 YouTube song → Karaoke
 
-Send a link to a YouTube song and get a karaoke video with the words lighting up as they are sung: music only, with the singer's vocals, or both. A duet gets a colour per singer, counted from the clip's credits (a "Vocalist" line) or Genius; when the bot is not sure, or the voices it splits are not clearly different, the video is one colour.
+Send a link to a YouTube song and get a karaoke video with the words lighting up as they are sung: music only, with the singer's vocals, or both. A duet gets a colour per singer, counted from the clip's credits (a "Vocalist" line) or Genius; when the bot is not sure, or the voices it splits are not clearly different, the video is one colour. Before the render the bot checks the words and subtitles and fixes what it can (a crammed line is spread over the voice); after it, Claude looks at a storyboard of the video, and a video with wrong colours is made once more in one colour. What is still wrong is listed with its time under the video. Every mistake found once becomes a check: [docs/karaoke-checks.md](docs/karaoke-checks.md).
 
 ### 💻 Mac app
 
