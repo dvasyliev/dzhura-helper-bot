@@ -4,21 +4,28 @@ import re
 from collections.abc import Sequence
 
 _TIMES = r"(?:[xх×]\s*\d+|\d+\s*[xх×])"  # «x2», «х2» (Cyrillic х), «×3», «2x»
-_WORDS = r"(?:\d+\s*рази?|двічі|тричі|twice)"  # «2 рази», «двічі»
-# «x2», «2x», «(2 рази)», «(двічі)», «twice»: how many times the line or block is sung, in all.
-MARK = re.compile(rf"\(?\s*(?:{_TIMES}|{_WORDS})\s*\)?", re.I)
-# At the end of a sung row only the unambiguous forms: «Я Адам x2», «Обійми мене (2 рази)», not «Я бачив тебе двічі».
-_END_MARK = re.compile(rf"\s+(?:\(\s*(?:{_TIMES}|{_WORDS})\s*\)|{_TIMES})\s*$", re.I)
+_SHORT = r"\d+\s*р\b\.?"  # «2р.», «2 р»
+_WORDS = rf"(?:\d+\s*рази?|{_SHORT}|двічі|тричі|twice)"  # «2 рази», «2р.», «двічі»
+# «x2», «2x», «(2 рази)», «[2р]», «(двічі)», «twice»: how many times the line or block is sung, in all.
+MARK = re.compile(rf"[(\[]?\s*(?:{_TIMES}|{_WORDS})\s*[)\]]?", re.I)
+# At the end of a sung row, with its separator («Я Адам - x2.») and any punctuation after it: a bracketed form or the
+# unambiguous bare ones («x2», «2 р.»), not «Я бачив тебе двічі».
+_END_MARK = re.compile(
+    rf"(?:\s*(?:[-–—]\s*)?[(\[]\s*(?:{_TIMES}|{_WORDS})\s*[)\]]|(?:\s+[-–—])?\s+(?:{_TIMES}|{_SHORT}))[\s.,;:!]*$",
+    re.I,
+)
+# The same without the separator: a row that ends with a marker token, whether or not it is bracketed.
+_MARKED_END = re.compile(rf"(?:[(\[]\s*(?:{_TIMES}|{_WORDS})\s*[)\]]|(?<!\w)(?:{_TIMES}|{_SHORT}))[\s.,;:!]*$", re.I)
 _CHORUS_LABEL = re.compile(r"[\[(]?(?:приспів|припев|chorus)", re.I)
 
 _LABEL_WORDS = (
-    "приспів|припев|куплет|бридж|програш|проигрыш|вступ|вст|кода|соло|аутро|інтро"
+    "приспів|припев|куплет|бридж|програш|проигрыш|вступ|вст|пр|кода|соло|аутро|інтро"
     "|chorus|verse|bridge|pre-chorus|intro|outro|hook|refrain"
 )
 _HEAD = rf"[\[(]?(?:{_LABEL_WORDS})(?:\s*\d+)?"
 _TAIL = rf"(?:\s*(?:{MARK.pattern}|\d+))?"  # a marker or a number after the colon: «Приспів: x2», «Вст. 2»
 # «Приспів:», «(Куплет 1)», «Chorus 2», «Приспів x2:»
-_PLAIN_LABEL = re.compile(rf"{_HEAD}(?:\s*{MARK.pattern})?[\])]?\s*[:.]?{_TAIL}", re.I)
+_PLAIN_LABEL = re.compile(rf"{_HEAD}(?:\s*{MARK.pattern})?[\])]?\s*\.?:?{_TAIL}", re.I)
 # «, name» only when the row is closed by a bracket or a colon, so a sung «Приспів, ми співаємо» is not a label
 _NAMED_LABEL = re.compile(rf"{_HEAD},\s*[^,:.\])]+(?:\s*{MARK.pattern})?(?:[\])]\s*[:.]?|\s*:){_TAIL}", re.I)
 _BRACKETED = re.compile(r"\[.*\]:?")
@@ -38,6 +45,11 @@ def is_label(row: str) -> bool:
         or _NAMED_LABEL.fullmatch(text)
         or MARK.fullmatch(text)
     )
+
+
+def ends_with_marker(row: str) -> bool:
+    """Whether the row ends with a repeat marker, bracketed or not («Я Адам x2.», «Я Адам [x2]», «Я Адам 2 р.»)."""
+    return bool(_MARKED_END.search(row.strip()))
 
 
 def _times(row: str) -> int:

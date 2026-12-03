@@ -3,6 +3,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
 from dzhura_helper_bot.karaoke.subtitles import ts
@@ -174,6 +175,36 @@ def test_labels_on_screen() -> None:
         ("lyrics-label", "a label on screen: «Я Адам (2 рази)»"),
     ]
     assert problems[0].at == 1.5
+
+
+def screen_text(text: str) -> str:
+    """The ASS file of one line on screen at 1-5 s whose words are those of `text`."""
+    words = text.split()
+    step = 3.0 / len(words)
+    return ASS + lyric(1.0, 5.0, *((w, 1.5 + i * step, 1.5 + (i + 1) * step) for i, w in enumerate(words)))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Я Адам x2.",
+        "Я Адам (x2).",
+        "Я Адам(x2)",
+        "Я Адам [x2]",
+        "Я Адам 2 р.",
+        "Приспів 2р.",
+        "Приспів (2р)",
+        "Пр.:",
+        "Я Адам-x2",
+    ],
+)
+def test_labels_on_screen_in_every_marker_form(text: str) -> None:
+    assert [p.check for p in check_labels(screen_text(text))] == ["lyrics-label"]
+
+
+@pytest.mark.parametrize("text", ["Я бачив тебе двічі", "Два рази на день я тут", "Я Адам (Я Адам)", "Пройшов день"])
+def test_sung_text_on_screen_is_not_a_label(text: str) -> None:
+    assert check_labels(screen_text(text)) == []
 
 
 def write_wav(path: Path, samples: np.ndarray, sr: int = 11025) -> None:

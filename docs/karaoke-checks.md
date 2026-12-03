@@ -24,7 +24,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |
 | «голос під рядком» (the song's voice left under a line in the music-only mix) | `voice-in-line` | mix | the `backing.py` gate cuts the voice under the lines | ІКОНА |
 | The singer sings a verse that is not in the lyrics | `untexted-voice` | mix | the lyrics choice picks the text that was heard | — |
-| On screen «Приспів» or «x4» as a line | `lyrics-label` | words | `repeats.is_label` drops labels and markers from the lyrics | TDME, Обійми |
+| On screen «Приспів», «Пр.:», «x4» as a line, or a marker after a line («Я Адам x2.», «(x2)», «[x2]», «2 р.») | `lyrics-label` | words | `repeats.is_label` drops labels and `strip_end_mark` the markers from the lyrics; the check flags any line that is a label or ends with a marker | TDME, Обійми |
 | Picture and sound have different lengths | `length` | video | none; listed under the video | — |
 | A count-in click falls on the song | `click` | video | none; listed under the video | — |
 | «звук ±2 с» (sound off by about 2 s; this was a false alarm) | `sound-sync` | video | the search is narrowed to ±0.5 s | Ніжно, ТЕХНО, Залишим |

@@ -38,6 +38,11 @@ def fixture(name: str) -> str:
         "(Приспів, KAZKA)",
         "Приспів: x2",
         "Вст. 2",
+        "Пр.:",
+        "Пр.",
+        "Приспів 2р.",
+        "Приспів (2р)",
+        "Приспів [x2]",
     ],
 )
 def test_is_label(row: str) -> None:
@@ -56,6 +61,8 @@ def test_is_label(row: str) -> None:
         "Приспів, ми співаємо",
         "Соло, моє",
         "Обійми мене (2 рази)",
+        "Пройшов день",
+        "Я Адам x2.",
     ],
 )
 def test_is_not_label(row: str) -> None:
@@ -64,7 +71,28 @@ def test_is_not_label(row: str) -> None:
 
 def test_parse_plain_tdme_has_no_labels_or_tabs() -> None:
     texts = [ln["text"] for ln in parse_plain(fixture("mychords_tdme.txt"))]
-    assert texts[0] == "Тихо тихо, стоп марафон."
+    assert texts == [
+        "Тихо тихо, стоп марафон.",
+        "Ти прокидаєшся, це був лиш сон.",
+        "Немає фейкiв, лукавих слiв.",
+        "Чистий розум замiсть голiв.",
+        "Хто малював на екранi фiльм.",
+        "Хто давав ролi i наносив грим.",
+        "Хто лише лялька, а хто Карабас.",
+        "Зрозумiти саме час.",
+        "Ху-у-у-у... часом віє вітер.",
+        "I човен на воді гойдає.",
+        "Ху-у-у-у... нiчого не бійся.",
+        "В кінці сценарію happy end.",
+        "Там де ми є...",
+        "Там де ми є...",
+        "Там де ми є...",
+        "Там де ми є...",
+        "Там де ми є...",
+        "Там де ми є...",
+        "Там де ми є...",
+        "Там де ми є...",
+    ]
     assert not any("|" in t or t.startswith("[") or t in {"8*", "Вст."} for t in texts)
 
 
@@ -158,6 +186,14 @@ def test_end_marker_inside_a_labelled_block_is_written_out(text: str, sung: list
         ("Я Адам x2", "Я Адам"),
         ("Обійми мене (2 рази)", "Обійми мене"),
         ("Два рази на день я тут", "Два рази на день я тут"),
+        ("Я Адам x2.", "Я Адам"),
+        ("Я Адам (x2).", "Я Адам"),
+        ("Я Адам(x2)", "Я Адам"),
+        ("Я Адам [x2]", "Я Адам"),
+        ("Я Адам 2 р.", "Я Адам"),
+        ("Я Адам - x2", "Я Адам"),
+        ("Я Адам — (2 рази)", "Я Адам"),
+        ("x2 я Адам, 2 рази на день x2 ще", "x2 я Адам, 2 рази на день x2 ще"),
     ],
 )
 def test_parse_plain_strips_a_trailing_marker(row: str, shown: str) -> None:
@@ -166,3 +202,17 @@ def test_parse_plain_strips_a_trailing_marker(row: str, shown: str) -> None:
 
 def test_parse_plain_keeps_a_sung_word_like_a_marker() -> None:
     assert lines("Я бачив тебе двічі") == ["Я бачив тебе двічі"]
+
+
+@pytest.mark.parametrize("row", ["Приспів 2р.", "Приспів (2р)", "Пр.:"])
+def test_parse_plain_drops_a_label_with_a_marker(row: str) -> None:
+    assert lines(f"{row}\nРаз") == ["Раз"]
+
+
+def test_label_with_a_times_marker_repeats_its_block() -> None:
+    assert lines(variants("Приспів 2р.:\nРаз\nДва")[1]) == ["Раз", "Два", "Раз", "Два"]
+
+
+@pytest.mark.parametrize("row", ["Я Адам x2.", "Я Адам - x2", "Я Адам(x2)", "Я Адам 2 р."])
+def test_variants_write_out_every_marker_form(row: str) -> None:
+    assert lines(variants(row)[1]) == ["Я Адам", "Я Адам"]

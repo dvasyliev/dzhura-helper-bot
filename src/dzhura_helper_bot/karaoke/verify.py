@@ -17,7 +17,7 @@ import numpy as np
 
 from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
 from dzhura_helper_bot.karaoke.countin import delay
-from dzhura_helper_bot.karaoke.repeats import is_label, strip_end_mark
+from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
@@ -205,7 +205,7 @@ def check_labels(ass: str) -> list[Problem]:
     problems = []
     for _, _, words in _lyrics(ass):
         text = " ".join(w[0] for w in words)
-        if is_label(text) or strip_end_mark(text) != text:
+        if is_label(text) or ends_with_marker(text):
             problems.append(Problem("lyrics-label", words[0][1], f"a label on screen: «{text}»"))
     return problems
 
