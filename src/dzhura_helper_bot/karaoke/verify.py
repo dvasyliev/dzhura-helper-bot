@@ -10,12 +10,14 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
 from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
+from dzhura_helper_bot.karaoke.backing import backing_spans, shown_text
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
@@ -161,8 +163,11 @@ def check_ass(ass: str, lines: list[dict]) -> list[Problem]:
     return problems
 
 
-def check_no_text(ass: str, samples: np.ndarray, pause: float = 0.0) -> list[Problem]:
-    """Stretches where the vocal stem is loud but no line is on screen; `samples` start at the song, after `pause`."""
+def check_no_text(
+    ass: str, samples: np.ndarray, pause: float = 0.0, backing: Sequence[tuple[float, float]] = ()
+) -> list[Problem]:
+    """Stretches where the vocal stem is loud but no line is on screen; `samples` start at the song, after `pause`.
+    `backing`: (start, end) song-time spans of bracketed backing, hidden on purpose, so no line is due there."""
     hop = SAMPLE_RATE // 10  # 0.1 s frames
     n = len(samples) // hop
     db = 20 * np.log10(np.sqrt((samples[: n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-9)
@@ -170,6 +175,8 @@ def check_no_text(ass: str, samples: np.ndarray, pause: float = 0.0) -> list[Pro
     shown = np.zeros(n, dtype=bool)
     for show, hide, _ in _lyrics(ass):
         shown[max(0, int(np.floor((show - pause) * 10))) : max(0, int(np.ceil((hide - pause) * 10)))] = True
+    for start, end in backing:
+        shown[max(0, int(np.floor(start * 10))) : max(0, int(np.ceil(end * 10)))] = True
     problems = []
     i = 0
     while i < n:
@@ -303,6 +310,8 @@ def check_song(work: str) -> list[Problem]:
     """The words, lines and subtitles in a song folder, before the render: no video or model needed."""
     lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
     lrc = json.loads(Path(work, "lyrics.json").read_text(encoding="utf-8"))
+    if len(lrc) != len(lines):  # a line of nothing but backing has left aligned.json
+        lrc = [l for l in lrc if shown_text(l["text"])]
     pause = _count_in(work)["pause"]
     samples = vocals(work)
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
@@ -311,7 +320,7 @@ def check_song(work: str) -> list[Problem]:
         *(replace(p, at=p.at + pause) for p in sung),
         *check_ass(ass, delay(lines, pause)),
         *check_labels(ass),
-        *check_no_text(ass, samples, pause),
+        *check_no_text(ass, samples, pause, backing_spans(lines)),
     ]
     return sorted(problems, key=lambda p: p.at)
 

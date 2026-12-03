@@ -30,7 +30,7 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     spread_crammed,
     voiced_frames,
 )
-from dzhura_helper_bot.karaoke.backing import mix_backing  # noqa: E402
+from dzhura_helper_bot.karaoke.backing import mix_backing, split_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -272,7 +272,7 @@ def run(job: Job) -> None:
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)
 
-    aligned = place_words(work, vocals_wav, lines, language, meta, job.genius_token)
+    aligned = split_backing(place_words(work, vocals_wav, lines, language, meta, job.genius_token))
 
     emit({"step": "render"})
     title = f"{meta['artist']} — {meta['track']}" if meta["artist"] and meta["track"] else meta["title"]

@@ -1,4 +1,7 @@
-"""The music-only mix with the song's voice kept wherever no lyric line is sung: backing vocals, shouts, intros."""
+"""The music-only mix with the song's voice kept wherever no lyric line is sung: backing vocals, shouts, intros.
+
+Parts of a line in round brackets, «Яблуко (Яблуко)», are backing: hidden on screen, and heard in the mix where the voice sings them.
+"""
 
 import math
 from dataclasses import dataclass
@@ -23,6 +26,69 @@ class Mix:
     cut: list[tuple[float, float]]  # voice outside the lyrics cut for being too long (song time)
 
 
+def _groups(words: list[dict]) -> list[list[dict]]:
+    """The words in round brackets, one list per bracket group, in order."""
+    groups: list[list[dict]] = []
+    depth = 0
+    for w in words:
+        opens, closes = w["text"].count("("), w["text"].count(")")
+        if depth or opens:
+            if not depth:
+                groups.append([])
+            groups[-1].append(w)
+        depth = max(0, depth + opens - closes)
+    return groups
+
+
+def shown_text(text: str) -> str:
+    """A lyric line without its round-bracket groups, whitespace tidied; empty for a line that is all backing."""
+    depth, kept = 0, []
+    for ch in text:
+        depth = max(0, depth + (ch == "(") - (ch == ")"))
+        if depth == 0 and ch != ")":
+            kept.append(ch)
+    return " ".join("".join(kept).split())
+
+
+def split_backing(aligned: list[dict]) -> list[dict]:
+    """The lines with the words in round brackets moved out of "words" into "backing" ({"text", "start", "end"} each),
+    and out of "text". A line that is all backing is dropped and its words go to the line before it (the one after it
+    when it is the first). A song that is all backing is returned as it is. Lines already split stay as they are."""
+    parts = []
+    for line in aligned:
+        hidden = {id(w) for g in _groups(line["words"]) for w in g}
+        moved = [{k: w[k] for k in ("text", "start", "end")} for w in line["words"] if id(w) in hidden]
+        parts.append((line, [w for w in line["words"] if id(w) not in hidden], moved))
+    if not any(shown for _, shown, _ in parts):
+        return aligned
+    out: list[dict] = []
+    pending: list[dict] = []  # backing of first lines that are all backing, for the first line shown
+    for line, shown, moved in parts:
+        if not shown and out:
+            out[-1]["backing"] = sorted([*out[-1].get("backing", []), *moved], key=lambda w: w["start"])
+        elif not shown:
+            pending += moved
+        else:
+            kept = {**line, "text": shown_text(line["text"]), "words": shown}
+            backing = sorted([*pending, *line.get("backing", []), *moved], key=lambda w: w["start"])
+            pending = []
+            out.append({**kept, "backing": backing} if backing else kept)
+    return out
+
+
+def backing_spans(lines: list[dict]) -> list[tuple[float, float]]:
+    """(start, end) of each bracket group of backing, song time."""
+    return [(g[0]["start"], g[-1]["end"]) for line in lines for g in _groups(line.get("backing", []))]
+
+
+def _mask(spans: list[tuple[float, float]], frames: int, fps: int) -> np.ndarray:
+    """Frames touched by the (start, end) second spans."""
+    mask = np.zeros(frames, dtype=bool)
+    for start, end in spans:
+        mask[max(0, math.floor(start * fps)) : math.ceil(end * fps)] = True
+    return mask
+
+
 def _closed(lines: list[dict], frames: int, fps: int) -> np.ndarray:
     """Frames where the voice is cut: around each line, with the gaps shorter than MIN_GAP between lines closed."""
     spans: list[list[float]] = []
@@ -32,10 +98,7 @@ def _closed(lines: list[dict], frames: int, fps: int) -> np.ndarray:
             spans[-1][1] = max(spans[-1][1], end)
         else:
             spans.append([start, end])
-    closed = np.zeros(frames, dtype=bool)
-    for start, end in spans:
-        closed[max(0, math.floor(start * fps)) : math.ceil(end * fps)] = True
-    return closed
+    return _mask([(start, end) for start, end in spans], frames, fps)
 
 
 def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
@@ -48,13 +111,18 @@ def gate_frames(lines: list[dict], voiced: np.ndarray, fps: int = 20) -> tuple[n
     """Whether the voice stays in each frame, and the (start, end) seconds of each voice cut for being too long.
 
     The voice goes where a line is sung. Elsewhere it stays, unless one stretch of it, silences up to BREAK
-    included, is longer than MAX_UNTEXTED: that is a verse the lyrics lack, not backing.
+    included, is longer than MAX_UNTEXTED: that is a verse the lyrics lack, not backing. A backing group (the lines'
+    "backing") keeps the voice wherever it sings, even inside the cut around a line, but never over a shown word; it is
+    texted, so it is never cut and a run is not added up across it.
     """
     closed = _closed(lines, len(voiced), fps)
-    open_ = voiced & ~closed
+    shown = _mask([(w["start"], w["end"]) for line in lines for w in line["words"]], len(voiced), fps)
+    backing = _mask(backing_spans(lines), len(voiced), fps) & ~shown
+    texted = closed | backing
+    open_ = voiced & ~texted
     runs: list[list[int]] = []
     for first, end in _runs(open_):
-        if runs and (first - runs[-1][1]) / fps <= BREAK and not closed[runs[-1][1] : first].any():
+        if runs and (first - runs[-1][1]) / fps <= BREAK and not texted[runs[-1][1] : first].any():
             runs[-1][1] = end
         else:
             runs.append([first, end])
@@ -63,7 +131,7 @@ def gate_frames(lines: list[dict], voiced: np.ndarray, fps: int = 20) -> tuple[n
         if (end - first) / fps > MAX_UNTEXTED:
             open_[first:end] = False
             cut.append((first / fps, end / fps))
-    return open_, cut
+    return open_ | (voiced & backing), cut
 
 
 def _fit(samples: np.ndarray, length: int) -> np.ndarray:

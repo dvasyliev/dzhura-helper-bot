@@ -1,7 +1,7 @@
 import numpy as np
 import soundfile as sf
 
-from dzhura_helper_bot.karaoke.backing import FADE, gate_frames, mix_backing
+from dzhura_helper_bot.karaoke.backing import FADE, backing_spans, gate_frames, mix_backing, split_backing
 
 SR = 44100
 SECONDS = 20
@@ -113,3 +113,125 @@ def test_gate_has_no_step(tmp_path) -> None:
     assert gate.max() > 0.99
     assert gate.min() < 0.01
     assert np.abs(np.diff(gate)).max() < 1 / (FADE * SR) * 1.5
+
+
+def sung(text: str, *times: tuple[float, float]) -> dict:
+    """A lyric line whose words, one per word of `text`, have the given (start, end) times."""
+    words = [{"text": t, "start": s, "end": e, "score": 0.9} for t, (s, e) in zip(text.split(), times, strict=True)]
+    return {"text": text, "words": words, "singer": 1}
+
+
+def test_split_backing_moves_the_bracketed_echo_out_of_the_line() -> None:
+    lines = split_backing([sung("Я Адам (Я Адам)", (1, 2), (2, 3), (3.1, 3.5), (3.5, 4))])
+
+    assert [(l["text"], [w["text"] for w in l["words"]]) for l in lines] == [("Я Адам", ["Я", "Адам"])]
+    assert lines[0]["backing"] == [
+        {"text": "(Я", "start": 3.1, "end": 3.5},
+        {"text": "Адам)", "start": 3.5, "end": 4},
+    ]
+    assert lines[0]["singer"] == 1
+
+
+def test_split_backing_cuts_a_group_from_the_end_of_a_line_of_words() -> None:
+    lines = split_backing([sung("Ти мій кайф (Вона ікона, я ніколи)", *[(i, i + 1) for i in range(7)])])
+
+    assert lines[0]["text"] == "Ти мій кайф"
+    assert [w["text"] for w in lines[0]["words"]] == ["Ти", "мій", "кайф"]
+    assert len(lines[0]["backing"]) == 4
+
+
+def test_split_backing_gives_an_all_bracket_line_to_the_line_before() -> None:
+    lines = split_backing(
+        [sung("Раз два", (1, 2), (2, 3)), sung("(Думки про неї)", (4, 5), (5, 6), (6, 7)), sung("Три", (8, 9))]
+    )
+
+    assert [l["text"] for l in lines] == ["Раз два", "Три"]
+    assert [w["text"] for w in lines[0]["backing"]] == ["(Думки", "про", "неї)"]
+    assert "backing" not in lines[1]
+
+
+def test_split_backing_gives_a_first_all_bracket_line_to_the_next() -> None:
+    lines = split_backing([sung("(Ей)", (1, 2)), sung("Раз", (3, 4))])
+
+    assert [l["text"] for l in lines] == ["Раз"]
+    assert lines[0]["backing"] == [{"text": "(Ей)", "start": 1, "end": 2}]
+
+
+def test_split_backing_leaves_a_line_without_brackets_and_square_labels_alone() -> None:
+    plain = [sung("Раз два", (1, 2), (2, 3)), sung("[Приспів] три", (4, 5), (5, 6))]
+
+    assert split_backing(plain) == plain
+
+
+def test_split_backing_keeps_the_lines_when_every_one_is_backing() -> None:
+    only = [sung("(Ей)", (1, 2))]
+
+    assert split_backing(only) == only
+
+
+def test_split_backing_twice_changes_nothing() -> None:
+    once = split_backing(
+        [sung("Я Адам (Я Адам)", (1, 2), (2, 3), (3.1, 3.5), (3.5, 4)), sung("(Ей)", (5, 6)), sung("Три", (7, 8))]
+    )
+
+    assert split_backing(once) == once
+
+
+def test_backing_spans_gives_one_span_per_bracket_group() -> None:
+    (split,) = split_backing([sung("Раз (два) три (чотири п'ять)", (1, 2), (2.5, 3), (3, 4), (4.5, 5), (5, 6))])
+
+    assert backing_spans([split]) == [(2.5, 3), (4.5, 6)]
+    assert backing_spans([{"text": "x", "words": []}]) == []
+
+
+def with_backing(start: float, end: float, *backing: tuple[float, float]) -> dict:
+    """A line whose words run start..end and whose backing has one group over each of `backing`."""
+    return {**line(start, end), "backing": [{"text": "(x)", "start": s, "end": e} for s, e in backing]}
+
+
+def test_gate_opens_over_a_backing_span_inside_the_lead_and_the_min_gap() -> None:
+    lines = [with_backing(2.0, 3.0, (3.05, 3.9)), line(4.2, 5.0)]
+
+    open_, cut = gate_frames(lines, spans_to_voiced([(0, 8)]))
+
+    assert open_[int(3.1 * 20) : int(3.85 * 20)].all()
+    assert not open_[int(2.0 * 20) : int(3.0 * 20)].any()
+    assert not open_[int(4.2 * 20) : int(5.2 * 20)].any()
+    assert not open_[int(3.95 * 20) : int(4.2 * 20)].any()
+    assert cut == []
+
+
+def test_gate_stays_closed_over_a_backing_span_the_voice_is_silent_in() -> None:
+    lines = [with_backing(2.0, 3.0, (3.05, 3.9)), line(4.2, 5.0)]
+
+    open_, _ = gate_frames(lines, spans_to_voiced([(0, 3.05), (3.9, 20)]))
+
+    assert not open_[int(3.05 * 20) : int(3.9 * 20)].any()
+
+
+def test_gate_never_opens_over_a_shown_word() -> None:
+    lines = [with_backing(2.0, 3.0, (2.5, 3.5)), line(4.2, 5.0)]  # the backing span runs over the line's last words
+
+    open_, _ = gate_frames(lines, spans_to_voiced([(0, 20)]))
+
+    assert not open_[int(2.0 * 20) : int(3.0 * 20)].any()
+    assert open_[int(3.1 * 20) : int(3.45 * 20)].all()
+
+
+def test_backing_is_texted_a_long_span_is_not_cut() -> None:
+    lines = [with_backing(2.0, 3.0, (3.05, 15.05)), line(18.0, 19.0)]
+
+    open_, cut = gate_frames(lines, spans_to_voiced([(0, 20)]))
+
+    assert cut == []
+    assert open_[int(3.2 * 20) : int(15.0 * 20)].all()
+
+
+def test_an_untexted_run_is_not_merged_across_a_backing_span() -> None:
+    # 5 s of untexted voice, a 1 s backing span, 5 s more: 11 s together, but two runs of 5 s
+    lines = [with_backing(15.0, 16.0, (6.0, 7.0)), line(18.0, 19.0)]
+
+    open_, cut = gate_frames(lines, spans_to_voiced([(1, 6), (6, 7), (7, 12)]))
+
+    assert cut == []
+    assert open_[int(1.0 * 20) : int(12.0 * 20)].all()

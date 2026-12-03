@@ -603,6 +603,11 @@ def test_delay() -> None:
     ]
 
 
+def test_delay_moves_the_backing_with_the_words() -> None:
+    (line,) = delay([{"text": "Раз", "words": [w("Раз", 0.5, 1.0)], "backing": [w("(Раз)", 1.0, 1.5)]}], 2.0)
+    assert line["backing"] == [w("(Раз)", 3.0, 3.5)]
+
+
 def test_count_in_clicks() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         clicks = os.path.join(tmp, "clicks.wav")  # a click every 0.5 s (120 BPM), the first at 0.2 s
@@ -1033,3 +1038,24 @@ def test_run_renders_the_karaoke_version_from_the_backing_mix(tmp_path, monkeypa
         ]
     with open(os.path.join(stub.work, "A - T (Vocals) - verify.txt"), encoding="utf-8") as f:
         assert f.read() == "lyrics: own, variant 1\nOK", "the mix problems are of the karaoke version only"
+
+
+def test_run_hides_the_bracketed_backing_and_keeps_it_in_aligned_json(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dzhura_helper_bot.karaoke.backing import split_backing
+
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    sung = {"text": "Раз (Раз)", "words": [w("Раз", 10.0, 11.0), w("(Раз)", 11.1, 11.8)], "singer": 1}
+    monkeypatch.setattr(karaoke_module, "place_words", lambda *_: [sung])
+    mixed: list[list[dict]] = []
+    monkeypatch.setattr(karaoke_module, "mix_backing", lambda _work, lines, *_: mixed.append(lines) or stub.mix)
+    stub.run()
+    with open(os.path.join(stub.work, "aligned.json"), encoding="utf-8") as f:
+        written = json.load(f)
+    assert written[0]["text"] == "Раз" and [x["text"] for x in written[0]["words"]] == ["Раз"]
+    assert written[0]["backing"] == [{"text": "(Раз)", "start": 11.1, "end": 11.8}]
+    assert split_backing(written) == written, "a rerun that reads aligned.json back changes nothing"
+    assert mixed[0][0]["backing"] == written[0]["backing"], "the mix gets the lines with their backing"
+    ((_, shown, *_),) = stub.storyboards
+    assert [x["text"] for x in shown[0]["words"]] == ["Раз"]

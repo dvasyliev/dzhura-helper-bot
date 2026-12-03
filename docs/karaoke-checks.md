@@ -11,7 +11,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | «кольори плутаються» (colours mix up) | `colours` | storyboard | the clearest split of the voices, up to the credited singers; one-colour re-render, once | Небо нахилю |
 | «текст довго зависає» | `hang` | words | none; listed under the video | Небо нахилю 0:05 |
 | «фраза починається не в той момент» | `early` | words | none; listed under the video | Небо нахилю 0:11 |
-| Singing with no line on screen | `no-text` | words | none; listed under the video | ІКОНА 0:00 |
+| Singing with no line on screen | `no-text` | words | none; listed under the video; the spans of bracketed backing (hidden on purpose) are not counted | ІКОНА 0:00 |
 | A word held over silence, past the singing | `silent-word` | words | none; listed under the video | ІКОНА 3:00 |
 | A word placed where no one sings | `misplaced-word` | words | the crammed lines are spread over the voice | Смарагдове небо 2:52 |
 | A line starts before the one before it ends | `overlap` | words | none; listed under the video | ІКОНА 3:00 |
@@ -19,6 +19,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | A line far from its time in the LRC | `lrc-drift` | words | none; listed under the video | ТЕХНО 0:33 |
 | A line shown late, on the quiet after its singing: the model hears none of its words under a loud beat | `lrc-drift` | words | a re-aligned line still over 1 s off whose words the model did not hear goes on the voice after the line before it | ТЕХНО 0:33 |
 | Lines around an echo «Яблуко (Яблуко)» slide early, up to a line on the voice of the one before | none: the stem is voiced all through and the song has no LRC; the `align` test from its data guards it | words | when the model hears the echoed words better without the echoes, they are aligned without them and laid after their words | ІКОНА 2:00 |
+| The backing in brackets «(Яблуко)», «(Думки про неї по колу)» shown on screen, or the echo muted in the music version | none: it is a rule, not a measurement; the `split_backing` and `gate_frames` tests from its data guard it, and `voice-in-line` still measures the shown words only | words, mix | `split_backing` moves the bracketed words out of the line into `backing` (hidden in both versions and the storyboard); the gate stays open over each group's own span where the stem is voiced, never over a shown word, never cut as untexted | ІКОНА 1:58–2:15 |
 | A line much shorter than in the LRC | `short-line` | words | none; listed under the video | — |
 | The countdown shows the wrong number of digits | `countdown` | words | none; listed under the video | — |
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |

@@ -82,6 +82,20 @@ def test_no_text_counts_the_count_in_pause() -> None:
     assert [p.check for p in problems] == ["no-text"] and abs(problems[0].at - 17.0) < 0.15
 
 
+def test_no_text_excuses_the_backing_spans() -> None:
+    samples = vocals((1.0, 10.0), (15.0, 18.0))
+    assert check_no_text(SHOWN, samples, backing=[(15.0, 18.0)]) == []
+    problems = check_no_text(SHOWN, samples, backing=[(15.0, 16.0)])
+    assert [p.check for p in problems] == ["no-text"] and abs(problems[0].at - 16.0) < 0.15
+
+
+def test_no_text_backing_spans_are_in_the_song_time_not_the_video_time() -> None:
+    samples = vocals((1.0, 10.0), (15.0, 18.0))
+    shown = ASS + lyric(3.0, 12.5, ("Раз", 3.0, 12.0))
+    assert check_no_text(shown, samples, 2.0, backing=[(15.0, 18.0)]) == []
+    assert [p.check for p in check_no_text(shown, samples, 2.0, backing=[(5.0, 8.0)])] == ["no-text"]
+
+
 def test_no_text_short_stretch_is_fine() -> None:
     assert check_no_text(SHOWN, vocals((1.0, 10.0), (15.0, 16.5))) == []
 
@@ -131,6 +145,26 @@ def test_check_song_times_are_on_the_video(tmp_path: Path) -> None:
     (tmp_path / "karaoke.ass").write_text(ASS + lyric(3.0, 4.2, ("Раз", 3.0, 4.0)) + hangs + markers, encoding="utf-8")
     problems = check_song(str(tmp_path))
     assert sorted((p.check, p.at) for p in problems) == [("hang", 10.75), ("misplaced-word", 8.0), ("silent-word", 8.0)]
+
+
+def test_check_song_excuses_backing_and_matches_the_lrc_without_the_dropped_lines(tmp_path: Path) -> None:
+    (tmp_path / "stems").mkdir()
+    with wave.open(str(tmp_path / "stems" / "vocals.wav"), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(SAMPLE_RATE)
+        f.writeframes((vocals((0.5, 1.5), (5.0, 9.0), seconds=10) * 32767).astype(np.int16).tobytes())
+    lines = [
+        {
+            **line("Раз", 0.5, 1.5),
+            "backing": [{"text": "(Ей", "start": 5.0, "end": 8.0}, {"text": "ой)", "start": 8, "end": 9}],
+        }
+    ]
+    (tmp_path / "aligned.json").write_text(json.dumps(lines), encoding="utf-8")
+    lrc = [line("Раз", 0, 0, lrc=0.5), line("(Ей ой)", 0, 0, lrc=5.0)]  # the all-bracket line is gone from aligned.json
+    (tmp_path / "lyrics.json").write_text(json.dumps(lrc), encoding="utf-8")
+    (tmp_path / "karaoke.ass").write_text(ASS + lyric(0.5, 1.7, ("Раз", 0.5, 1.5)), encoding="utf-8")
+    assert check_song(str(tmp_path)) == []
 
 
 def mix(*voiced: tuple[float, float], sr: int = 11025, seconds: int = 10) -> tuple[np.ndarray, np.ndarray]:
