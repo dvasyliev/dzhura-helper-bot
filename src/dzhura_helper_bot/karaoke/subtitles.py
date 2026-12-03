@@ -12,6 +12,7 @@ FONT_FILE = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 SUNG = "&H00E0901E&"  # #1E90E0 in ASS BGR
 # The fill of each singer's lines in a duet: the first keeps the blue; orange #FF8C1A, magenta #E040A0, green #2EB85C.
 PALETTE = [SUNG, "&H001A8CFF&", "&H00A040E0&", "&H005CB82E&"]
+COLOUR_NAMES = ["blue", "orange", "magenta", "green"]  # of PALETTE, in order
 COUNTDOWN_GAP = 5.0  # a pause longer than this gets a countdown bar
 COUNTDOWN_MAX = 8.0
 DIGITS = 4  # the countdown digits 4-3-2-1, a second apart or squeezed into a shorter bar
@@ -77,6 +78,14 @@ def _layout(width: int, height: int, title: str) -> _Layout:
         bar_y=round(230 * s),
         digit_y=round(370 * s),
     )
+
+
+def lyric_band(width: int, height: int) -> tuple[int, int]:
+    """(top, height) in px of the rows of a video that hold the two lyric lines, with room for their outline."""
+    lay = _layout(width, height, "")
+    top = lay.slot_y[0] - round(lay.font * 1.3)
+    bottom = lay.slot_y[1] + round(lay.font * 0.25)
+    return top, bottom - top
 
 
 def _countdown(

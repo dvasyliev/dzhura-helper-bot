@@ -6,7 +6,7 @@ Reads a JSON job from stdin:
 With "reuse", a version whose video was made before is not made again: its video event comes right after the download.
 Steps cache their output in the song's folder, <data_dir>/<Artist - Title>/ (found again by the id), so a second run of the same clip only redoes what changed.
 Prints JSON lines: {"step": "download"|"separate"|"listen"|"lyrics"|"align"|"render"} as each starts;
-then a {"video": path, "full": full-quality path, "title", "duration", "width", "height"} per version in order, or
+then a {"storyboard": {"sheets": [...], "expected": path}} (contact sheets of the video, before the first video), then a {"video": path, "full": full-quality path, "title", "duration", "width", "height"} per version in order, or
 {"need_lyrics": "not_found"|"mismatch"|"unreachable", "transcript": "..."} or {"error": "..."}.
 Usage: echo '<job>' | uv run python -m dzhura_helper_bot.karaoke.karaoke
 """
@@ -52,6 +52,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
 )  # noqa: E402
 from dzhura_helper_bot.karaoke.render import render  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
+from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
 from dzhura_helper_bot.karaoke.verify import Problem, check_song, check_video, vocals  # noqa: E402
 
@@ -159,6 +160,20 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
     return aligned if fixed == aligned else fixed
 
 
+def emit_storyboard(work: str, video: str, aligned: list[dict], pause: float, problems: list[Problem]) -> None:
+    """Sheets of the video for the reviewer, with the moments of the problems among them. The picture is the same in
+    every version, so this runs once. A failure only costs the sheets, never the videos."""
+    out_dir = os.path.join(work, "storyboard")
+    try:
+        sheets = storyboard(video, aligned, pause, out_dir, [p.at for p in problems])
+    except Exception as error:  # noqa: BLE001 — the sheets are an extra
+        print(f"storyboard failed: {type(error).__name__}: {error}", file=sys.stderr)
+        return
+    if not sheets:  # no moments, so nothing to review
+        return
+    emit({"storyboard": {"sheets": sheets, "expected": os.path.join(out_dir, "expected.json")}})
+
+
 def run(job: Job) -> None:
     from dzhura_helper_bot.karaoke.separate import separate
 
@@ -238,7 +253,7 @@ def run(job: Job) -> None:
         count_in=(pause, beats or []),
         widen=widen_filter(meta["width"], meta["height"]),
     )
-    for (name, _), (out, full) in zip(names, made, strict=True):
+    for k, ((name, _), (out, full)) in enumerate(zip(names, made, strict=True)):
         left = sorted(
             [*problems, *check_video(os.path.join(work, os.path.basename(full)), music_wav, pause, beats or [])],
             key=lambda p: p.at,
@@ -246,6 +261,8 @@ def run(job: Job) -> None:
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(map(str, left)) or "OK")
         print(f"verify {name}: {len(left)} problems", *left, sep="\n", file=sys.stderr)
+        if k == 0:
+            emit_storyboard(work, os.path.join(work, os.path.basename(full)), aligned, pause, left)
         emit(
             {
                 "video": out,

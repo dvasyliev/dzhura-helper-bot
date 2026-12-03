@@ -734,6 +734,9 @@ class Stubbed:
         self.singers_in_ass: list[list[int | None]] = []
         self.finds = finds
         self.video_problems: list = []
+        self.storyboards: list[tuple] = []
+        self.storyboard_error: Exception | None = None
+        self.sheets = 1
         meta = {"artist": "A", "track": "T", "title": "A - T", "duration": 30.0, "width": 1280, "height": 720}
         monkeypatch.setattr(karaoke_module, "fetch", lambda *_: (self.work, meta))
         monkeypatch.setattr(karaoke_module, "save_poster", lambda *_: None)
@@ -747,6 +750,7 @@ class Stubbed:
         monkeypatch.setattr(karaoke_module, "spread_crammed", self.spread_crammed)
         monkeypatch.setattr(karaoke_module, "render", self.render)
         monkeypatch.setattr(karaoke_module, "check_video", lambda *_: self.video_problems)
+        monkeypatch.setattr(karaoke_module, "storyboard", self.storyboard)
         monkeypatch.setattr(karaoke_module, "emit", self.events.append)
 
     def place_words(self, *_) -> list[dict]:
@@ -769,10 +773,15 @@ class Stubbed:
             self.rendered.append(f.read())
         return [(out, out) for _, out in outputs]
 
+    def storyboard(self, video: str, lines: list[dict], pause: float, out_dir: str, extra: list[float]) -> list[str]:
+        if self.storyboard_error:
+            raise self.storyboard_error
+        self.storyboards.append((video, lines, pause, out_dir, extra))
+        return [os.path.join(out_dir, "sheet-01.jpg")] * self.sheets
+
     def run(self, **job) -> dict:
-        karaoke_module.run(
-            karaoke_module.Job(url="u", id="x", versions=["music"], data_dir="d", lyrics_text="Раз", **job)
-        )
+        job = {"versions": ["music"], **job}
+        karaoke_module.run(karaoke_module.Job(url="u", id="x", data_dir="d", lyrics_text="Раз", **job))
         return next(e for e in self.events if "video" in e)
 
 
@@ -829,3 +838,36 @@ def test_run_one_colour_makes_every_singer_0(tmp_path, monkeypatch: pytest.Monke
     stub = Stubbed(tmp_path, monkeypatch, [[]])
     stub.run(one_colour=True)
     assert stub.singers_in_ass == [[0]]
+
+
+def test_run_makes_the_storyboard_once_before_the_videos(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    hang = Problem("hang", 20.0, "«Раз» stays 4.0 s after it is sung")
+    stub = Stubbed(tmp_path, monkeypatch, [[hang]])
+    stub.run(versions=["music", "vocals"])
+    kinds = [
+        next(k for k in ("storyboard", "video") if k in e) for e in stub.events if "storyboard" in e or "video" in e
+    ]
+    assert kinds == ["storyboard", "video", "video"], "one storyboard for both versions, ahead of the first video"
+    ((video, _, pause, out_dir, extra),) = stub.storyboards
+    assert video == os.path.join(stub.work, "A - T (Karaoke).mp4") and pause == 0.0 and extra == [20.0]
+    event = next(e for e in stub.events if "storyboard" in e)["storyboard"]
+    assert event == {
+        "sheets": [os.path.join(stub.work, "storyboard", "sheet-01.jpg")],
+        "expected": os.path.join(stub.work, "storyboard", "expected.json"),
+    }
+
+
+def test_run_still_makes_the_videos_when_the_storyboard_fails(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.storyboard_error = RuntimeError("no font")
+    stub.run(versions=["music", "vocals"])
+    assert [k for e in stub.events for k in ("storyboard", "video") if k in e] == ["video", "video"]
+
+
+def test_run_sends_no_storyboard_event_without_sheets(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stub = Stubbed(tmp_path, monkeypatch, [[]])
+    stub.sheets = 0
+    stub.run()
+    assert [k for e in stub.events for k in ("storyboard", "video") if k in e] == ["video"]
