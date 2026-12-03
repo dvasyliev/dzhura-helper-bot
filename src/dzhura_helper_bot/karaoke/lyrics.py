@@ -180,6 +180,16 @@ def too_short(lyrics: str, transcript: str) -> bool:
     return len(re.findall(r"[^\W\d_]+", lyrics)) < SHORT * len(re.findall(r"[^\W\d_]+", transcript))
 
 
+def coverage(lines: list[Line], heard: str) -> float:
+    """0..1: the share of the words heard that the lines have, in order. A repeat the singer sings and Whisper drops
+    costs a text nothing here, as it does in closeness, so a text that writes the repeats out is not judged worse."""
+    words = [re.findall(r"[^\W\d_]+", text.lower()) for text in (" ".join(ln["text"] for ln in lines), heard)]
+    if not words[1]:
+        return 0.0
+    matcher = difflib.SequenceMatcher(None, words[0], words[1], autojunk=False)
+    return sum(block.size for block in matcher.get_matching_blocks()) / len(words[1])
+
+
 def closeness(lines: list[Line], heard: str) -> float:
     """0..1: how alike the words of the lines are to the words that were heard, in order, so a text that writes out a
     repeat the singer sings scores higher than one that leaves it out."""

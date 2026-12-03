@@ -41,6 +41,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     MATCH_THRESHOLD,
     Line,
     closeness,
+    coverage,
     drop_unheard_edges,
     match_score,
     own_lyrics,
@@ -137,9 +138,9 @@ def _lrclib(meta: dict, language: str) -> list[tuple[str, list[Line]]]:
     return _plain("lrclib plain", found.get("plainLyrics"))
 
 
-# Lyrics sites, searched in this order: the first with a text that matches what was heard wins. pisni.in.ua and Genius
-# come first, as they write out the repeats a singer sings, which Whisper drops (so a closeness score would prefer a
-# text without them). pisni.org.ua is not here: it forbids programs in its robots.txt.
+# Lyrics sites, every one asked; of the texts that cover about as much of what was heard, the one first here wins.
+# pisni.in.ua and Genius come first, as they write out the repeats a singer sings, which Whisper drops. pisni.org.ua is
+# not here: it forbids programs in its robots.txt.
 SITES: list[Callable[[dict, str], list[tuple[str, list[Line]]]]] = [
     lambda meta, _: _plain("pisni.in.ua", _site_lyrics(meta, pisni.find_lyrics)),
     lambda meta, _: _plain("genius", _site_lyrics(meta, genius.find_lyrics)),
@@ -148,22 +149,28 @@ SITES: list[Callable[[dict, str], list[tuple[str, list[Line]]]]] = [
 ]
 
 
+COVERAGE_TIE = 0.02  # measured: Небо нахилю's four sites all 0.58; Комети pisni.in.ua 0.84, mychords 0.81
+
+
 def _fits(lines: list[Line], heard: str) -> bool:
     text = " ".join(ln["text"] for ln in lines)
     return match_score(text, heard) >= MATCH_THRESHOLD and not too_short(text, heard)
 
 
 def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str, str] | None:
-    """The lines of the first site in SITES whose text matches what was heard (a text with repeat markers counts once
-    for each way of reading them, and the closest reading wins), with the language they are in and where they came
-    from; None when no site has lyrics that match what was heard (or none answers)."""
-    for site in SITES:
-        candidates = [(source, drop_unheard_edges(lines, heard)) for source, lines in site(meta, language)]
-        fitting = [(source, lines) for source, lines in candidates if _fits(lines, heard)]
-        if fitting:
-            source, lines = max(fitting, key=lambda c: closeness(c[1], heard))  # max keeps the first of equals
-            return lines, text_language("\n".join(ln["text"] for ln in lines)) or language, source
-    return None
+    """The lines that cover the most of what was heard, from every site in SITES whose text matches it (a text with
+    repeat markers counts once for each way of reading them); within COVERAGE_TIE of the best, the one first in SITES
+    wins. With the language they are in and where they came from; None when no site has lyrics that match what was
+    heard (or none answers)."""
+    candidates = [
+        (source, drop_unheard_edges(lines, heard)) for site in SITES for source, lines in site(meta, language)
+    ]
+    scored = [(coverage(lines, heard), source, lines) for source, lines in candidates if _fits(lines, heard)]
+    if not scored:
+        return None
+    best = max(score for score, _, _ in scored)
+    _, source, lines = next(c for c in scored if c[0] >= best - COVERAGE_TIE)
+    return lines, text_language("\n".join(ln["text"] for ln in lines)) or language, source
 
 
 def _readings(text: str) -> list[tuple[int, str]]:
@@ -289,7 +296,7 @@ def run(job: Job) -> None:
             emit({"guessed_lyrics": transcript})
     if not lines:
         return emit({"error": "The lyrics are empty."})
-    print(f"lyrics: {source}, closeness {closeness(lines, heard['text']):.2f}", file=sys.stderr)
+    print(f"lyrics: {source}, coverage {coverage(lines, heard['text']):.2f}", file=sys.stderr)
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)
 
