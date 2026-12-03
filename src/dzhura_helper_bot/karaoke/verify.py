@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed
+from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed, lead
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
@@ -64,12 +64,13 @@ def check_words(lines: list[dict], samples: np.ndarray) -> list[Problem]:
     voiced = rms > loud
     problems = []
     for line in lines:
+        own = {id(w) for w in lead(line)["words"]}  # backing in brackets is sung over the lead, wherever it lands
         for w in line["words"]:
             a, b = int(w["start"] * 20), int(w["end"] * 20)
             silent = int((~voiced[a:b]).sum()) / 20
             if silent >= SILENT_TAIL and silent > (b - a) / 40:
                 problems.append(Problem("silent-word", w["start"], f"«{w['text']}» held {silent:.1f} s over silence"))
-            if is_misplaced(w["start"], voiced):
+            if id(w) in own and is_misplaced(w["start"], voiced):
                 problems.append(Problem("misplaced-word", w["start"], f"«{w['text']}» starts where no one sings"))
     return problems
 
@@ -78,7 +79,7 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
     """Overlapping lines, lines squeezed into too little time, lines far from their LRC timing."""
     problems = []
     for a, b in zip(lines, lines[1:], strict=False):
-        if b["words"][0]["start"] < a["words"][-1]["end"] - 0.05:
+        if b["words"][0]["start"] < lead(a)["words"][-1]["end"] - 0.05:  # a's backing may go on under b
             problems.append(
                 Problem("overlap", b["words"][0]["start"], f"«{b['text']}» starts before «{a['text']}» ends")
             )

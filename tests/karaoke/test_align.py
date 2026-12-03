@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from dzhura_helper_bot.karaoke import align as align_module
-from dzhura_helper_bot.karaoke.align import FAST, SAMPLE_RATE, _Clip, _full_pass, spread, spread_crammed
+from dzhura_helper_bot.karaoke.align import FAST, SAMPLE_RATE, _Clip, _full_pass, lead, spread, spread_crammed
 from dzhura_helper_bot.karaoke.lyrics import Line
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -126,16 +126,15 @@ def pace(line: dict) -> float:
 
 
 def test_spread_crammed_lays_a_crammed_run_over_the_voice_between_its_neighbours() -> None:
-    data, voiced = song_end("ikona_outro.json")  # backing parts sung over the lead: 5 lines in 0.7-0.9 s each, the
-    # last word at 188.28 after the voice ends at 185.7
+    data, voiced = song_end("ikona_outro.json")  # backing parts sung over the lead: 5 lines in 0.7-0.9 s each
 
-    lines = spread_crammed(data["lines"], voiced)
+    lines = [lead(line) for line in spread_crammed(data["lines"], voiced)]
 
     words = [w for line in lines for w in line["words"]]
     assert max(w["start"] for w in words) <= last_voiced(voiced)
     assert max(pace(line) for line in lines if len(line["words"]) > 2) <= FAST
     assert all(a["end"] <= b["start"] for a, b in zip(words, words[1:], strict=False))
-    assert lines[:2] == data["lines"][:2]  # the lines sung at their pace stay where they are
+    assert lines[:2] == [lead(line) for line in data["lines"][:2]]  # the lines sung at their pace stay where they are
 
 
 def test_spread_crammed_leaves_a_run_the_voice_has_no_room_for() -> None:
@@ -156,3 +155,13 @@ def test_spread_crammed_gives_each_short_word_its_own_frame() -> None:
     starts = [w["start"] for w in spread_crammed(lines, voiced)[0]["words"]]
 
     assert all(a < b for a, b in zip(starts, starts[1:], strict=False))
+
+
+def test_spread_crammed_lays_a_line_by_its_own_words_not_its_bracketed_backing() -> None:
+    data, voiced = song_end("ikona_outro_backing.json")  # «Просто знайомі (Що ми просто знайомі)»: Whisper hears
+    # «просто» at 183.18; laid in turn with its backing, the lead went to 184.25
+
+    lines = spread_crammed(data["lines"], voiced)
+
+    assert lines[-1]["words"][0]["start"] < 183.18 + 0.5
+    assert [w["text"] for w in lines[-1]["words"]] == lines[-1]["text"].split()

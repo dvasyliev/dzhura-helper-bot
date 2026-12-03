@@ -107,6 +107,21 @@ def test_lines_without_lrc_times_still_get_the_other_checks() -> None:
     assert [p.check for p in problems] == ["overlap"]
 
 
+def test_backing_in_brackets_is_judged_with_the_lead_only() -> None:
+    def w(text: str, start: float) -> dict:
+        return {"text": text, "start": start, "end": start + 0.05}
+
+    # «Просто знайомі (Що ми просто знайомі)» (ІКОНА, 3:04): the backing pressed after the lead and past the voice
+    first = {"text": "Раз два три (Ти спробуй любить)", "lrc_start": None, "singer": 0}
+    first["words"] = [w("Раз", 1.0), w("два", 1.5), w("три", 2.0), w("(Ти", 2.6), w("спробуй", 2.65), w("любить)", 4.0)]
+    second = {"text": "Чотири", "lrc_start": None, "singer": 0, "words": [w("Чотири", 3.0)]}
+    samples = np.zeros(5 * SAMPLE_RATE, dtype=np.float32)
+    samples[1 * SAMPLE_RATE : int(3.5 * SAMPLE_RATE)] = 0.5
+
+    assert check_lines([first, second], []) == []
+    assert [p.check for p in verify_module.check_words([first, second], samples)] == []
+
+
 def beat(seconds: float, sr: int = 11025, delay: float = 0.0) -> np.ndarray:
     """Clicks at 0, 0.5 and 1.25 s of every 2 s: a beat that repeats each 2 s, starting `delay` s in."""
     rng = np.random.default_rng(0)

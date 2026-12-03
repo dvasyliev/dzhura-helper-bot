@@ -133,9 +133,17 @@ def _pace(line: dict) -> float:
     return len(line["words"]) / max(line["words"][-1]["end"] - line["words"][0]["start"], 0.01)
 
 
+def lead(line: dict) -> dict:
+    """The line without the bracketed backing at its end, «Просто знай (Її голою)» as «Просто знай»: the words that
+    are shown and sung in turn."""
+    n = _backing_length(line["text"])
+    return {**line, "words": line["words"][: len(line["words"]) - n]} if n else line
+
+
 def is_squeezed(line: dict) -> bool:
-    """More than two words sung faster than anyone sings."""
-    return len(line["words"]) > 2 and _pace(line) > FAST
+    """More than two of the line's own words sung faster than anyone sings, also with its bracketed backing counted:
+    an echo after the line has the voice there, so a lead pressed before it is not squeezed."""
+    return all(len(l["words"]) > 2 and _pace(l) > FAST for l in (line, lead(line)))
 
 
 def is_misplaced(start: float, voiced: np.ndarray) -> bool:
@@ -145,8 +153,8 @@ def is_misplaced(start: float, voiced: np.ndarray) -> bool:
 
 
 def _crammed(line: dict, voiced: np.ndarray) -> bool:
-    """Squeezed, or with a word where no one sings."""
-    return is_squeezed(line) or any(is_misplaced(w["start"], voiced) for w in line["words"])
+    """Squeezed, or with one of its own words where no one sings."""
+    return is_squeezed(line) or any(is_misplaced(w["start"], voiced) for w in lead(line)["words"])
 
 
 def _voice_between(lines: list[dict], voiced: np.ndarray, i: int, j: int) -> np.ndarray:
@@ -188,21 +196,28 @@ def _lay(lines: list[dict], frames: np.ndarray) -> list[dict]:
 
 def spread_crammed(lines: list[dict], voiced: np.ndarray) -> list[dict]:
     """Each run of lines sung too fast or off the voice (as `voiced_frames` gives it) gets its words laid over the voice
-    between its neighbours, the run widened towards the slower neighbour until that voice has room for them."""
-    out = [dict(l) for l in lines]
+    between its neighbours, the run widened towards the slower neighbour until that voice has room for them. Bracketed
+    backing at a line's end is sung over the lead, so only the lines' `lead` words are laid; a spread line's backing is
+    laid after it again, up to the next line or where the voice ends."""
+    backing = [_backing_length(l["text"]) for l in lines]
+    out = [lead(l) for l in lines]
+    laid = [0] * len(out)
     i = 0
     while i < len(out):
-        if not _crammed(out[i], voiced):
+        if not _crammed(lines[i], voiced):
             i += 1
             continue
         j = i
-        while j + 1 < len(out) and _crammed(out[j + 1], voiced):
+        while j + 1 < len(out) and _crammed(lines[j + 1], voiced):
             j += 1
         room = _room(out, voiced, i, j)
         if room:
             i, j, frames = room
             out[i : j + 1] = _lay(out[i : j + 1], frames)
+            laid[i : j + 1] = backing[i : j + 1]
         i = j + 1
+    out = [line if n else kept for line, kept, n in zip(out, lines, laid, strict=True)]
+    _add_backing(out, laid, (np.flatnonzero(voiced)[-1] + 1) / 20 if voiced.any() else len(voiced) / 20)
     return out
 
 
