@@ -1,5 +1,10 @@
 /** Texts the karaoke shows the owner that depend on the situation. */
 
+import { bold, escape } from "../../lib/text/format.ts";
+
+/** Telegram caps a message at 4096 characters; more places than this are counted, not listed. */
+const MAX_PROBLEMS = 10;
+
 /** Minutes for one version without uploading: separating the voice is the slow part. */
 function minutes(separated: boolean): [number, number] {
   return separated ? [1, 1] : [2, 3];
@@ -61,4 +66,13 @@ export function friendly(error: unknown): string {
     if (match) return say(match);
   }
   return text;
+}
+
+/** What is left to check in a video, as Telegram HTML under it; empty when nothing is. */
+export function problemsText(problems: string[]): string {
+  if (problems.length === 0) return "";
+  const lines = problems.slice(0, MAX_PROBLEMS).map(escape);
+  if (problems.length > MAX_PROBLEMS)
+    lines.push(`…and ${problems.length - MAX_PROBLEMS} more`);
+  return `⚠️ ${bold("Check these places")}\n<blockquote expandable>${lines.join("\n")}</blockquote>`;
 }

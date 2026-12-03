@@ -24,7 +24,12 @@ import {
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
-import { estimate, expectedMinutes, friendly } from "./messages.ts";
+import {
+  estimate,
+  expectedMinutes,
+  friendly,
+  problemsText,
+} from "./messages.ts";
 import {
   isSeparated,
   runKaraoke,
@@ -419,6 +424,8 @@ async function follow(
       } else if (link)
         await ctx.api.sendMessage(chatId, `${link}${spent}`, HTML);
       else await sendVideo(ctx, chatId, event);
+      const unchecked = problemsText(event.problems ?? []);
+      if (unchecked) await ctx.api.sendMessage(chatId, unchecked, HTML);
     }
   }
 }
