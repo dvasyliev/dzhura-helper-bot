@@ -63,6 +63,7 @@ from dzhura_helper_bot.shared import mychords  # noqa: E402
 
 UNSUPPORTED = "Only Ukrainian, Russian and English songs are supported."
 MAX_FIXES = 2  # rounds of fix and check before the render
+SYNCED_MARGIN = 0.03  # another text must be this much closer to what was heard to beat the LRCLIB synced one
 FIXED_BY_SPREADING = {"squeezed", "misplaced-word"}  # check ids spread_crammed repairs
 
 events = sys.stdout
@@ -113,31 +114,35 @@ def mychords_lyrics(meta: dict) -> str | None:
     return None
 
 
-def _fits(plain: str, lines: list[Line], heard: str) -> bool:
-    return match_score(plain, heard) >= MATCH_THRESHOLD and not too_short(" ".join(ln["text"] for ln in lines), heard)
+def _fits(lines: list[Line], heard: str) -> bool:
+    text = " ".join(ln["text"] for ln in lines)
+    return match_score(text, heard) >= MATCH_THRESHOLD and not too_short(text, heard)
 
 
 def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str, str] | None:
     """The lines closest to what was heard among those of LRCLIB and mychords.net (a text with repeat markers counts
     once for each way of reading them), with the language they are in and where they came from; None when neither
-    site has lyrics that match what was heard (or both are unreachable). A tie keeps the order: LRCLIB synced, LRCLIB
-    plain, mychords."""
-    candidates: list[tuple[str, str, list[Line]]] = []  # (source, text, lines)
+    site has lyrics that match what was heard (or both are unreachable). The LRCLIB synced lines, which carry times,
+    stay unless another text is closer by SYNCED_MARGIN. A tie keeps the order: LRCLIB synced, LRCLIB plain,
+    mychords."""
+    candidates: list[tuple[str, list[Line]]] = []
     found = find_lyrics(meta, language)
     if isinstance(found, dict):
         plain, synced = found.get("plainLyrics") or "", found.get("syncedLyrics") or ""
         if synced:
-            candidates.append(("lrclib synced", plain or synced, parse_lrc(synced)))
+            candidates.append(("lrclib synced", parse_lrc(synced)))
         else:
-            candidates += [(f"lrclib plain, variant {n}", text, parse_plain(text)) for n, text in _readings(plain)]
+            candidates += [(f"lrclib plain, variant {n}", parse_plain(text)) for n, text in _readings(plain)]
     text = mychords_lyrics(meta)
     if text:
-        candidates += [(f"mychords, variant {n}", text, parse_plain(variant)) for n, variant in _readings(text)]
-    fitting = [(source, text, lines) for source, text, lines in candidates if _fits(text, lines, heard)]
+        candidates += [(f"mychords, variant {n}", parse_plain(variant)) for n, variant in _readings(text)]
+    fitting = [(source, lines) for source, lines in candidates if _fits(lines, heard)]
     if not fitting:
         return None
-    source, text, lines = max(fitting, key=lambda c: closeness(c[2], heard))  # max keeps the first of equals
-    return lines, text_language(text) or language, source
+    source, lines = max(fitting, key=lambda c: closeness(c[1], heard))  # max keeps the first of equals
+    if fitting[0][0] == "lrclib synced" and closeness(lines, heard) < closeness(fitting[0][1], heard) + SYNCED_MARGIN:
+        source, lines = fitting[0]
+    return lines, text_language("\n".join(ln["text"] for ln in lines)) or language, source
 
 
 def _readings(text: str) -> list[tuple[int, str]]:
