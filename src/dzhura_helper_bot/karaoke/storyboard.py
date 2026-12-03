@@ -65,6 +65,15 @@ def _moments(lines: list[dict], pause: float, extra: list[float], duration: floa
     return moments
 
 
+def _sum(terms: list[str]) -> str:
+    """The terms added up as a balanced tree of halves: ffmpeg nests a flat a+b+c+... one level per term and gives up
+    past 100 levels, which a song with 100+ moments reaches."""
+    if len(terms) == 1:
+        return terms[0]
+    half = len(terms) // 2
+    return f"({_sum(terms[:half])})+({_sum(terms[half:])})"
+
+
 def _expected(at: float, lines: list[dict], pause: float, screen: list[tuple[float, float, str, str]]) -> dict:
     """What a frame at video time `at` should show: the lines on screen, and the line being sung with how far it is
     and the word being sung."""
@@ -110,7 +119,7 @@ def storyboard(video: str, lines: list[dict], pause: float, out_dir: str, extra:
     # A moment's frame is the first one at or after it. The label is the moment's number (n counts the frames drawtext
     # gets, from 0) and the frame's own time: minutes, seconds, hundredths. The first frame has no previous pts (NAN),
     # so it counts as "before the moment" too.
-    pick = "+".join(f"if(isnan(prev_pts),1,lt(prev_pts*TB,{at:.3f}))*gte(t,{at:.3f})" for at in moments)
+    pick = _sum([f"if(isnan(prev_pts),1,lt(prev_pts*TB,{at:.3f}))*gte(t,{at:.3f})" for at in moments])
     cs = "trunc(t*100+0.5)"
     label = (
         f"#%{{eif\\:n+1\\:d}} "

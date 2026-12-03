@@ -57,6 +57,19 @@ def test_fill_is_measured_only_while_its_line_is_shown(tmp_path: Path) -> None:
     assert all(start is not None and abs(start) < 0.3 for _, _, start, _ in times)
 
 
+def test_fill_is_seen_in_a_second_singers_colour(tmp_path: Path) -> None:
+    # Перша дискотека: the chorus is the second singer's, filled orange; every word of it read as never filled
+    head = build_ass(song(), 640, 360, "T").split("[Events]")[0]
+    row = "Dialogue: 2,0:00:00.00,0:00:04.00,Lyric,,0,0,0,,{\\an2\\pos(320,280)\\1c&H001A8CFF&}{\\k50}{\\kf60}Раз"
+    ass = head + "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    ass += row + "\n"
+
+    times = fill_times(render(tmp_path, ass), ass)
+
+    assert [t[0] for t in times] == ["Раз"]
+    assert all(start is not None and abs(start) < 0.3 for _, _, start, _ in times)
+
+
 def folder(tmp_path: Path, language: str = "uk") -> Path:
     (tmp_path / "listen.json").write_text(json.dumps({"language": language}), encoding="utf-8")
     words = [{"text": t, "start": s, "end": s + 0.4} for t, s in [("Раз", 1.0), ("(о-о)", 1.5), ("два", 2.0)]]

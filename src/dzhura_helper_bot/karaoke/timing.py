@@ -99,10 +99,18 @@ def _numbers(pattern: str, text: str) -> list[int]:
     return [int(g) for g in found.groups()]
 
 
-def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float, float]]:
+def _rgb(bgr: str) -> tuple[int, int, int]:
+    """An ASS colour (&H00BBGGRR&, or its BBGGRR digits) as (r, g, b)."""
+    digits = bgr.strip("&H")[-6:]
+    return int(digits[4:6], 16), int(digits[2:4], 16), int(digits[0:2], 16)
+
+
+def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float, float, tuple[int, int, int]]]:
     """Each shown word: (text, left x, right x, baseline y, font size, when the fill should pass 10% and 90% of it,
-    when its line shows), in the ASS's own pixels. \\kf sweeps the word with its trailing space, so 90% of the glyphs is reached earlier."""
+    when its line shows, its fill colour), in the ASS's own pixels. \\kf sweeps the word with its trailing space, so 90% of the glyphs is reached earlier."""
     font = _numbers(r"Style: Lyric,[^,]*,(\d+)", ass)[0]
+    style = re.search(r"Style: Lyric,[^,]*,\d+,(&H[0-9A-Fa-f]+&)", ass)
+    sung = _rgb(style.group(1)) if style else (0x1E, 0x90, 0xE0)
     out = []
     for row in ass.splitlines():
         if not row.startswith("Dialogue:") or ",Lyric," not in row:
@@ -113,6 +121,8 @@ def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float, 
         cx, y = _numbers(r"\\pos\((\d+),(\d+)\)", parts[9])
         fs = re.search(r"\\fs(\d+)", parts[9])
         size = int(fs.group(1)) if fs else font
+        own = re.search(r"\\1c(&H[0-9A-Fa-f]+&)", parts[9])  # a second singer's colour
+        colour = _rgb(own.group(1)) if own else sung
         pieces = []
         for tag, centis, text in re.findall(r"\{[^}]*?\\(kf|k)(\d+)[^}]*\}([^{]*)", parts[9]):
             if tag == "kf":
@@ -132,15 +142,27 @@ def _boxes(ass: str) -> list[tuple[str, float, float, int, float, float, float, 
                         start + d * 0.1 * glyphs / full,
                         start + d * 0.9 * glyphs / full,
                         shown,
+                        colour,
                     )
                 )
             x += full
     return out
 
 
+def _filled(box: np.ndarray, colour: tuple[int, int, int]) -> np.ndarray:
+    """The pixels of the fill colour and its anti-aliased edge: bright and saturated, with the colour's channel shape
+    ((each channel - the lowest) / (highest - lowest)), whatever the edge blends it with."""
+    lo, hi = box.min(axis=-1), box.max(axis=-1)
+    span = (hi - lo).astype(np.float32)
+    shape = (box - lo[..., None]) / np.maximum(span, 1)[..., None]
+    want = np.array(colour, np.float32)
+    want = (want - want.min()) / max(float(want.max() - want.min()), 1.0)
+    return (hi > 150) & (span > 90) & (np.abs(shape - want).max(axis=-1) < 0.35)
+
+
 def fill_times(video: str, ass: str) -> list[tuple[str, float, float | None, float | None]]:
     """(word, when its fill should start, how much later it starts and ends on the video or None if never). Read from
-    the colour of the word's glyphs in the frames: the share of sung blue among them passing 10% and 90%."""
+    the colour of the word's glyphs in the frames: the share of its line's fill colour among them passing 10% and 90%."""
     boxes = _boxes(ass)
     if not boxes:
         return []
@@ -167,14 +189,14 @@ def fill_times(video: str, ass: str) -> list[tuple[str, float, float | None, flo
     ).stdout
     frames = np.frombuffer(raw, np.uint8).reshape(-1, bottom - top, WIDTH, 3)
     out = []
-    for text, x0, x1, y, size, at10, at90, shown in boxes:
+    for text, x0, x1, y, size, at10, at90, shown, colour in boxes:
         i0 = max(0, int((at10 - 1) * FPS), math.ceil(shown * FPS))  # the line before may have filled this spot
         rows = slice(int((y - size * 0.75) * sc) - top, int((y - size * 0.1) * sc) - top)
         box = frames[i0 : int((at90 + 2) * FPS), rows, int(x0 * sc) : int(x1 * sc) + 1].astype(np.int16)
         r, g, b = box[..., 0], box[..., 1], box[..., 2]
-        blue = (b > 150) & (b - r > 90) & (g > 90) & (g < 190)  # SUNG #1E90E0 and its anti-aliased edge
+        sung = _filled(box, colour)
         white = (r > 170) & (g > 170) & (b > 170)
-        share = blue.sum(axis=(1, 2)) / np.maximum((blue | white).sum(axis=(1, 2)), 1)
+        share = sung.sum(axis=(1, 2)) / np.maximum((sung | white).sum(axis=(1, 2)), 1)
 
         def passes(level: float, want: float) -> float | None:
             hits = np.nonzero(share >= level)[0]

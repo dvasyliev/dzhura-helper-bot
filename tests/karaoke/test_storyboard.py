@@ -78,6 +78,18 @@ def test_storyboard_merges_extra_moments_and_drops_near_duplicates() -> None:
             assert [m["at"] for m in json.load(f)["moments"]] == [0.4, 0.7, 4.0]
 
 
+def test_storyboard_takes_a_song_with_over_a_hundred_moments() -> None:
+    # Перша дискотека, Онліфанс: one long sum of 100+ terms is past ffmpeg's expression depth ("Cannot allocate memory")
+    with tempfile.TemporaryDirectory() as tmp:
+        video = make_video(tmp, 30)
+        lines = [{**ln, "words": [{**w, "start": w["start"] - 0.4} for w in ln["words"]]} for ln in LINES[:1]]
+        with open(os.path.join(tmp, "karaoke.ass"), "w", encoding="utf-8") as f:
+            f.write(build_ass(lines, *SIZE, "T"))
+        out = os.path.join(tmp, "storyboard")
+        sheets = storyboard(video, lines, 0.0, out, extra=[0.2 + 0.25 * i for i in range(110)])
+        assert len(sheets) == 5  # 111 moments, 24 a sheet
+
+
 def test_storyboard_raises_when_a_moment_has_no_frame_of_its_own() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         video = make_video(tmp, 5, rate=1)  # a frame a second: the moments at 0.4 s and 0.7 s share the one at 1 s
