@@ -40,6 +40,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
     MATCH_THRESHOLD,
     Line,
     closeness,
+    drop_unheard_edges,
     match_score,
     own_lyrics,
     parse_lrc,
@@ -144,6 +145,7 @@ def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], 
     text = mychords_lyrics(meta)
     if text:
         candidates += [(f"mychords, variant {n}", parse_plain(variant)) for n, variant in _readings(text)]
+    candidates = [(source, drop_unheard_edges(lines, heard)) for source, lines in candidates]
     fitting = [(source, lines) for source, lines in candidates if _fits(lines, heard)]
     if not fitting:
         return None

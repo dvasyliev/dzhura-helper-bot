@@ -15,6 +15,7 @@ DURATION_TOLERANCE = 10.0
 # Share of lyrics words heard in the Whisper transcript below which the lyrics are taken as another song or version.
 MATCH_THRESHOLD = 0.37  # measured: right lyrics 0.59 (uk), 0.75 (ru), 0.98 (en); UA lyrics on the RU clip 0.15
 SHORT = 0.3  # measured: right lyrics have 0.75-2.75 of the words heard, a stub 0.03
+UNHEARD = 0.5  # measured on Комети: the spoken dialogue around the song 0.00-0.33, the sung edge lines 1.00
 
 
 class Line(TypedDict):
@@ -155,6 +156,23 @@ def _words(text: str) -> set[str]:
 def match_score(lyrics: str, transcript: str) -> float:
     words = _words(lyrics)
     return len(words & _words(transcript)) / len(words) if words else 0.0
+
+
+def drop_unheard_edges(lines: list[Line], transcript: str) -> list[Line]:
+    """The lines without those at the start and the end whose words were mostly not heard: a dialogue or a note that
+    the lyrics site has and the recording does not. Lines inside stay, as a misheard sung line scores low too; a line
+    with no word to compare stops the trim, and a text with nothing heard at all is kept as it is."""
+    heard = _words(transcript)
+
+    def unheard(line: Line) -> bool:
+        words = _words(line["text"])
+        return bool(words) and len(words & heard) / len(words) < UNHEARD
+
+    start = next((i for i, ln in enumerate(lines) if not unheard(ln)), None)
+    if start is None:
+        return lines
+    end = next(i for i in range(len(lines), start, -1) if not unheard(lines[i - 1]))
+    return lines[start:end]
 
 
 def too_short(lyrics: str, transcript: str) -> bool:

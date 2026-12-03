@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ from dzhura_helper_bot.karaoke.fetch import find_song, outputs, song_name, video
 from dzhura_helper_bot.karaoke.backing import Mix
 from dzhura_helper_bot.karaoke.lyrics import (
     closeness,
+    drop_unheard_edges,
     same_artist,
     Line,
     match_score,
@@ -133,6 +135,16 @@ def test_pick() -> None:
 def test_match_score() -> None:
     assert match_score("забудь все що було саша", "забудь все що було саша") == 1.0
     assert match_score("забудь все що було саша", "hello world") == 0.0
+
+
+def test_drop_unheard_edges() -> None:
+    """Комети: mychords opens with a taxi dialogue and ends with two more spoken lines the recording does not have."""
+    data = json.loads((Path(__file__).parent / "fixtures" / "komety_dialogue.json").read_text(encoding="utf-8"))
+    lines: list[Line] = [{"text": t, "lrc_start": None} for t in data["lines"]]
+    kept = [ln["text"] for ln in drop_unheard_edges(lines, data["heard"])]
+    assert kept == data["lines"][7:42]
+    assert drop_unheard_edges(lines[7:42], data["heard"]) == lines[7:42], "heard edges stay"
+    assert drop_unheard_edges(lines[:7], data["heard"]) == lines[:7], "nothing heard at all: keep the text"
 
 
 def test_too_short_for_the_song() -> None:
