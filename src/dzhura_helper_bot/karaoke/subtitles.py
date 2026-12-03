@@ -17,6 +17,8 @@ COUNTDOWN_MAX = 8.0
 DIGITS = 4  # the countdown digits 4-3-2-1, a second apart or squeezed into a shorter bar
 MARKER_GAP = 1.0  # a pause at least this long gets a marker before the line
 MARKER_LEAD = 1.5  # seconds the marker travels
+SHOW_AHEAD = 3.0  # a line appears at most this long before its first word
+HIDE_AFTER = 1.0  # and goes this long after its last word
 MARKER_FROM, MARKER_TO = 140, 16  # px left of the line at 720p
 
 _probe = ImageFont.truetype(FONT_FILE, 100)
@@ -167,13 +169,17 @@ def _block_lines(lay: _Layout, lines: list[dict], block: list[int], earliest: fl
     """The lyric line and marker events of a block; its first two lines show up no earlier than `earliest`."""
     events: list[Event] = []
     shows = [
-        earliest if k < 2 else max(lines[block[k - 1]]["start"], lines[block[k - 2]]["end"] + 0.2)
-        for k in range(len(block))
+        max(
+            earliest if k < 2 else max(lines[block[k - 1]]["start"], lines[block[k - 2]]["end"] + 0.2),
+            start - SHOW_AHEAD,
+        )
+        for k, start in enumerate(lines[i]["start"] for i in block)
     ]
     for k, i in enumerate(block):
         ln = lines[i]
         show = shows[k]
         hide = max(lines[block[k + 1]]["start"], ln["end"] + 0.2) if k + 2 < len(block) else ln["end"] + 0.8
+        hide = min(hide, ln["end"] + HIDE_AFTER)
         size, w = _fit(lay, ln["text"])
         events.append((2, show, hide, "Lyric", _lyric(lay, ln, k % 2, size, show)))
 
