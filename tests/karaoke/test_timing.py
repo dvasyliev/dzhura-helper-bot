@@ -115,6 +115,16 @@ def test_marks_are_reused_while_the_words_stay_the_same(tmp_path: Path, calls: l
     assert calls == ["heard", "second", "second"]
 
 
+def test_ad_lib_lines_do_not_change_the_second_aligners_input(tmp_path: Path, calls: list[str]) -> None:
+    work = folder(tmp_path)
+    first = marks(str(work))
+    lines = json.loads((work / "aligned.json").read_text(encoding="utf-8"))
+    adlib = {"text": "а-а", "adlib": True, "words": [{"text": "а-а", "start": 5.0, "end": 5.5, "score": None}]}
+    (work / "aligned.json").write_text(json.dumps([*lines, adlib]), encoding="utf-8")
+    assert marks(str(work)) == first
+    assert calls == ["heard", "second"]
+
+
 def test_marks_skip_a_song_that_is_not_ukrainian(tmp_path: Path, calls: list[str]) -> None:
     assert marks(str(folder(tmp_path, "en"))) is None
     assert calls == []

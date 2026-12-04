@@ -33,8 +33,9 @@ def test_choose_language_of_a_ukrainian_title_is_uk() -> None:
 
 
 def test_words_of_a_whisper_result() -> None:
-    result = {"segments": [{"words": [{"word": " Раз", "start": 1.004, "end": 1.6}]}, {"text": "no words key"}]}
-    assert words_of(result) == [{"text": "Раз", "start": 1.0, "end": 1.6}]
+    word = {"word": " Раз", "start": 1.004, "end": 1.6, "probability": 0.876}
+    result = {"segments": [{"words": [word]}, {"text": "no words key"}]}
+    assert words_of(result) == [{"text": "Раз", "start": 1.0, "end": 1.6, "probability": 0.88}]
 
 
 def test_a_listen_file_without_words_is_stale(tmp_path: Path) -> None:
@@ -45,5 +46,5 @@ def test_a_listen_file_without_words_is_stale(tmp_path: Path) -> None:
 def test_a_listen_file_with_words_is_read_back(tmp_path: Path) -> None:
     heard = {"language": "uk", "text": "раз", "lines": ["раз"], "words": [{"text": "раз", "start": 1.0, "end": 1.4}]}
     (tmp_path / "listen.json").write_text(json.dumps(heard), "utf-8")
-    assert cached(str(tmp_path)) == heard
+    assert cached(str(tmp_path)) == {**heard, "words": [{**heard["words"][0], "probability": 1.0}]}  # older: sure
     assert cached(str(tmp_path / "missing")) is None

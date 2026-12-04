@@ -174,10 +174,13 @@ def _choose(work: str | None, heard: str, texts: list[str]) -> int | None:
     texts when Claude really answered."""
     key, path = step_key(texts, heard), os.path.join(work or "", "lyrics-choice.json")
     if work and os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            saved = json.load(f)
-        if saved.get("key") == key:
-            return saved["pick"]
+        try:
+            with open(path, encoding="utf-8") as f:
+                saved = json.load(f)
+            if saved.get("key") == key:
+                return saved["pick"]
+        except (ValueError, AttributeError, KeyError):  # an unreadable file is a miss
+            pass
     pick = ask_claude(heard, texts)
     if pick == FAILED:  # a failure is not an answer: the next run asks again
         return None
@@ -204,7 +207,7 @@ def matching_lyrics(
     best = max(score for score, _, _ in scored)
     winner = next(c for c in scored if c[0] >= best - COVERAGE_TIE)
     running = [winner]
-    for score, source, lines in scored:
+    for score, source, lines in sorted(scored, key=lambda c: -c[0]):  # each site offers its best variant
         site = source.split(", variant")[0]
         if score >= best - CLAUDE_MARGIN and site not in {r[1].split(", variant")[0] for r in running}:
             if all(closeness(lines, "\n".join(ln["text"] for ln in r[2])) < SAME_TEXT for r in running):

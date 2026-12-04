@@ -589,6 +589,27 @@ def test_matching_lyrics_the_answer_is_cached_in_the_work_folder(
     assert (tmp_path / "lyrics-choice.json").exists()
 
 
+def test_matching_lyrics_a_rival_site_is_offered_by_its_best_variant(monkeypatch: pytest.MonkeyPatch) -> None:
+    tail = "Наше майбутнє — суцільна чорна діра\nТи не лякайся мала це просто така гра\nЩе кілька слів про любов і про весну"
+    heard = "комети я ти комети я ти наше майбутнє суцільна чорна діра ти не лякайся мала це просто така гра"
+    heard += " ще кілька слів про любов і про весну"
+    whole = f"Комети. Я — ти.\nКомети. Я — ти.\nХор співає тут щось своє\n{tail}"
+    other = f"Комети. Я — ти. x2\nІнший хор співає зовсім інакше тут і там а потім ще раз\n{tail}"
+    _two_sources(monkeypatch, other)  # mychords: variant 1 reads the repeat once, variant 2 twice (the better one)
+    monkeypatch.setattr(karaoke_module.pisni, "find_lyrics", lambda *_: whole)
+    asked = _count_asks(monkeypatch)
+    matching_lyrics(KOMETY_META, "uk", heard)
+    assert len(asked) == 1 and asked[0][1].count("Комети. Я — ти.") == 2
+
+
+def test_matching_lyrics_a_corrupt_choice_file_is_asked_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _two_sources(monkeypatch, MIDDLE)
+    asked = _count_asks(monkeypatch)
+    (tmp_path / "lyrics-choice.json").write_text("{not json", encoding="utf-8")
+    found = matching_lyrics(KOMETY_META, "uk", HEARD, str(tmp_path))
+    assert found is not None and found[2] == "mychords, variant 1" and len(asked) == 1
+
+
 def test_matching_lyrics_a_failed_call_is_not_cached_but_a_real_null_is(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

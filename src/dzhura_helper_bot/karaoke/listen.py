@@ -21,6 +21,7 @@ class Word(BaseModel):
     text: str
     start: float
     end: float
+    probability: float = 1.0  # how sure Whisper was; a listen.json from before has none
 
 
 class Heard(BaseModel):
@@ -69,7 +70,12 @@ def _detect_language(audio: np.ndarray, title: str) -> str:
 def words_of(result: dict) -> list[dict]:
     """Whisper's words, with start and end, from a mlx-whisper result made with word timestamps."""
     return [
-        {"text": w["word"].strip(), "start": round(w["start"], 2), "end": round(w["end"], 2)}
+        {
+            "text": w["word"].strip(),
+            "start": round(w["start"], 2),
+            "end": round(w["end"], 2),
+            "probability": round(w.get("probability", 1.0), 2),
+        }
         for s in cast(list[dict], result["segments"])
         for w in s.get("words", [])
     ]

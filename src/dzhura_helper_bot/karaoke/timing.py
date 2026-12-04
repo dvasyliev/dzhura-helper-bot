@@ -86,8 +86,9 @@ def heard_marks(work: str) -> list[dict] | None:
 
 def second_marks(work: str) -> list[dict]:
     """The second aligner's words in song time. It gets the full lines, backing included, so the echoes do not pull
-    the words; only the shown words (outside brackets) are returned. It is redone when the lyrics' words change."""
+    the words; only the shown words (outside brackets) are returned. Ad-lib lines are left out. It is redone when the lyrics' words change."""
     lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
+    lines = [ln for ln in lines if not ln.get("adlib")]  # shown from the transcript: no second mark, no new run
     every = [w for ln in lines for w in ln["words"]]
     shown = {id(w) for ln in split_backing(lines) for w in ln["words"]}  # the same word objects, backing left out
     words = [w["text"] for w in every]

@@ -49,3 +49,18 @@ def test_a_line_holds_at_most_eight_words_and_every_word_lasts_a_tenth() -> None
 def test_the_singer_is_zero_when_no_line_comes_before() -> None:
     out = add_adlibs([row("Раз", 20.0)], [(2.0, 8.0)], heard(("а", 2.0, 3.0)))
     assert out[0]["singer"] == 0
+
+
+def test_an_ad_lib_word_ends_no_later_than_its_span() -> None:
+    out = add_adlibs([row("Раз", 2.0)], [(8.0, 10.0)], heard(("а-а", 9.0, 12.0)))
+    assert out[1]["words"][0]["end"] == 10.0
+
+
+def test_words_whisper_was_unsure_of_are_not_ad_libs() -> None:
+    words = [
+        {"text": "дякую", "start": 8.0, "end": 9.0, "probability": 0.1},
+        {"text": "а-а", "start": 9.5, "end": 10.0, "probability": 0.9},
+        {"text": "о-о", "start": 10.5, "end": 11.0},  # a listen.json from before: no probability
+    ]
+    out = add_adlibs([row("Раз", 2.0)], [(8.0, 14.0)], words)
+    assert [w["text"] for w in out[1]["words"]] == ["а-а", "о-о"]
