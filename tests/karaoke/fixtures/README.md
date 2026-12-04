@@ -11,3 +11,33 @@ Every file is cut from a real song, holds no sound, and is named `NNN_<song>_<ca
   reads: `.json` for lines and words with times, `.txt` for a lyrics page. Its test calls only that step.
 
 What each mistake was and which check catches it: [docs/karaoke-checks.md](../../../docs/karaoke-checks.md).
+
+## Index
+
+Each file once, without its extension: the song, the moment and what was broken. `test_fixtures.py` fails for a file
+missing here.
+
+### songs/
+
+| File | What was broken |
+| --- | --- |
+| `001_ikona_outro` | ІКОНА 2:45–3:05: an unheard «У-у-у-у» took the place of «Просто знайомі»; the lines ran a slot early and «У» was lit over the words |
+| `002_komety_z_zemli` | Комети 1:43: «З землі» sung as one «ззе-млі»; the unheard «з» was lit 1.7 s early |
+| `003_komety_ko_me_ty` | Комети 1:27: «ко-ме-ти» sung in three parts fills until the next line, not until its last part (known, not fixed) |
+| `004_ikona_echo` | ІКОНА 1:58–2:15: a soft echo in brackets «Яблуко (Яблуко)» pulled the lines early |
+| `005_z_yakoho_poverkhu_neba_together` | З якого ти поверху неба 2:14–3:04: lines two singers sing together were in one singer's colour, not green |
+| `006_ikona_backing` | ІКОНА 2:15–2:36: soft backing in brackets made «Просто знай» and «Вона ікона» 1.1 s late |
+| `007_tekhno_zi_slozamy` | ТЕХНО 0:33: «Зі сльозами змішав», sung under a loud beat, was put 1.8 s late on the quiet after it |
+
+### steps/
+
+| File | What was broken |
+| --- | --- |
+| `001_ikona_crammed_end` | ІКОНА's ending: 5 lines with backing crammed into 0.7–0.9 s each |
+| `002_ikona_crammed_backing` | ІКОНА: «Просто знайомі (Що ми просто знайомі)» spread by its backing, not its own words |
+| `003_ikona_word_time_late` | ІКОНА: words both other marks put earlier than ours, for the `word-time` check |
+| `004_smarahdove_ending` | Drevo – Смарагдове небо, its ending: words laid in the silence after the song |
+| `005_komety_dialogue` | Комети on mychords: a spoken taxi dialogue before the song and lines after it that the recording lacks |
+| `006_obiimy_mychords` | Обійми on mychords: repeat marks («x4», bare marks) read several ways |
+| `007_tdme_mychords` | «Тихо тихо, стоп марафон» on mychords: chord labels and tabs left in the lyrics |
+| `008_teresa_language` | Teresa & Maria 1:00: a loud English chorus made the Ukrainian song English, so no lyrics were found |
