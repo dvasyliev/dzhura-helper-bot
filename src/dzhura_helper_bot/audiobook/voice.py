@@ -1,7 +1,8 @@
 """Voices chapters of a book with the chosen voice's provider: holos (HolosTTS, Ukrainian) or kokoro (Kokoro, English).
 
 Reads a JSON job from stdin («tempo», optional, speeds the audio up: 1.15 is 15% faster; «one_file»: true keeps
-a long chapter in one file):
+a long chapter in one file; «book», «author», «cover» (an image path), optional, are written into the mp3 as ID3
+tags together with each chapter's «title»; a job without «book» leaves the files untagged):
   {"provider": "holos", "language": "uk", "voice": "Speaker_0", "text_dir": "...", "audio_dir": "...", "dictionary": "...", "report": "... or null",
    "chapters": [{"index": 0, "name": "001 Розділ I. Риба-молот", "text": "..."}, ...]}
 Each chapter's text is saved to <text_dir>/<name>.txt unless that file is already there: a Ukrainian one
@@ -32,6 +33,7 @@ warnings.filterwarnings("ignore")
 from dzhura_helper_bot.audiobook.tts import holos, kokoro  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.audio import master  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.cache import SentenceCache  # noqa: E402
+from dzhura_helper_bot.audiobook.tts.tags import tag  # noqa: E402
 from dzhura_helper_bot.audiobook.uk.prepare import apply_dictionary, load_stress, prepare_file, write_report  # noqa: E402
 
 
@@ -39,6 +41,7 @@ class Chapter(BaseModel):
     index: int
     name: str
     text: str
+    title: str | None = None
 
 
 class Job(BaseModel):
@@ -53,6 +56,9 @@ class Job(BaseModel):
     tempo: float = 1.0
     one_file: bool = False
     cache_dir: str | None = None
+    book: str | None = None
+    author: str | None = None
+    cover: str | None = None
 
 
 PREPARE_THREADS = "2"
@@ -88,6 +94,26 @@ def save(parts: list[bytes], audio_dir: str, name: str) -> list[str]:
     return files
 
 
+def tag_parts(parts: list[bytes], chapter: Chapter, job: Job) -> list[bytes]:
+    """ID3 tags on each file, titled as Telegram titles it («001. Title», « (2)» on a later file of a long chapter);
+    without a book (a summary) the files stay untagged."""
+    if not job.book:
+        return parts
+    cover = Path(job.cover).read_bytes() if job.cover and os.path.exists(job.cover) else None
+    title = f"{chapter.index + 1:03d}. {chapter.title or chapter.name}"
+    return [
+        tag(
+            p,
+            title=title if k == 0 else f"{title} ({k + 1})",
+            track=chapter.index + 1,
+            album=job.book,
+            artist=job.author,
+            cover=cover,
+        )
+        for k, p in enumerate(parts)
+    ]
+
+
 def emit(**fields) -> None:
     print(json.dumps(fields, ensure_ascii=False), flush=True)
 
@@ -107,7 +133,7 @@ def voice_one(
     if job.one_file and len(parts) > 1:
         # mp3 frames join as they are; the master pass below re-encodes them into one clean file.
         parts = [b"".join(parts)]
-    parts = [master(p, job.tempo) for p in parts]
+    parts = tag_parts([master(p, job.tempo) for p in parts], chapter, job)
     return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts]
 
 

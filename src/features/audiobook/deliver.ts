@@ -17,6 +17,7 @@ import {
   chapters as bookChapters,
   type Chapter,
 } from "../../lib/book/tracks.ts";
+import { readInfo } from "../../lib/book/info.ts";
 import { bookPaths } from "../../lib/shelf/names.ts";
 import { spellNumbers } from "./numbers.ts";
 import { voicingMinutes } from "./text.ts";
@@ -44,6 +45,9 @@ export async function voiceBook(
   const job = {
     voice,
     ...paths,
+    book: book.title,
+    author: book.author,
+    cover: (await readInfo(folder))?.cover,
     report:
       mode === "new" && voice.language === "uk" ? paths.report : undefined,
     chapters:

@@ -67,7 +67,12 @@ export type VoiceJob = {
   dictionary: string;
   /** Where to write the list of words with guessed stress (Ukrainian only); omitted when re-voicing single chapters. */
   report?: string;
-  chapters: { index: number; name: string; text: string }[];
+  /** `title` is the chapter's title as written in the book; with `book` it goes into the mp3's tags. */
+  chapters: { index: number; name: string; text: string; title?: string }[];
+  /** The book's title, author and cover image: written into each mp3 as ID3 tags; the files stay untagged without `book`. */
+  book?: string;
+  author?: string;
+  cover?: string;
   /** Plays the audio this many times faster, pitch kept; 1 by default. */
   tempo?: number;
   /** Each chapter in one file, however long. */
@@ -106,6 +111,9 @@ export async function* voiceChapters(
     tempo: job.tempo ?? 1,
     one_file: job.oneFile ?? false,
     cache_dir: job.cacheDir ?? null,
+    book: job.book ?? null,
+    author: job.author ?? null,
+    cover: job.cover ?? null,
   };
   for await (const event of runPython(
     "dzhura_helper_bot.audiobook.voice",

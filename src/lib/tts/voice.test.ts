@@ -51,11 +51,27 @@ describe("voiceChapters", () => {
   };
   const sent = async (extra: object) => {
     for await (const _ of voiceChapters({ ...job, ...extra }));
-    return vi.mocked(runPython).mock.lastCall![1] as { cache_dir: unknown };
+    return vi.mocked(runPython).mock.lastCall![1] as {
+      cache_dir: unknown;
+      book: unknown;
+      author: unknown;
+      cover: unknown;
+    };
   };
 
   it("sends the cache folder, or null when there is none", async () => {
     expect((await sent({ cacheDir: "c" })).cache_dir).toBe("c");
     expect((await sent({})).cache_dir).toBeNull();
+  });
+
+  it("sends the book's tags, or nulls for an untagged job", async () => {
+    expect(
+      await sent({ book: "B", author: "A", cover: "c.jpg" }),
+    ).toMatchObject({ book: "B", author: "A", cover: "c.jpg" });
+    expect(await sent({})).toMatchObject({
+      book: null,
+      author: null,
+      cover: null,
+    });
   });
 });

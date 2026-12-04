@@ -29,11 +29,14 @@ def test_job_without_a_voice_is_rejected():
         Job.model_validate({k: v for k, v in JOB.items() if k != "voice"})
 
 
-def run_main(monkeypatch, capsys, provider, chapters: int = 2, tempo: float = 1.0) -> list[dict]:
+def run_main(
+    monkeypatch, capsys, provider, chapters: int = 2, tempo: float = 1.0, extra: dict | None = None
+) -> list[dict]:
     job = {
         **JOB,
         "tempo": tempo,
         "chapters": [{"index": i, "name": f"00{i}", "text": "Привіт."} for i in range(chapters)],
+        **(extra or {}),
     }
     monkeypatch.setattr(voice.sys, "stdin", io.StringIO(json.dumps(job)))
     monkeypatch.setitem(voice.PROVIDERS, "holos", lambda _cache: provider)
@@ -83,3 +86,35 @@ def test_line_starts_are_in_seconds_of_the_sped_up_audio(monkeypatch, tmp_path, 
     monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
     lines = run_main(monkeypatch, capsys, lambda *_: ([b"mp3"], [0.0, 3.0, 7.5]), chapters=1, tempo=1.5)
     assert lines[0]["starts"] == [0.0, 2.0, 5.0]
+
+
+def test_a_book_job_tags_each_file_with_title_and_track(monkeypatch, tmp_path, capsys):
+    tagged: list[dict] = []
+
+    def fake_tag(data, **fields):
+        tagged.append(fields)
+        return data
+
+    monkeypatch.setattr(voice, "tag", fake_tag)
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(b"jpeg")
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    extra = {
+        "book": "Книга",
+        "author": "Автор",
+        "cover": str(cover),
+        "chapters": [{"index": 4, "name": "005 X", "title": "Розділ", "text": "Привіт."}],
+    }
+    run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a", b"b"], [0.0]), extra=extra)
+    assert tagged == [
+        {"title": "005. Розділ", "track": 5, "album": "Книга", "artist": "Автор", "cover": b"jpeg"},
+        {"title": "005. Розділ (2)", "track": 5, "album": "Книга", "artist": "Автор", "cover": b"jpeg"},
+    ]
+
+
+def test_a_job_without_a_book_is_not_tagged(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(voice, "tag", lambda *_, **__: pytest.fail("tagged"))
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), chapters=1)

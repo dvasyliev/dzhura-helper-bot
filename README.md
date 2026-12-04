@@ -45,7 +45,7 @@ Send a voice message, an audio or a video (up to 20 MB, or any size with the [lo
 
 ### 📚 Book → Translation → Audiobook
 
-Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, then voice the translation as an audiobook, an mp3 per chapter. A Ukrainian or English book can be voiced right away: the bot asks only the voice and voices the whole book (`/regen 5` re-voices single chapters; voiced sentences are cached, so only the changed ones are voiced again), and a text PDF can be turned into an EPUB. Contents, notes, index and sources are not voiced unless you press "Voice notes and index too" on the card, and web addresses are cut from the text. Numbers, dates and signs are spelled out by Claude in the right case (Claude Code is optional here: without it, or at its usage limit, rules spell them). A job button shows ⏳ once pressed, and a second press starts nothing.
+Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, then voice the translation as an audiobook, an mp3 per chapter with ID3 tags (title, author, book, track number, cover). A Ukrainian or English book can be voiced right away: the bot asks only the voice and voices the whole book (`/regen 5` re-voices single chapters; voiced sentences are cached, so only the changed ones are voiced again), and a text PDF can be turned into an EPUB. Contents, notes, index and sources are not voiced unless you press "Voice notes and index too" on the card, and web addresses are cut from the text. Numbers, dates and signs are spelled out by Claude in the right case (Claude Code is optional here: without it, or at its usage limit, rules spell them). A job button shows ⏳ once pressed, and a second press starts nothing.
 
 ### 🎤 YouTube song → Karaoke
 

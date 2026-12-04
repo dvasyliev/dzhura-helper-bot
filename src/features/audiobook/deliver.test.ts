@@ -21,6 +21,9 @@ vi.mock("../../lib/book/tracks.ts", async (importOriginal) => ({
     ),
 }));
 vi.mock("../../lib/library/books.ts", () => ({ syncBook: vi.fn() }));
+vi.mock("../../lib/book/info.ts", () => ({
+  readInfo: vi.fn(async () => ({ cover: "data/books/x/cover.jpg" })),
+}));
 
 const book = {
   title: "Book",
@@ -121,6 +124,18 @@ const orderApi = () => {
 };
 
 describe("voiceBook", () => {
+  it("passes the book's title, author and cover for the ID3 tags", async () => {
+    events(chapterEvents);
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    await voiceBook(fakeApi() as unknown as Api, 5, book, voice, todo, "new");
+    expect(vi.mocked(voiceChapters).mock.lastCall![0]).toMatchObject({
+      book: "Book",
+      author: "Author",
+      cover: "data/books/x/cover.jpg",
+      chapters: [{ title: "One" }, { title: "Two" }],
+    });
+  });
+
   it("in a job, the status message carries «⏹ Stop» until the voicing ends", async () => {
     const api = fakeApi();
     events(chapterEvents);
