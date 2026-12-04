@@ -33,3 +33,5 @@ Restart the bot (`npm start`).
 ## 3. Videos made before
 
 `npm run karaoke:upload` uploads every version not on Bunny or YouTube yet (only some songs: `npm run karaoke:upload -- "<folder in data/karaoke>"`; again, replacing the earlier copies: `npm run karaoke:upload -- --again "<folder>"`) and prints its link, then updates the page and prints its address. Restart the bot so the cards show the new links. The uploads are kept in `data/bunny.json`, the page's zones in `data/bunny-site.json`.
+
+`npm run karaoke:remake` uploads each video it makes again to Bunny by itself, replacing the earlier copy, and updates the page.

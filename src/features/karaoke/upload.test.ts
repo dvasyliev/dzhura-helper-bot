@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const publish = vi.fn();
 vi.mock("./youtube.ts", () => ({ youtube: () => ({ publish }) }));
+const bunnyPublish = vi.fn();
+vi.mock("../../lib/bunny/stream.ts", () => ({
+  bunnyStream: () => ({ publish: bunnyPublish }),
+  bunnyLinks: () => ({}),
+}));
 vi.mock("../../lib/library/karaoke.ts", () => ({ songs: vi.fn() }));
 
 const video = { file: "/k/S.mp4", title: "S", original: "https://y/1" };
@@ -37,5 +42,21 @@ describe("upload", () => {
       expect.stringContaining("Didn't upload to YouTube"),
       expect.anything(),
     );
+  });
+});
+
+describe("uploadToBunny", () => {
+  it("does nothing when Bunny is off", async () => {
+    const { uploadToBunny } = await import("./upload.ts");
+    expect(await uploadToBunny(video)).toBeUndefined();
+    expect(bunnyPublish).not.toHaveBeenCalled();
+  });
+
+  it("uploads the video when Bunny is on", async () => {
+    const { enableBunny, uploadToBunny } = await import("./upload.ts");
+    enableBunny({ libraryId: "l", apiKey: "k" });
+    bunnyPublish.mockResolvedValueOnce("https://play/1");
+    expect(await uploadToBunny(video)).toBe("https://play/1");
+    expect(bunnyPublish).toHaveBeenCalledWith({ file: "/k/S.mp4", title: "S" });
   });
 });

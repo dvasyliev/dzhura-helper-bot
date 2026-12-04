@@ -48,6 +48,20 @@ export async function updatePage(): Promise<string | undefined> {
   return site.publish(await pageFiles(await songs(), bunnyLinks(STREAM_STORE)));
 }
 
+/**
+ * Uploads a remade video to Bunny Stream, replacing the earlier copy, then updates the page; resolves with its link,
+ * undefined when Bunny is off.
+ */
+export async function uploadToBunny(video: {
+  file: string;
+  title: string;
+}): Promise<string | undefined> {
+  if (!stream) return undefined;
+  const url = await stream.publish({ file: video.file, title: video.title });
+  await updatePage();
+  return url;
+}
+
 /** Turns on the upload to YouTube; the entry calls it when the settings have the Google client and the playlist. */
 export function enableYoutube(settings: {
   clientId: string;
