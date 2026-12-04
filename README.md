@@ -45,7 +45,7 @@ Send a voice message, an audio or a video (up to 20 MB, or any size with the [lo
 
 ### 📚 Book → Translation → Audiobook
 
-Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, then voice the translation as an audiobook, an mp3 per chapter. A Ukrainian or English book can be voiced right away, and a text PDF can be turned into an EPUB. Contents, notes, index and sources are not voiced, and web addresses are cut from the text.
+Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, then voice the translation as an audiobook, an mp3 per chapter. A Ukrainian or English book can be voiced right away, and a text PDF can be turned into an EPUB. Contents, notes, index and sources are not voiced unless you press "Voice notes and index too" on the card, and web addresses are cut from the text.
 
 ### 🎤 YouTube song → Karaoke
 

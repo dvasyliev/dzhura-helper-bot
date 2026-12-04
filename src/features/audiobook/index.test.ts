@@ -4,7 +4,33 @@ import { withOrigin } from "../../lib/telegram/origin.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { VOICES } from "../../lib/tts/voice.ts";
 import { audiobook } from "./index.ts";
+import { voiceBook } from "./deliver.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
+import { isVoiced } from "../../lib/tts/voice.ts";
 import { picking, remaining } from "./offer.ts";
+
+const TAIL_BOOK = {
+  title: "Not a real book",
+  author: "Nobody",
+  chapters: [
+    {
+      title: "Розділ 1",
+      text: "Це текст книги українською мовою. ".repeat(230),
+      level: 1,
+    },
+    { title: "Примітки", text: "нотатки", level: 1 },
+  ],
+};
+
+vi.mock("../../lib/tts/voice.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/tts/voice.ts")>()),
+  isVoiced: vi.fn(async () => false),
+}));
+vi.mock("../../lib/shelf/shelf.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/shelf/shelf.ts")>()),
+  shelf: vi.fn(async () => ["Nobody - Not a real book"]),
+  tryLoadBook: vi.fn(async (folder: string) => ({ ...TAIL_BOOK, folder })),
+}));
 
 vi.mock("./offer.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./offer.ts")>()),
@@ -45,12 +71,32 @@ describe("audiobook.actions", () => {
     }
   });
 
+  it("adds a button for the skipped notes and index when the book has them", async () => {
+    const actions = await audiobook.actions?.({
+      ...input("uk"),
+      book: TAIL_BOOK,
+    } as never);
+    expect(actions?.buttons).toEqual([
+      expect.objectContaining({ text: "🎧 Voice" }),
+      {
+        text: "📑 Voice notes and index too",
+        data: `voice-extra:${folderKey("Nobody - Not a real book")}`,
+      },
+    ]);
+  });
+
   it("offers nothing for a Russian book or a YouTube link", async () => {
     expect(await audiobook.actions?.(input("ru"))).toBeUndefined();
     expect(
       await audiobook.actions?.({ kind: "youtube", id: "dQw4w9WgXcQ" }),
     ).toBeUndefined();
   });
+});
+
+const api = () => ({
+  sendMessage: vi.fn(async () => ({ message_id: 1 })),
+  answerCallbackQuery: vi.fn(async () => true),
+  editMessageReplyMarkup: vi.fn(async () => true),
 });
 
 describe("audiobook questions after a button", () => {
@@ -70,11 +116,6 @@ describe("audiobook questions after a button", () => {
       text: "x",
       title: `${index + 1}`,
     }));
-  const api = () => ({
-    sendMessage: vi.fn(async () => ({ message_id: 1 })),
-    answerCallbackQuery: vi.fn(async () => true),
-    editMessageReplyMarkup: vi.fn(async () => true),
-  });
   /** The owner's book, message 2 in the chat where the button is pressed. */
   const origin = { chatId: -1001, messageId: 2 };
   const reply = {
@@ -110,5 +151,93 @@ describe("audiobook questions after a button", () => {
         expect.objectContaining(reply),
       ),
     );
+  });
+});
+
+describe("audiobook extra tracks", () => {
+  const key = folderKey("Nobody - Not a real book");
+  const ukVoice = VOICES.find((v) => v.language === "uk")!;
+
+  it("asks the voice with one button per voice of the language", async () => {
+    const bot = api();
+    await pressButton(audiobook.composer!, bot, `voice-extra:${key}`);
+    const markup = (
+      bot.sendMessage.mock.calls[0] as unknown as [
+        number,
+        string,
+        { reply_markup: { inline_keyboard: { callback_data: string }[][] } },
+      ]
+    )[2].reply_markup;
+    const data = markup.inline_keyboard.flat().map((b) => b.callback_data);
+    expect(data).toEqual(
+      VOICES.filter((v) => v.language === "uk").map(
+        (v) => `voice-extra-voice:${key}:${v.id}`,
+      ),
+    );
+  });
+
+  it("voices only the skipped tracks the voice has not voiced", async () => {
+    vi.mocked(voiceBook).mockClear();
+    const bot = api();
+    await pressButton(
+      audiobook.composer!,
+      bot,
+      `voice-extra-voice:${key}:${ukVoice.id}`,
+    );
+    const call = vi.mocked(voiceBook).mock.calls[0]!;
+    expect(call[4].map((c) => c.skipped)).toEqual([true]);
+    expect(call[5]).toBe("new");
+    expect(call[6]).toEqual({ done: 0, total: 1 });
+  });
+
+  it("says so when every skipped track is voiced", async () => {
+    vi.mocked(voiceBook).mockClear();
+    vi.mocked(isVoiced).mockResolvedValueOnce(true);
+    const bot = api();
+    await pressButton(
+      audiobook.composer!,
+      bot,
+      `voice-extra-voice:${key}:${ukVoice.id}`,
+    );
+    expect(voiceBook).not.toHaveBeenCalled();
+    expect(bot.answerCallbackQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ text: "Already voiced" }),
+      undefined,
+    );
+  });
+
+  it("does not start a second job on a double tap", async () => {
+    vi.mocked(voiceBook).mockClear();
+    vi.mocked(startJob).mockClear();
+    let release = () => {};
+    vi.mocked(startJob).mockImplementationOnce(((
+      _api: unknown,
+      _name: string,
+      job: () => Promise<void>,
+    ) => {
+      void new Promise<void>((resolve) => (release = resolve)).then(job);
+    }) as never);
+    const bot = api();
+    const press = () =>
+      pressButton(
+        audiobook.composer!,
+        bot,
+        `voice-extra-voice:${key}:${ukVoice.id}`,
+      );
+    await Promise.all([press(), press()]);
+    expect(startJob).toHaveBeenCalledTimes(1);
+    expect(bot.answerCallbackQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ text: "Already voicing" }),
+      undefined,
+    );
+    release();
+    await vi.waitFor(() => expect(voiceBook).toHaveBeenCalledTimes(1));
+    // the guard is cleared once the job ends
+    await vi.waitFor(async () => {
+      await press();
+      expect(voiceBook).toHaveBeenCalledTimes(2);
+    });
   });
 });

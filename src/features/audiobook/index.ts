@@ -2,7 +2,7 @@ import { Composer, InlineKeyboard, type Context } from "grammy";
 import { bold, code, escape, HTML, quote } from "../../lib/text/format.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { pressedBook } from "../../lib/input/search.ts";
-import { findFolder, folderKey } from "../../lib/book/folder-key.ts";
+import { folderKey } from "../../lib/book/folder-key.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { audiobookName, voiceBook } from "./deliver.ts";
 import {
@@ -15,13 +15,12 @@ import {
 import { clearButtons } from "../../lib/telegram/buttons.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
 import { notify } from "../../lib/telegram/notify.ts";
-import type { Book } from "../../lib/book/epub.ts";
 import { chapters, type Chapter } from "../../lib/book/tracks.ts";
 import { unfinished } from "./library.ts";
-import { shelf, tryLoadBook, type ShelfBook } from "../../lib/shelf/shelf.ts";
+import type { ShelfBook } from "../../lib/shelf/shelf.ts";
 import { bookPaths, shelfLabel, parseNumbers } from "../../lib/shelf/names.ts";
-import { bookLanguage, type BookLanguage } from "../../lib/book/language.ts";
 import { voicingTime } from "./text.ts";
+import { extra, languageOf, pressedVoiceable } from "./extra.ts";
 import {
   estimate,
   offer,
@@ -52,6 +51,7 @@ let current: { book: ShelfBook; voice: Voice } | undefined;
 let found: string[] = [];
 
 const composer = new Composer<Context>();
+composer.use(extra);
 
 // Voice chosen: a short rest is voiced at once, otherwise the owner picks how much.
 composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
@@ -196,8 +196,19 @@ export const audiobook: Feature = {
     const { folder, language } = input;
     if (language !== "uk" && language !== "en") return;
     const book = { ...input.book, folder };
+    const key = folderKey(folder);
     return {
-      buttons: [{ text: "🎧 Voice", data: `voice-book:${folderKey(folder)}` }],
+      buttons: [
+        { text: "🎧 Voice", data: `voice-book:${key}` },
+        ...(chapters(book, true).some((c) => c.skipped)
+          ? [
+              {
+                text: "📑 Voice notes and index too",
+                data: `voice-extra:${key}`,
+              },
+            ]
+          : []),
+      ],
       lines: await voicedSoFar(book, chapters(book), voicesFor(language)),
       ask: (ctx) => offer(ctx, book, language),
     };
@@ -206,12 +217,9 @@ export const audiobook: Feature = {
 
 // The card's «Voice» button: the voices for the book in the folder the button names.
 composer.callbackQuery(/^voice-book:([0-9a-f]+)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
-  const folder = findFolder(ctx.match[1], await shelf());
-  const book = folder ? await tryLoadBook(folder) : undefined;
-  const language = book && languageOf(book);
-  if (!book || (language !== "uk" && language !== "en"))
-    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
+  const found = await pressedVoiceable(ctx);
+  if (!found) return;
+  const { book, language } = found;
   await clearButtons(ctx);
   await offer(ctx, book, language);
 });
@@ -327,8 +335,4 @@ async function openMenu(ctx: Context) {
     ...HTML,
     reply_markup: keyboard,
   });
-}
-
-function languageOf(book: Book): BookLanguage | undefined {
-  return bookLanguage(book.chapters.map((c) => c.text).join("\n"));
 }
