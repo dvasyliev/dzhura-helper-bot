@@ -1,0 +1,140 @@
+{
+ "span": [
+  87.5,
+  93.4
+ ],
+ "heard": [
+  {
+   "text": "Дякую",
+   "start": 87.56,
+   "end": 88.16,
+   "probability": 0.61
+  },
+  {
+   "text": "за",
+   "start": 88.16,
+   "end": 88.3,
+   "probability": 0.53
+  },
+  {
+   "text": "перегляд!",
+   "start": 88.3,
+   "end": 88.76,
+   "probability": 0.98
+  },
+  {
+   "text": "Грі",
+   "start": 89.22,
+   "end": 89.22,
+   "probability": 0.16
+  },
+  {
+   "text": "-о,",
+   "start": 89.22,
+   "end": 89.48,
+   "probability": 0.18
+  },
+  {
+   "text": "грі",
+   "start": 89.66,
+   "end": 90.06,
+   "probability": 0.72
+  },
+  {
+   "text": "-о,",
+   "start": 90.06,
+   "end": 90.72,
+   "probability": 0.92
+  },
+  {
+   "text": "грі",
+   "start": 90.92,
+   "end": 91.32,
+   "probability": 0.94
+  },
+  {
+   "text": "-о,",
+   "start": 91.32,
+   "end": 91.62,
+   "probability": 0.68
+  },
+  {
+   "text": "грі",
+   "start": 91.62,
+   "end": 91.84,
+   "probability": 0.96
+  },
+  {
+   "text": "-рі",
+   "start": 91.84,
+   "end": 92.4,
+   "probability": 0.74
+  },
+  {
+   "text": "-рі!",
+   "start": 92.4,
+   "end": 92.94,
+   "probability": 0.79
+  },
+  {
+   "text": "Навіть",
+   "start": 93.48,
+   "end": 93.92,
+   "probability": 0.81
+  },
+  {
+   "text": "ще",
+   "start": 93.92,
+   "end": 94.0,
+   "probability": 0.8
+  },
+  {
+   "text": "з",
+   "start": 94.0,
+   "end": 94.06,
+   "probability": 0.96
+  },
+  {
+   "text": "малями",
+   "start": 94.06,
+   "end": 94.5,
+   "probability": 0.76
+  },
+  {
+   "text": "шукали",
+   "start": 94.5,
+   "end": 94.9,
+   "probability": 0.97
+  },
+  {
+   "text": "шлях,",
+   "start": 94.9,
+   "end": 95.2,
+   "probability": 0.99
+  },
+  {
+   "text": "та",
+   "start": 95.28,
+   "end": 95.34,
+   "probability": 0.87
+  },
+  {
+   "text": "життя",
+   "start": 95.34,
+   "end": 95.58,
+   "probability": 0.99
+  },
+  {
+   "text": "петля",
+   "start": 95.58,
+   "end": 95.94,
+   "probability": 0.95
+  },
+  {
+   "text": "ніби",
+   "start": 95.94,
+   "end": 96.24,
+   "probability": 0.82
+  }
+ ]
+}

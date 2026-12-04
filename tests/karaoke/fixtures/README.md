@@ -41,3 +41,4 @@ missing here.
 | `006_obiimy_mychords` | Обійми on mychords: repeat marks («x4», bare marks) read several ways |
 | `007_tdme_mychords` | «Тихо тихо, стоп марафон» on mychords: chord labels and tabs left in the lyrics |
 | `008_teresa_language` | Teresa & Maria 1:00: a loud English chorus made the Ukrainian song English, so no lyrics were found |
+| `009_teresa_hallucination` | Teresa & Maria 1:27: Whisper's made-up «Дякую за перегляд!» and its hyphen-split «грі -о» became ad-lib lines |

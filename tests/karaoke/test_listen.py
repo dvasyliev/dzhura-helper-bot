@@ -3,7 +3,16 @@ from pathlib import Path
 
 import numpy as np
 
-from dzhura_helper_bot.karaoke.listen import cached, choose_language, summed, voiced_windows, words_of
+from dzhura_helper_bot.karaoke.adlibs import add_adlibs
+from dzhura_helper_bot.karaoke.listen import (
+    cached,
+    choose_language,
+    summed,
+    tidy_lines,
+    tidy_words,
+    voiced_windows,
+    words_of,
+)
 
 SR = 100  # samples per second, small for the test
 
@@ -56,3 +65,22 @@ def test_a_listen_file_with_words_is_read_back(tmp_path: Path) -> None:
     (tmp_path / "listen.json").write_text(json.dumps(heard), "utf-8")
     assert cached(str(tmp_path)) == {**heard, "words": [{**heard["words"][0], "probability": 1.0}]}  # older: sure
     assert cached(str(tmp_path / "missing")) is None
+
+
+def test_whisper_s_made_up_phrases_are_dropped_and_split_words_joined() -> None:
+    # Teresa & Maria 1:27: over a wordless «грі-о, грі-о» Whisper wrote «Дякую за перегляд!» (the end of the videos it
+    # learnt from) and split each «грі-о» into «грі» and «-о,»; the video showed them as two ad-lib lines.
+    data = json.loads((Path(__file__).parent / "fixtures" / "steps" / "009_teresa_hallucination.json").read_text())
+    words = tidy_words(data["heard"])
+    texts = [w["text"] for w in words]
+    assert "перегляд!" not in texts
+    assert texts[:4] == ["Грі-о,", "грі-о,", "грі-о,", "грі-рі-рі!"]
+    assert words[1]["start"] == 89.66 and words[1]["end"] == 90.72
+    lines = add_adlibs([], [tuple(data["span"])], words)
+    assert [ln["text"] for ln in lines] == ["грі-о, грі-о, грі-рі-рі!"]
+
+
+def test_made_up_lines_are_dropped_from_the_transcript() -> None:
+    assert tidy_lines(["Дякую за перегляд!", "Субтитры сделал DimaTorzok", "Продолжение следует...", "Гей, гей!"]) == [
+        "Гей, гей!"
+    ]

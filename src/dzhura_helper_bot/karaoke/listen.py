@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import cast
 
@@ -13,6 +14,11 @@ from dzhura_helper_bot.karaoke.lyrics import text_language
 WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 LANGUAGES = ("uk", "ru", "en")  # the ones the word aligner knows
 CYRILLIC = ("uk", "ru")
+# What Whisper writes over music or wordless singing: the endings of the videos it learnt from. Found in 20 of the
+# songs' transcripts; one became an ad-lib line in Teresa & Maria.
+MADE_UP = ("дякую за перегляд", "субтитры сделал dimatorzok", "субтитры создавал dimatorzok", "продолжение следует")
+_MADE_UP = re.compile("|".join(rf"{re.escape(p)}[.!]*" for p in MADE_UP), re.I)
+JOIN_GAP = 0.05  # seconds; a part starting with «-» this close to the word before is the rest of it («Грі» «-о,»)
 
 
 class Word(BaseModel):
@@ -81,18 +87,54 @@ def _detect_language(audio: np.ndarray, title: str) -> str:
     return choose_language(summed(probs), title)
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"[^\w]", "", text.lower())
+
+
+def tidy_words(words: list[dict]) -> list[dict]:
+    """Whisper's words without its made-up phrases, a word it split at a hyphen («Грі», «-о,») joined again, with the
+    parts' mean probability."""
+    plain = [_plain(w["text"]) for w in words]
+    phrases = [p.split() for p in MADE_UP]
+    out: list[dict] = []
+    parts: list[float] = []
+    i = 0
+    while i < len(words):
+        if made_up := next((p for p in phrases if plain[i : i + len(p)] == p), None):
+            i += len(made_up)
+            continue
+        w = words[i]
+        if out and parts and w["text"].startswith("-") and w["start"] - out[-1]["end"] <= JOIN_GAP:
+            parts.append(w.get("probability", 1.0))
+            out[-1] = {**out[-1], "text": out[-1]["text"] + w["text"], "end": w["end"]}
+            out[-1]["probability"] = round(sum(parts) / len(parts), 2)
+        else:
+            parts = [w.get("probability", 1.0)]
+            out.append(dict(w))
+        i += 1
+    return out
+
+
+def tidy_lines(lines: list[str]) -> list[str]:
+    """The transcript's lines without Whisper's made-up phrases; a line left with no word is dropped."""
+    cleaned = [_MADE_UP.sub("", line).strip() for line in lines]
+    return [line for line in cleaned if any(c.isalpha() for c in line)]
+
+
 def words_of(result: dict) -> list[dict]:
     """Whisper's words, with start and end, from a mlx-whisper result made with word timestamps."""
-    return [
-        {
-            "text": w["word"].strip(),
-            "start": round(w["start"], 2),
-            "end": round(w["end"], 2),
-            "probability": round(w.get("probability", 1.0), 2),
-        }
-        for s in cast(list[dict], result["segments"])
-        for w in s.get("words", [])
-    ]
+    return tidy_words(
+        [
+            {
+                "text": w["word"].strip(),
+                "start": round(w["start"], 2),
+                "end": round(w["end"], 2),
+                "probability": round(w.get("probability", 1.0), 2),
+            }
+            for s in cast(list[dict], result["segments"])
+            for w in s.get("words", [])
+        ]
+    )
 
 
 def cached(work_dir: str) -> dict | None:
@@ -101,7 +143,11 @@ def cached(work_dir: str) -> dict | None:
     if not cache.exists():
         return None
     data = json.loads(cache.read_text(encoding="utf-8"))
-    return Heard.model_validate(data).model_dump() if "words" in data else None
+    if "words" not in data:
+        return None
+    heard = Heard.model_validate(data).model_dump()  # made before the tidying: tidied on reading
+    lines = tidy_lines(heard["lines"])
+    return {**heard, "text": " ".join(lines), "lines": lines, "words": tidy_words(heard["words"])}
 
 
 def listen(vocals_wav: str, work_dir: str, title: str = "") -> dict:
@@ -123,7 +169,7 @@ def listen(vocals_wav: str, work_dir: str, title: str = "") -> dict:
         language=_detect_language(audio, title),
     )
     segments = cast(list[dict], result["segments"])
-    lines = [s["text"].strip() for s in segments if s["text"].strip()]
+    lines = tidy_lines([s["text"].strip() for s in segments])
     heard = {"language": result["language"], "text": " ".join(lines), "lines": lines, "words": words_of(result)}
     with open(os.path.join(work_dir, "listen.json"), "w", encoding="utf-8") as f:
         json.dump(heard, f, ensure_ascii=False, indent=1)

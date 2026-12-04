@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from dzhura_helper_bot.karaoke.backing import split_backing
-from dzhura_helper_bot.karaoke.listen import WHISPER_MODEL, words_of
+from dzhura_helper_bot.karaoke.listen import WHISPER_MODEL, tidy_words, words_of
 from dzhura_helper_bot.karaoke.subtitles import text_width
 
 SECOND_MODEL = "robinhad/wav2vec2-xls-r-300m-uk"
@@ -74,7 +74,7 @@ def heard_marks(work: str) -> list[dict] | None:
     if listened["language"] != "uk":
         return None
     if "words" in listened:
-        return listened["words"]
+        return tidy_words(listened["words"])
     cache = Path(work, "marks.json")
     old = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
     if old.get("heard"):
