@@ -1,11 +1,5 @@
 import { bold, escape } from "../text/format.ts";
 
-/** The heading of each file's level, in the language of its text. */
-export const LEVEL_NAMES = {
-  uk: { brief: "Стисло", detailed: "Детально" },
-  en: { brief: "Brief", detailed: "Detailed" },
-} as const;
-
 /** The headings of the summary file's three parts, in the language of its text. */
 export const PART_HEADINGS = {
   uk: { brief: "Коротко", contents: "Зміст", detailed: "Детально" },

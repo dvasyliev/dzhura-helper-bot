@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  levelMarkdown,
   linkTimes,
   splitTitle,
   summaryInput,
@@ -54,35 +53,6 @@ describe("linkTimes", () => {
   });
 });
 
-describe("levelMarkdown", () => {
-  it("puts the title, the level, the channel and the link above the linked reply", () => {
-    expect(
-      levelMarkdown(INFO, "abc", "brief", "### Тема\n\n- Думка. [0:07]\n"),
-    ).toBe(
-      "# Big <Talk>\n\n## Стисло\n\nTED · https://youtu.be/abc\n\n### Тема\n\n- Думка. [0:07](https://youtu.be/abc?t=7)\n",
-    );
-    expect(levelMarkdown(INFO, "abc", "detailed", "x")).toContain(
-      "## Детально",
-    );
-    expect(levelMarkdown(INFO, "abc", "brief", "x", "en")).toContain(
-      "## Brief",
-    );
-  });
-});
-
-describe("levelMarkdown of a recording", () => {
-  it("has no link line and keeps its times plain", () => {
-    expect(
-      levelMarkdown(
-        { ...INFO, channel: undefined, source: "audio" },
-        "AgADrecording1",
-        "brief",
-        "- Думка. [1:05]\n",
-      ),
-    ).toBe("# Big <Talk>\n\n## Стисло\n\n- Думка. [1:05]\n");
-  });
-});
-
 describe("summaryMarkdown", () => {
   it("has the title, the source line and the reply with linked times", () => {
     expect(
@@ -129,17 +99,6 @@ describe("writeLevel", () => {
     const run = vi.fn(async (_prompt: string, _input: string) => "reply");
     await writeLevel("about", { ...INFO, source: "audio" }, "[0:00] hi", run);
     expect(run.mock.calls[0]![0]).toMatch(/prompt-about-audio\.md$/);
-    await writeLevel("brief", { ...INFO, source: "audio" }, "[0:00] hi", run);
-    expect(run.mock.calls[1]![0]).toMatch(/prompt-brief\.md$/);
-  });
-
-  it("asks Claude with the level's prompt", async () => {
-    const run = vi.fn(async (_prompt: string, _input: string) => "reply");
-    expect(await writeLevel("detailed", INFO, "[0:00] hi", run)).toBe("reply");
-    expect(run.mock.calls[0]![0]).toMatch(/prompt-detailed\.md$/);
-    await writeLevel("brief", INFO, "[0:00] hi", run, "en");
-    expect(run.mock.calls[1]![0]).toMatch(/prompt-brief\.md$/);
-    expect(run.mock.calls[1]![1]).toMatch(/^<language>English<\/language>/);
   });
 
   it("asks Claude with the summary prompt and the summary input", async () => {

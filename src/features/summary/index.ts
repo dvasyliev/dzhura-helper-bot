@@ -1,116 +1,80 @@
-import { Composer, InlineKeyboard, type Api, type Context } from "grammy";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { aiMeter, reportAi, spentText } from "../../lib/claude/ai-usage.ts";
+import { Composer, type Api, type Context } from "grammy";
 import { statOrUndefined } from "../../lib/fs/absent.ts";
-import { isHarmless } from "../../lib/telegram/buttons.ts";
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+import { spentText } from "../../lib/claude/ai-usage.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, problem } from "../../lib/text/format.ts";
-import { jobName, statusText } from "../../lib/text/status.ts";
+import { jobName, statusText, withLanguage } from "../../lib/text/status.ts";
 import { jobSignal, startJob } from "../../lib/jobs/jobs.ts";
 import { notify } from "../../lib/telegram/notify.ts";
-import {
-  summaryVoices,
-  voiceChapters,
-  VOICES,
-  type Voice,
-} from "../../lib/tts/voice.ts";
+import { summaryVoices, VOICES, type Voice } from "../../lib/tts/voice.ts";
 import type { Language } from "../../lib/book/language.ts";
 import {
   ABOUT_MD,
   audioMenu,
   audioOf,
-  cardButtons,
   findVideo,
-  type FileLevel,
-  isMaking,
-  levelFile as levelText,
-  renameVideoDir,
+  partName,
   setMaking,
   showSummary,
-  shownSummary,
-  summaryMenu,
+  summaryName,
   syncSummaries,
   videoLanguages,
-  versionName,
-  voiceFile,
-  writeTimecodes,
   type Shown,
-  type Version,
 } from "../../lib/library/summary.ts";
-import { LimitError, runClaude } from "../../lib/claude/claude.ts";
-import { proofread } from "./proofread.ts";
+import {
+  partAudioFile,
+  partMarkdown,
+  PARTS,
+  summaryFile,
+  type Part,
+} from "../../lib/library/summary.parts.ts";
+import { LimitError } from "../../lib/claude/claude.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
-import { deliver, deliverLater, type Delivered } from "./deliver.ts";
-import { speech } from "./speech.ts";
-import { prepare } from "./transcript.ts";
-import { status, type Line } from "./status.ts";
 import {
-  levelMarkdown,
-  splitTitle,
-  writeLevel,
-  type Level,
-} from "./summarize.ts";
+  busy,
+  cardOf,
+  ID,
+  markCard,
+  showButtons,
+  video,
+  type Card,
+} from "./card.ts";
+import { deliver, deliverLater, type Delivered } from "./deliver.ts";
+import { status } from "./status.ts";
+import { speak } from "./voice.ts";
+import { AUDIO_DESCRIPTION, DESCRIPTION, write } from "./write.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
-
-/** The description's name in the status; a summary's comes from its version (see versionName). */
-const DESCRIPTION = "Video Description";
-const AUDIO_DESCRIPTION = "Audio Description";
-
-/** How an operation is named in the AI usage history. */
-const OPERATIONS: Record<Level, string> = {
-  about: "📝 Video description",
-  summary: "📋 Summary",
-  brief: "📋 Brief summary",
-  detailed: "📖 Detailed summary",
-};
-
-/** A YouTube video's id (11 characters), or a sent recording's Telegram file_unique_id; callback data holds 64 bytes. */
-const ID = "([\\w-]{11,39})";
-
-type Button = { text: string; data: string };
-
-/** Puts `rows` in place of the pressed message's buttons: a menu, or back to the card's. */
-async function showButtons(ctx: Context, rows: Button[][]): Promise<void> {
-  const markup = InlineKeyboard.from(
-    rows.map((row) => row.map((b) => InlineKeyboard.text(b.text, b.data))),
-  );
-  await ctx
-    .editMessageReplyMarkup({ reply_markup: markup })
-    .catch((error: unknown) => {
-      if (!isHarmless(error))
-        console.error("Editing the summary buttons failed:", error);
-    });
-}
-
-/** The video's folder, metadata and shown version; undefined before it is described. */
-async function video(id: string) {
-  const found = await findVideo(id);
-  return (
-    found && { ...found, shown: await shownSummary(found.dir, found.info) }
-  );
-}
-
-/** Whether a slot of video `id` is being made: a pick now would be undone when it is done. */
-const busy = (id: string) =>
-  isMaking(`${id}/summary`) || isMaking(`${id}/audio`);
 
 const composer = new Composer<Context>();
 
-// On the card: the summary menu, the audio menu, and back to the card's buttons.
-composer.callbackQuery(new RegExp(`^summary:text:${ID}$`), async (ctx) => {
-  await ctx.answerCallbackQuery();
-  const found = await video(ctx.match[1]!);
-  if (found)
-    await showButtons(
-      ctx,
-      summaryMenu(found.info.id, videoLanguages(found.info), found.shown),
+// On the card: the summary in Ukrainian, or in English, and the audio menu.
+composer.callbackQuery(
+  new RegExp(`^summary:text:${ID}(?::(en))?$`),
+  async (ctx) => {
+    const id = ctx.match[1]!;
+    const language: Language = ctx.match[2] ? "en" : "uk";
+    if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
+    const found = await video(id);
+    if (!found) return ctx.answerCallbackQuery();
+    if (!videoLanguages(found.info).includes(language))
+      return ctx.answerCallbackQuery("Unknown language");
+    await ctx.answerCallbackQuery();
+    await show(
+      ctx.api,
+      id,
+      { language },
+      cardOf(ctx, language === "en" ? "en" : "summary"),
     );
-});
+  },
+);
 
 composer.callbackQuery(new RegExp(`^summary:audio:${ID}$`), async (ctx) => {
-  const found = await video(ctx.match[1]!);
+  const id = ctx.match[1]!;
+  if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
+  const found = await video(id);
   if (!found?.shown) return ctx.answerCallbackQuery("Make a summary first");
   await ctx.answerCallbackQuery();
   await showButtons(ctx, audioMenu(found.info.id, found.shown));
@@ -118,27 +82,18 @@ composer.callbackQuery(new RegExp(`^summary:audio:${ID}$`), async (ctx) => {
 
 composer.callbackQuery(new RegExp(`^summary:back:${ID}$`), async (ctx) => {
   await ctx.answerCallbackQuery();
-  const id = ctx.match[1]!;
-  await showButtons(ctx, [cardButtons(id, !!(await video(id))?.shown)]);
+  await markCard(ctx.api, cardOf(ctx, "summary"), ctx.match[1]!, false);
 });
 
-// In the menus: a version to show, or a voice for the shown one; the menu closes at once, the work goes on.
-composer.callbackQuery(
-  new RegExp(`^summary:pick:${ID}:(brief|detailed):(uk|en)$`),
-  async (ctx) => {
-    const id = ctx.match[1]!;
-    if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
-    await ctx.answerCallbackQuery();
-    await showButtons(ctx, [cardButtons(id, true)]);
-    await show(ctx.api, id, {
-      version: {
-        level: ctx.match[2] as FileLevel,
-        language: ctx.match[3] as Language,
-      },
-    });
-  },
-);
+// The card's «⏳» button: still working, or finished and the buttons go back to normal.
+composer.callbackQuery(new RegExp(`^summary:busy:${ID}$`), async (ctx) => {
+  const id = ctx.match[1]!;
+  if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
+  await ctx.answerCallbackQuery();
+  await markCard(ctx.api, cardOf(ctx, "summary"), id, false);
+});
 
+// In the audio menu: a voice for the shown summary; the menu closes at once, the work goes on.
 composer.callbackQuery(
   new RegExp(`^summary:voice:${ID}:(\\w+)$`),
   async (ctx) => {
@@ -146,9 +101,10 @@ composer.callbackQuery(
     const voice = VOICES.find((v) => v.summaryTempo && v.name === ctx.match[2]);
     if (!voice) return ctx.answerCallbackQuery("Unknown voice");
     if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
+    const found = await video(id);
+    if (!found?.shown) return ctx.answerCallbackQuery("Make a summary first");
     await ctx.answerCallbackQuery();
-    await showButtons(ctx, [cardButtons(id, true)]);
-    await show(ctx.api, id, { voice });
+    await show(ctx.api, id, { voice }, cardOf(ctx, "audio"));
   },
 );
 
@@ -236,57 +192,91 @@ export async function describe(api: Api, id: string): Promise<void> {
   );
 }
 
+/** The parts of the summary `text` has that `voice` has not voiced yet. */
+async function missing(
+  dir: string,
+  text: string,
+  voice: Voice,
+): Promise<Part[]> {
+  const todo: Part[] = [];
+  for (const part of PARTS)
+    if (
+      partMarkdown(text, part) !== undefined &&
+      !(await statOrUndefined(partAudioFile(dir, part, voice.name)))
+    )
+      todo.push(part);
+  return todo;
+}
+
 /**
- * Makes video `id` show `target.version` and/or voice its shown version with `target.voice`; a version or audio on
- * disk shows at once, the rest is written and voiced in the background with ⏳ in its slot. The audio follows a
- * switch: the new version's audio of the same kind of voice, else a voicing of it (Telegram cannot turn an audio
- * back into a placeholder) when audio was shown, else the placeholder.
+ * Makes video `id` show the summary in `target.language` (written first when it is not) and/or voice it with
+ * `target.voice`, both parts one after the other; what is on disk shows at once, the rest is written and voiced in
+ * the background with ⏳ in its slots and on the pressed button of `card`. The audio follows a switch of language: the
+ * new summary's audio of the same kind of voice, else a voicing of it (Telegram cannot turn an audio back into a
+ * placeholder) when audio was shown, else the placeholders.
  */
 async function show(
   api: Api,
   id: string,
-  target: { version?: Version; voice?: Voice },
+  target: { language?: Language; voice?: Voice },
+  card?: Card,
 ): Promise<void> {
   const found = await video(id);
-  const version = target.version ?? found?.shown;
-  if (!found || !version) return;
+  const language = target.language ?? found?.shown?.language;
+  if (!found || !language) return;
   const { dir, shown: before } = found;
-  const written = !!(await statOrUndefined(
-    levelText(dir, version.level, version.language),
-  ));
+  const text = await readFile(summaryFile(dir, language), "utf8").catch(
+    () => undefined, // not written yet
+  );
+  const written = text !== undefined;
   const playing = summaryVoices(before?.language ?? "uk").find(
     (v) => v.name === before?.voice,
   );
-  // The picked voice, else the new version's audio of the kind playing now, else that kind to voice it.
-  const audio = target.voice
+  // The picked voice, else the new summary's audio of the kind playing now, else that kind to voice it.
+  const existing = target.voice
     ? undefined
-    : await audioOf(dir, version, playing?.gender);
-  const voice =
+    : await audioOf(dir, language, playing?.gender);
+  const toVoice =
     target.voice ??
-    audio?.voice ??
-    (playing &&
-      summaryVoices(version.language).find((v) => v.gender === playing.gender));
-  const voiced =
-    !!voice && !!(await statOrUndefined(voiceFile(dir, version.level, voice)));
-  const toVoice = voiced ? undefined : voice;
+    (!existing && language !== before?.language
+      ? summaryVoices(language).find((v) => v.gender === playing?.gender)
+      : undefined);
+  const voice = toVoice ?? existing?.voice;
+  const todo = !written
+    ? [...PARTS]
+    : toVoice
+      ? await missing(dir, text, toVoice)
+      : [];
+  const audible: Part[] = [];
+  for (const part of PARTS)
+    if (
+      voice &&
+      written &&
+      partMarkdown(text, part) !== undefined &&
+      (await statOrUndefined(partAudioFile(dir, part, voice.name)))
+    )
+      audible.push(part);
   const next: Shown = {
-    ...version,
-    ...(voice && voiced ? { voice: voice.name } : {}),
+    language,
+    ...(audible.length ? { voice: voice?.name } : {}),
   };
-  const parts: Delivered[] = [
-    ...(target.version ? (["summary"] as const) : []),
-    ...(voiced ? (["audio"] as const) : []),
-  ];
-  if (written && !toVoice) {
+  if (written && !todo.length) {
     await showSummary(dir, next);
+    await markCard(api, card, id, false);
+    const parts: Delivered[] = [
+      ...(target.language ? (["summary"] as const) : []),
+      ...audible.map((part) => `audio-${part}` as const),
+    ];
     return deliverLater(api, id, parts);
   }
-  const keys = { summary: `${id}/summary`, audio: `${id}/audio` };
+  const keys = [`${id}/summary`, ...PARTS.map((part) => `${id}/audio-${part}`)];
+  // The slots and the button show ⏳ from the press on, also while the job waits in the queue.
+  if (!written) setMaking(keys[0]!, true, summaryName(language));
+  for (const part of todo)
+    setMaking(`${id}/audio-${part}`, true, partName(part, language, "Audio"));
+  await markCard(api, card, id, true);
+  let produced = false;
   const work = async () => {
-    // The slots show ⏳; a written version shows at once.
-    if (!written)
-      setMaking(keys.summary, true, versionName(version, "Summary"));
-    if (toVoice) setMaking(keys.audio, true, versionName(version, "Audio"));
     if (written) await showSummary(dir, next);
     const synced = await syncSummaries(api).catch(console.error);
     const line = await status(
@@ -295,152 +285,62 @@ async function show(
       synced?.link(`${id}/about`),
     );
     try {
-      if (!written) await write(api, id, version, version.language, line);
+      if (!written) {
+        await write(api, id, "summary", language, line);
+        produced = true;
+      }
       if (toVoice) {
-        await line.step(versionName(version, "Audio"));
-        const started = Date.now();
-        await speak(dir, version, toVoice);
-        setMaking(keys.audio, false);
-        const { link } = await deliver(
-          api,
-          ownerId(),
-          id,
-          "audio",
-          undefined,
-          false,
+        const parts = await missing(
+          dir,
+          await readFile(summaryFile(dir, language), "utf8"),
+          toVoice,
         );
-        await line.finish(
-          versionName(version, "Audio"),
-          link,
-          spentText({ ms: Date.now() - started }),
-        );
+        // A part the summary has no text for is not made.
+        for (const part of PARTS)
+          if (!parts.includes(part)) setMaking(`${id}/audio-${part}`, false);
+        for (const part of parts) {
+          const name = partName(part, language, "Audio");
+          await line.step(name);
+          const started = Date.now();
+          await speak(dir, language, part, toVoice);
+          produced = true;
+          setMaking(`${id}/audio-${part}`, false);
+          const { link } = await deliver(
+            api,
+            ownerId(),
+            id,
+            `audio-${part}`,
+            undefined,
+            false,
+          );
+          await line.finish(
+            name,
+            link,
+            spentText({ ms: Date.now() - started }),
+          );
+        }
       }
     } finally {
-      setMaking(keys.audio, false);
+      for (const key of keys) setMaking(key, false);
       await line.done();
+      await markCard(api, card, id, false);
     }
   };
   await run(
     api,
     work,
     async () => {
-      // The slots show what they showed before, without ⏳.
-      if (before) await showSummary(dir, before);
-      setMaking(keys.summary, false);
-      setMaking(keys.audio, false);
+      // The slots show what they showed before, without ⏳, unless something was made.
+      if (before && !produced) await showSummary(dir, before);
+      for (const key of keys) setMaking(key, false);
+      await markCard(api, card, id, false);
       await syncSummaries(api).catch(console.error);
     },
     {
-      what: versionName(version, written ? "Audio" : "Summary"),
+      what: written
+        ? withLanguage("Summary Audio", language)
+        : summaryName(language),
       title: found.info.title,
     },
   );
-}
-
-/** Writes the description or a version of video `id` with Claude, shows and delivers it, and records the AI usage. */
-async function write(
-  api: Api,
-  id: string,
-  what: "about" | Version,
-  language: Language,
-  line: Line,
-): Promise<void> {
-  const level: Level = what === "about" ? "about" : what.level;
-  const meter = aiMeter();
-  let title = id;
-  let name = what === "about" ? DESCRIPTION : versionName(what, "Summary");
-  let operation = OPERATIONS[level];
-  try {
-    const prepared = await prepare(id, line);
-    const { info, transcript } = prepared;
-    let { dir } = prepared;
-    const audio = info.source === "audio";
-    if (audio && what === "about") {
-      name = AUDIO_DESCRIPTION;
-      operation = "📝 Audio description";
-    }
-    title = info.title;
-    await line.step(name);
-    const run: typeof runClaude = (prompt, input, _onUsage, options) =>
-      runClaude(prompt, input, meter.add, options);
-    let reply = await writeLevel(level, info, transcript, run, language);
-    // Misheard names and terms are fixed before the text is published or voiced.
-    reply = await proofread(info, transcript, reply, run);
-    if (audio && what === "about") {
-      // The recording is titled from what it says; its folder takes the title.
-      const split = splitTitle(reply);
-      reply = split.about;
-      if (split.title) {
-        title = split.title;
-        line.title(title);
-        dir = await renameVideoDir(dir, { ...info, title });
-      }
-    }
-    await writeFile(
-      what === "about"
-        ? path.join(dir, ABOUT_MD)
-        : levelText(dir, what.level, language),
-      what === "about"
-        ? `${reply.trim()}\n`
-        : levelMarkdown(info, id, what.level, reply, language),
-    );
-    if (what !== "about") await showSummary(dir, what);
-  } finally {
-    setMaking(`${id}/summary`, false);
-  }
-  const { link } = await deliver(
-    api,
-    ownerId(),
-    id,
-    what === "about" ? "about" : "summary",
-    undefined,
-    false,
-  );
-  const label = language === "uk" ? "" : ` (${language.toUpperCase()})`;
-  const record = meter.record(`${operation}${label} · ${title}`, link);
-  await line.finish(name, link, spentText(record));
-  await reportAi(record, { message: false });
-}
-
-/**
- * Voices `version` of the video in `dir` with `voice` into «<level> - <Voice>.mp3» at the voice's summary tempo,
- * saves when each of its sections starts, and shows it.
- */
-async function speak(
-  dir: string,
-  version: Version,
-  voice: Voice,
-): Promise<void> {
-  const speechDir = path.join(dir, "speech");
-  const md = await readFile(
-    levelText(dir, version.level, version.language),
-    "utf8",
-  );
-  const { text, sections } = speech(md);
-  const name = `${version.level} - ${voice.name}`;
-  // voice.py keeps a prepared text it finds; an old one may lack lines of this text, so the times would not match.
-  await rm(path.join(speechDir, `${name}.txt`), { force: true });
-  await writeTimecodes(dir, version.level, voice.name, []);
-  let starts: number[] = [];
-  for await (const event of voiceChapters({
-    voice,
-    textDir: speechDir,
-    audioDir: dir,
-    dictionary: path.join(speechDir, "dictionary.txt"),
-    chapters: [{ index: 0, name, text }],
-    tempo: voice.summaryTempo,
-    oneFile: true,
-  })) {
-    if ("error" in event && event.error) throw new Error(event.error);
-    if ("starts" in event && event.starts) starts = event.starts;
-  }
-  await writeTimecodes(
-    dir,
-    version.level,
-    voice.name,
-    sections.flatMap(({ title, line }) =>
-      starts[line] === undefined ? [] : [{ title, start: starts[line] }],
-    ),
-  );
-  await showSummary(dir, { ...version, voice: voice.name });
 }

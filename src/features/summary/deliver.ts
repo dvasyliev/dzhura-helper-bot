@@ -13,7 +13,7 @@ import { bold, escape, HTML, problem } from "../../lib/text/format.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 /** What of a video is delivered: its card or one of its slots. */
-export type Delivered = "about" | "summary" | "audio";
+export type Delivered = "about" | "summary" | "audio-brief" | "audio-detailed";
 
 /** Delivers `what` of video `id` without waiting: a button's answer must not wait for the topic's sync. */
 export function deliverLater(api: Api, id: string, what: Delivered[]): void {

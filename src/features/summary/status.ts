@@ -5,7 +5,7 @@ import { escape, HTML } from "../../lib/text/format.ts";
 import { statusText, type Status } from "../../lib/text/status.ts";
 
 /**
- * The owner's chat line for a job: «⏳ Processing: Detailed Summary (UA) - Title», edited as the job goes on. A finished
+ * The owner's chat line for a job: «⏳ Processing: Summary (UA) - Title», edited as the job goes on. A finished
  * part stays as «✅ Done: …» with the title linked to the result and what it spent under it, and the next part starts a
  * new line. The title is linked to the video's card in the library group until then. A step carries the job's
  * «⏹ Stop» button; a finished line does not.

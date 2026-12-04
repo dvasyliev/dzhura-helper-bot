@@ -37,7 +37,7 @@ A personal Telegram bot that runs on your own Mac. It sums up YouTube videos and
 
 ### 📝 YouTube video → Summary → Voice-over
 
-Send a link to a YouTube video and get a summary in Ukrainian (and in English for an English video), brief or detailed, with times that link to that moment of the video. Then have it voiced: a woman's or a man's voice reads it to you.
+Send a link to a YouTube video and get one summary file in Ukrainian: a brief, a contents list and a detailed part, with times that link to that moment of the video. An English video also has an «EN» button for the English version. Then have it voiced: a woman's or a man's voice reads the brief first and the detailed part after, as two audio messages.
 
 ### 🎙 Recording → Summary → Voice-over
 

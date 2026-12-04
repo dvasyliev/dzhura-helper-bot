@@ -1,15 +1,8 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Api } from "grammy";
-import { z } from "zod";
-import type { Language } from "../book/language.ts";
 import { statOrUndefined } from "../fs/absent.ts";
-import { readJsonOrUndefined } from "../fs/json.ts";
-import { safeFilename } from "../shelf/names.ts";
 import { bold, escape } from "../text/format.ts";
-import { stamp } from "../text/eta.ts";
-import { statusText, withLanguage } from "../text/status.ts";
-import { summaryVoices, voiceLabel, type Voice } from "../tts/voice.ts";
 import { aboutMessage } from "../video/summary.ts";
 import { contentsItem, coverUrl } from "./contents.ts";
 import {
@@ -20,6 +13,8 @@ import {
 } from "./summary.folders.ts";
 import { withGroup } from "./group.ts";
 import type { Item } from "./reconcile.ts";
+import { slotItems } from "./summary.slots.ts";
+import { cardButtons, shownSummary, videoLanguages } from "./summary.shown.ts";
 import { LIBRARY_FILE, type LibraryState } from "./state.ts";
 import {
   syncTopic,
@@ -43,15 +38,18 @@ export {
   videoFolderName,
   type SummaryMeta,
 } from "./summary.folders.ts";
-
-/** The levels made on request. */
-const FILE_LEVELS = ["brief", "detailed"] as const;
-export type FileLevel = (typeof FILE_LEVELS)[number];
-
-const LEVEL_LABELS: Record<FileLevel, string> = {
-  brief: "Brief",
-  detailed: "Detailed",
-};
+export { isMaking, setMaking, writeTimecodes } from "./summary.slots.ts";
+export {
+  audioMenu,
+  audioOf,
+  cardButtons,
+  partName,
+  showSummary,
+  shownSummary,
+  summaryName,
+  videoLanguages,
+  type Shown,
+} from "./summary.shown.ts";
 
 /** The pinned first message: each video's title, a link to its description once it is posted. */
 function contents(
@@ -71,288 +69,6 @@ function contents(
       : `📝 ${bold("Summary")} · ${videos.length} videos\n`,
     lines,
   );
-}
-
-/** Keys (`<id>/summary`, `<id>/audio`) of the slots being made now, each with what it shows meanwhile; in memory, so a restart clears them. */
-const making = new Map<string, string>();
-
-/** Marks slot `key` as being made (its placeholder reads «⏳ `label`…»), or no longer. */
-export function setMaking(key: string, on: boolean, label = ""): void {
-  if (on) making.set(key, label);
-  else making.delete(key);
-}
-
-/** Whether slot `key` is being made now. */
-export function isMaking(key: string): boolean {
-  return making.has(key);
-}
-
-/** How a button names a language. */
-const LANGUAGE_LABELS: Record<Language, string> = { uk: "UA", en: "EN" };
-
-/** The languages a summary of the video can be written and voiced in: Ukrainian, and English for an English video. */
-export function videoLanguages(info: { language?: string }): Language[] {
-  return info.language?.split("-")[0] === "en" ? ["uk", "en"] : ["uk"];
-}
-
-/** A level's text in `language`: «brief.md» in Ukrainian, «brief.en.md» in English. */
-export function levelFile(
-  dir: string,
-  level: FileLevel,
-  language: Language,
-): string {
-  return path.join(
-    dir,
-    language === "uk" ? `${level}.md` : `${level}.${language}.md`,
-  );
-}
-
-/** The audio of `level` voiced by `voice`: «<level> - <Voice>.mp3» (voice.py writes «.part» first). */
-export function voiceFile(dir: string, level: FileLevel, voice: Voice): string {
-  return path.join(dir, `${level} - ${voice.name}.mp3`);
-}
-
-/** «<level> - <Voice>.json» next to the audio: each section's title and the second of the audio its heading starts at. */
-function timecodesFile(dir: string, level: FileLevel, voice: string): string {
-  return path.join(dir, `${level} - ${voice}.json`);
-}
-
-const TIMECODES = z.array(z.object({ title: z.string(), start: z.number() }));
-export type Timecode = z.infer<typeof TIMECODES>[number];
-
-/** Saves the sections of the audio of `level` voiced by `voice`; none removes the file. */
-export async function writeTimecodes(
-  dir: string,
-  level: FileLevel,
-  voice: string,
-  timecodes: Timecode[],
-): Promise<void> {
-  const file = timecodesFile(dir, level, voice);
-  if (timecodes.length)
-    await writeFile(file, JSON.stringify(timecodes, null, 1));
-  else await rm(file, { force: true });
-}
-
-/** Telegram's limit on a caption, in characters of its text without the HTML tags. */
-const MAX_CAPTION = 1024;
-
-/**
- * The caption's first line, then «<b>3:15</b> — Title» per section as long as the caption fits, in a quote shown collapsed:
- * a contents of the audio to seek by hand (Telegram makes times links for videos only).
- */
-function withTimecodes(caption: string, timecodes: Timecode[]): string {
-  let visible = caption.replace(/<[^>]+>/g, "").length;
-  const lines: string[] = [];
-  for (const { title, start } of timecodes) {
-    const time = stamp(start);
-    const length = `${time} — ${title}`.length;
-    if (visible + 1 + length > MAX_CAPTION) break;
-    lines.push(`${bold(time)} — ${escape(title)}`);
-    visible += 1 + length;
-  }
-  return lines.length
-    ? `${caption}\n<blockquote expandable>${lines.join("\n")}</blockquote>`
-    : caption;
-}
-
-/** One summary of a video: a level in a language. */
-export type Version = { level: FileLevel; language: Language };
-/** The version the slots show, and the voice of the audio once voiced. */
-export type Shown = Version & { voice?: string };
-
-/** The versions a video can have, in the order the menu lists them and a folder falls back to. */
-function versions(languages: Language[]): Version[] {
-  return FILE_LEVELS.flatMap((level) =>
-    languages.map((language) => ({ level, language })),
-  );
-}
-
-/** «Brief», or «Brief (EN)» for a video in two languages. */
-function versionLabel(version: Version, languages: Language[]): string {
-  const name = LEVEL_LABELS[version.level];
-  return languages.length > 1
-    ? `${name} (${LANGUAGE_LABELS[version.language]})`
-    : name;
-}
-
-/** «Brief Summary (UA)», «Detailed Audio (EN)»: a version's file named in the slot, the caption and the status. */
-export function versionName(
-  version: Version,
-  kind: "Summary" | "Audio",
-): string {
-  return withLanguage(
-    `${LEVEL_LABELS[version.level]} ${kind}`,
-    version.language,
-  );
-}
-
-/** shown.json: the version the slots show (every version stays on disk). */
-const SHOWN_JSON = "shown.json";
-const SHOWN = z.object({
-  level: z.enum(FILE_LEVELS),
-  language: z.enum(["uk", "en"]),
-  voice: z.string().optional(),
-});
-
-/** The summary voice of `version`'s language voiced already, the one of `gender` first. */
-export async function audioOf(
-  dir: string,
-  version: Version,
-  gender?: Voice["gender"],
-): Promise<{ file: string; voice: Voice } | undefined> {
-  const voices = summaryVoices(version.language).sort(
-    (a, b) => Number(b.gender === gender) - Number(a.gender === gender),
-  );
-  for (const voice of voices) {
-    const file = voiceFile(dir, version.level, voice);
-    if (await statOrUndefined(file)) return { file, voice };
-  }
-  return undefined;
-}
-
-/**
- * The version the slots show: the one saved in shown.json while its text is there, else the first written (an old
- * shown.json had one per level) with its first audio; none before a summary is written.
- */
-export async function shownSummary(
-  dir: string,
-  info: { language?: string },
-): Promise<Shown | undefined> {
-  const saved = SHOWN.safeParse(
-    await readJsonOrUndefined(path.join(dir, SHOWN_JSON), z.unknown()),
-  );
-  const written = (v: Version) =>
-    statOrUndefined(levelFile(dir, v.level, v.language));
-  if (saved.success && (await written(saved.data))) return saved.data;
-  for (const version of versions(videoLanguages(info)))
-    if (await written(version))
-      return { ...version, voice: (await audioOf(dir, version))?.voice.name };
-  return undefined;
-}
-
-/** Makes the slots show `shown`. */
-export async function showSummary(dir: string, shown: Shown): Promise<void> {
-  await writeFile(path.join(dir, SHOWN_JSON), JSON.stringify(shown, null, 1));
-}
-
-type Button = { text: string; data: string };
-
-/** The card's row of buttons: the summary menu, and the audio menu once a summary is shown. */
-export function cardButtons(id: string, shown: boolean): Button[] {
-  return [
-    { text: "📝 Summary", data: `summary:text:${id}` },
-    ...(shown ? [{ text: "🎧 Audio", data: `summary:audio:${id}` }] : []),
-  ];
-}
-
-/** A menu's rows that are left, then «← Back» to the card's buttons. */
-function menu(id: string, rows: Button[][]): Button[][] {
-  return [
-    ...rows.filter((row) => row.length),
-    [{ text: "← Back", data: `summary:back:${id}` }],
-  ];
-}
-
-/** The summary menu: each version but the shown one, a row per level (one row for a video in one language). */
-export function summaryMenu(
-  id: string,
-  languages: Language[],
-  shown?: Version,
-): Button[][] {
-  const buttons = (level?: FileLevel) =>
-    versions(languages)
-      .filter((v) => !level || v.level === level)
-      .filter((v) => v.level !== shown?.level || v.language !== shown.language)
-      .map((v) => ({
-        text: versionLabel(v, languages),
-        data: `summary:pick:${id}:${v.level}:${v.language}`,
-      }));
-  return menu(
-    id,
-    languages.length > 1 ? FILE_LEVELS.map(buttons) : [buttons()],
-  );
-}
-
-/** The audio menu: the summary voices of the shown language but the one playing, as a woman or a man. */
-export function audioMenu(id: string, shown: Shown): Button[][] {
-  return menu(id, [
-    summaryVoices(shown.language)
-      .filter((v) => v.name !== shown.voice)
-      .map((v) => ({
-        text: voiceLabel(v.name),
-        data: `summary:voice:${id}:${v.name}`,
-      })),
-  ]);
-}
-
-/**
- * The video's two slots: the shown summary's document and its audio, each a placeholder until made, «⏳» while
- * made; the file takes the placeholder's message, so nothing below it moves.
- */
-async function slotItems(
-  dir: string,
-  info: { id: string; title: string; channel?: string; language?: string },
-  shown: Shown | undefined,
-): Promise<Item[]> {
-  const summaryKey = `${info.id}/summary`;
-  const audioKey = `${info.id}/audio`;
-  const placeholder = (key: string, text: string, busy: string): Item => ({
-    key,
-    kind: "text",
-    text: making.has(key)
-      ? statusText("processing", making.get(key) || busy)
-      : text,
-  });
-  const md = shown && levelFile(dir, shown.level, shown.language);
-  const mdStats = md && (await statOrUndefined(md));
-  if (!shown || !md || !mdStats)
-    return [
-      placeholder(summaryKey, "📝 Summary", "Summary"),
-      placeholder(audioKey, "🎧 Audio", "Audio"),
-    ];
-  const label = versionLabel(shown, videoLanguages(info));
-  const title = `${label}: ${info.title}`;
-  // The colon stays: Telegram and macOS take it in a file name.
-  const name = `${label}: ${safeFilename(info.title)}`;
-  const document: Item = {
-    key: summaryKey,
-    kind: "document",
-    file: md,
-    name: `${name}.md`,
-    size: mdStats.size,
-    mtime: mdStats.mtimeMs,
-    caption: making.has(summaryKey)
-      ? statusText("processing", making.get(summaryKey) || "Summary")
-      : `📝 ${bold(versionName(shown, "Summary"))}`,
-  };
-  const voice = summaryVoices(shown.language).find(
-    (v) => v.name === shown.voice,
-  );
-  const mp3 = voice && voiceFile(dir, shown.level, voice);
-  const mp3Stats = mp3 && (await statOrUndefined(mp3));
-  const audio: Item =
-    mp3 && mp3Stats
-      ? {
-          key: audioKey,
-          kind: "audio",
-          file: mp3,
-          name: `${name}.mp3`,
-          title,
-          performer: info.channel ?? info.title,
-          size: mp3Stats.size,
-          mtime: mp3Stats.mtimeMs,
-          caption: making.has(audioKey)
-            ? statusText("processing", making.get(audioKey) || "Audio")
-            : withTimecodes(
-                `🎧 ${bold(versionName(shown, "Audio"))}`,
-                (await readJsonOrUndefined(
-                  timecodesFile(dir, shown.level, voice.name),
-                  TIMECODES,
-                )) ?? [],
-              ),
-        }
-      : placeholder(audioKey, "🎧 Audio", "Audio");
-  return [document, audio];
 }
 
 /** Where the summaries, the recordings' summaries and the library state live; tests point them at a temp dir. */
@@ -396,7 +112,7 @@ export async function summaryItems(
       {
         key: `${id}/about`,
         kind: "text",
-        buttons: cardButtons(id, !!shown),
+        buttons: cardButtons(id, !!shown, videoLanguages(info)),
         ...(source === "audio"
           ? { text: aboutMessage(title, text) }
           : { text: aboutMessage(title, text, id), preview: coverUrl(id) }),
@@ -418,6 +134,11 @@ async function migrateSlots(api: Api, state: LibraryState): Promise<void> {
   const kept = [];
   for (const message of topic.messages) {
     const [id, level, part] = message.key.split("/");
+    if (level === "audio") {
+      message.key = `${id}/audio-brief`;
+      kept.push(message);
+      continue;
+    }
     if (level === "detailed" || part === "title") {
       await api.deleteMessage(chatId, message.messageId).catch((error) => {
         console.error(
@@ -427,7 +148,8 @@ async function migrateSlots(api: Api, state: LibraryState): Promise<void> {
       });
       continue;
     }
-    if (level === "brief") message.key = part ? `${id}/audio` : `${id}/summary`;
+    if (level === "brief")
+      message.key = part ? `${id}/audio-brief` : `${id}/summary`;
     kept.push(message);
   }
   topic.messages = kept;
