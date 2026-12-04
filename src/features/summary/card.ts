@@ -49,11 +49,32 @@ export async function video(id: string) {
   );
 }
 
-/** Whether a slot of video `id` is being made: another press now would start the same work twice. */
+const starting = new Set<string>();
+
+/** Whether video `id` has a job starting or a slot being made: another press now would start the same work twice. */
 export const busy = (id: string): boolean =>
+  starting.has(id) ||
   isMaking(`${id}/summary`) ||
   isMaking(`${id}/audio-brief`) ||
   isMaking(`${id}/audio-detailed`);
+
+/**
+ * Runs `start` (a press that may start a job) unless video `id` is busy; `id` counts as busy from this call on, so a
+ * second press during `start`'s awaits is refused. The slots take over the mark before `start` returns.
+ */
+export async function exclusive(
+  ctx: Context,
+  id: string,
+  start: () => Promise<unknown>,
+): Promise<unknown> {
+  if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
+  starting.add(id);
+  try {
+    return await start();
+  } finally {
+    starting.delete(id);
+  }
+}
 
 /** The card message a button was pressed under, and which button it was. */
 export type Card = {

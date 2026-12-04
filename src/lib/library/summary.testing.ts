@@ -9,7 +9,7 @@ export const SUMMARY =
 /** The legacy brief and detailed files of an old folder. */
 export const LEGACY_BRIEF =
   "# T\n\n## Стисло\n\nC · https://youtu.be/abcdefghijk\n\n### Тема\n\n- а\n";
-export const LEGACY_DETAILED =
+const LEGACY_DETAILED =
   "# T\n\n## Детально\n\nC · https://youtu.be/abcdefghijk\n\n### Зміст\n\n- [0:00] А\n\n### [0:00] А\n\n- б [0:05]\n";
 
 /** A described video in `root`: its folder with meta.json and about.md (dated `at`), and the given files (name → text, or "x"). */

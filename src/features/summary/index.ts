@@ -35,6 +35,7 @@ import type { Feature } from "../../lib/feature/types.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
 import {
   busy,
+  exclusive,
   cardOf,
   ID,
   markCard,
@@ -51,12 +52,10 @@ import { replyToOrigin } from "../../lib/telegram/origin.ts";
 const composer = new Composer<Context>();
 
 // On the card: the summary in Ukrainian, or in English, and the audio menu.
-composer.callbackQuery(
-  new RegExp(`^summary:text:${ID}(?::(en))?$`),
-  async (ctx) => {
-    const id = ctx.match[1]!;
-    const language: Language = ctx.match[2] ? "en" : "uk";
-    if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
+composer.callbackQuery(new RegExp(`^summary:text:${ID}(?::(en))?$`), (ctx) => {
+  const id = ctx.match[1]!;
+  const language: Language = ctx.match[2] ? "en" : "uk";
+  return exclusive(ctx, id, async () => {
     const found = await video(id);
     if (!found) return ctx.answerCallbackQuery();
     if (!videoLanguages(found.info).includes(language))
@@ -68,8 +67,8 @@ composer.callbackQuery(
       { language },
       cardOf(ctx, language === "en" ? "en" : "summary"),
     );
-  },
-);
+  });
+});
 
 composer.callbackQuery(new RegExp(`^summary:audio:${ID}$`), async (ctx) => {
   const id = ctx.match[1]!;
@@ -100,11 +99,12 @@ composer.callbackQuery(
     const id = ctx.match[1]!;
     const voice = VOICES.find((v) => v.summaryTempo && v.name === ctx.match[2]);
     if (!voice) return ctx.answerCallbackQuery("Unknown voice");
-    if (busy(id)) return ctx.answerCallbackQuery("Already working on it");
-    const found = await video(id);
-    if (!found?.shown) return ctx.answerCallbackQuery("Make a summary first");
-    await ctx.answerCallbackQuery();
-    await show(ctx.api, id, { voice }, cardOf(ctx, "audio"));
+    return exclusive(ctx, id, async () => {
+      const found = await video(id);
+      if (!found?.shown) return ctx.answerCallbackQuery("Make a summary first");
+      await ctx.answerCallbackQuery();
+      await show(ctx.api, id, { voice }, cardOf(ctx, "audio"));
+    });
   },
 );
 
@@ -272,7 +272,8 @@ async function show(
   const keys = [`${id}/summary`, ...PARTS.map((part) => `${id}/audio-${part}`)];
   // The slots and the button show ⏳ from the press on, also while the job waits in the queue.
   if (!written) setMaking(keys[0]!, true, summaryName(language));
-  for (const part of todo)
+  // The audio slots are busy only when a voice will voice them.
+  for (const part of toVoice ? (written ? todo : PARTS) : [])
     setMaking(`${id}/audio-${part}`, true, partName(part, language, "Audio"));
   await markCard(api, card, id, true);
   let produced = false;

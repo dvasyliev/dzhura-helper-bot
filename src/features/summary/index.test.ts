@@ -279,6 +279,9 @@ describe("the summary button", () => {
     ]);
     expect(startJob).toHaveBeenCalledTimes(1);
     expect(isMaking("lecture0000/summary")).toBe(true);
+    // Only the summary is being written: the audio slots stay idle.
+    expect(isMaking("lecture0000/audio-brief")).toBe(false);
+    expect(isMaking("lecture0000/audio-detailed")).toBe(false);
     await runJob();
     expect(runClaude).toHaveBeenCalledTimes(2);
     expect(await stat(join(dir, "summary.md"))).toBeDefined();
@@ -333,6 +336,21 @@ describe("the summary button", () => {
       expect(startJob).not.toHaveBeenCalled();
       setMaking(key, false);
     }
+  });
+
+  it("starts one job when two presses land before the first has finished starting", async () => {
+    await folder([]);
+    const first = pressApi();
+    const second = pressApi();
+    await Promise.all([
+      press("summary:text:lecture0000", first),
+      press("summary:text:lecture0000", second),
+    ]);
+    expect(startJob).toHaveBeenCalledTimes(1);
+    expect([...answered(first), ...answered(second)].sort()).toEqual([
+      "Already working on it",
+      undefined,
+    ]);
   });
 
   it("puts the normal buttons back on a ⏳ button once the work is over", async () => {
