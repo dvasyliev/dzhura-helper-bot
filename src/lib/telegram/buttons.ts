@@ -26,6 +26,18 @@ export async function replaceButton(
   );
 }
 
+/** Replaces all the buttons under the message `ctx` came from with one row of `buttons`. */
+export async function replaceButtons(
+  ctx: Context,
+  buttons: InlineKeyboardButton.CallbackButton[],
+): Promise<void> {
+  await editButtons(() =>
+    ctx.editMessageReplyMarkup({
+      reply_markup: { inline_keyboard: [buttons] },
+    }),
+  );
+}
+
 async function editButtons(edit: () => Promise<unknown>): Promise<void> {
   try {
     await edit();

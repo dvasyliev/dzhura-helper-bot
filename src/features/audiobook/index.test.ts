@@ -1,5 +1,3 @@
-import { Context, type Api } from "grammy";
-import type { Update } from "grammy/types";
 import { describe, expect, it, vi } from "vitest";
 import { folderKey } from "../../lib/book/folder-key.ts";
 import { withOrigin } from "../../lib/telegram/origin.ts";
@@ -133,38 +131,38 @@ describe("audiobook questions after a button", () => {
     }));
   /** The owner's book, message 2 in the chat where the button is pressed. */
   const origin = { chatId: -1001, messageId: 2 };
-  const reply = {
-    reply_parameters: expect.objectContaining({ message_id: 2 }),
-  };
 
-  it("«How many chapters?» replies to the owner's book", async () => {
+  it("a voice press starts the whole rest of the book, however many chapters", async () => {
     picking.pending = book;
-    vi.mocked(remaining).mockResolvedValue(todo(10));
+    vi.mocked(remaining).mockResolvedValue(todo(12));
+    vi.mocked(startJob).mockClear();
+    vi.mocked(voiceBook).mockClear();
     const bot = api();
     await withOrigin(origin, () =>
       pressButton(audiobook.composer!, bot, `voice:${VOICES[0]!.id}`),
     );
-    expect(bot.sendMessage).toHaveBeenCalledWith(
-      -1001,
-      expect.stringContaining("How many chapters"),
-      expect.objectContaining(reply),
-      undefined,
+    expect(startJob).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(voiceBook).mock.calls[0]![4]).toHaveLength(12);
+    const texts = (bot.sendMessage.mock.calls as unknown[][]).map((c) =>
+      String(c[1]),
     );
+    expect(texts.some((t) => t.includes("How many chapters"))).toBe(false);
   });
 
-  it("«Voice more?» replies to the owner's book", async () => {
+  it("a voice press on a fully voiced book says it is already voiced and starts no job", async () => {
     picking.pending = book;
-    vi.mocked(remaining).mockResolvedValue(todo(3));
+    vi.mocked(remaining).mockResolvedValue([]);
+    vi.mocked(startJob).mockClear();
     const bot = api();
     await withOrigin(origin, () =>
       pressButton(audiobook.composer!, bot, `voice:${VOICES[0]!.id}`),
     );
-    await vi.waitFor(() =>
-      expect(bot.sendMessage).toHaveBeenCalledWith(
-        -1001,
-        expect.stringContaining("Voice more"),
-        expect.objectContaining(reply),
-      ),
+    expect(startJob).not.toHaveBeenCalled();
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      -1001,
+      expect.stringContaining("already voiced"),
+      expect.anything(),
+      undefined,
     );
   });
 });
@@ -347,6 +345,38 @@ describe("job buttons show ⏳ and never start a second job", () => {
     expect(voiceBook).toHaveBeenCalledTimes(1);
   });
 
+  it("voice: shows ⏳ on the pressed voice button", async () => {
+    vi.mocked(remaining).mockResolvedValue([
+      { index: 0, name: "1", text: "x", title: "1" },
+    ]);
+    const bot = api();
+    picking.pending = {
+      folder: "Nobody - Not a real book",
+      ...TAIL_BOOK,
+    } as never;
+    const data = `voice:${ukVoice.id}`;
+    await pressButton(audiobook.composer!, bot, data, under("Voice", data));
+    expect(edited(bot)).toEqual([[expect.stringMatching(/^⏳ /)]]);
+  });
+
+  it("voice: a double press starts one job and answers Already voicing", async () => {
+    vi.mocked(remaining).mockResolvedValue([
+      { index: 0, name: "1", text: "x", title: "1" },
+    ]);
+    vi.mocked(startJob).mockClear();
+    const release = hang();
+    const bot = api();
+    const book = { folder: "Nobody - Not a real book", ...TAIL_BOOK } as never;
+    picking.pending = book;
+    const press = () =>
+      pressButton(audiobook.composer!, bot, `voice:${ukVoice.id}`);
+    await Promise.all([press(), press()]);
+    expect(startJob).toHaveBeenCalledTimes(1);
+    expect(toasts(bot)).toContain("Already voicing");
+    release();
+    await vi.waitFor(() => expect(voiceBook).toHaveBeenCalled());
+  });
+
   it("voice-book: shows ⏳ and asks once on a double tap", async () => {
     vi.mocked(remaining).mockResolvedValue([]);
     const bot = api();
@@ -388,47 +418,5 @@ describe("job buttons show ⏳ and never start a second job", () => {
     expect(startJob).toHaveBeenCalledTimes(1);
     release();
     await vi.waitFor(() => expect(voiceBook).toHaveBeenCalledTimes(1));
-  });
-});
-
-describe("typed chapter numbers with a skipped track in the middle", () => {
-  const body = "Це текст книги українською мовою. ".repeat(230);
-  const book = {
-    folder: "Nobody - Not a real book",
-    title: "Not a real book",
-    author: "Nobody",
-    chapters: [
-      { title: "Розділ 1", text: body, level: 1 },
-      { title: "Розділ 2", text: body, level: 1 },
-      { title: "Примітки", text: "нотатки ".repeat(400), level: 1 },
-      { title: "Розділ 3", text: body, level: 1 },
-    ],
-  };
-
-  it("states the real highest number and points to the card button", async () => {
-    picking.choosing = {
-      book,
-      voice: VOICES.find((v) => v.language === "uk")!,
-    } as never;
-    const bot = api();
-    const update = {
-      update_id: 1,
-      message: {
-        message_id: 3,
-        date: 0,
-        chat: { id: 7, type: "private", first_name: "Owner" },
-        from: { id: 7, is_bot: false, first_name: "Owner" },
-        text: "9",
-      },
-    } as unknown as Update;
-    const ctx = new Context(update, bot as unknown as Api, {} as never);
-    await audiobook.composer!.middleware()(ctx, async () => {});
-    expect(bot.sendMessage).toHaveBeenCalledWith(
-      7,
-      expect.stringMatching(/from 1 to 4[\s\S]*button on the book's card/),
-      expect.anything(),
-      undefined,
-    );
-    picking.choosing = undefined;
   });
 });

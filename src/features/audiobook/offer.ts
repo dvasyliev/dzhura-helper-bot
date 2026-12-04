@@ -15,12 +15,10 @@ import { forecast } from "./text.ts";
 
 export const SEND_AGAIN = `⚠️ ${bold("This book is no longer here")}\nSend it again.`;
 
-/** The book waiting for a voice and the one waiting for an amount of chapters; the composer reads and sets them. */
+/** The book waiting for a voice; the composer reads and sets it. */
 export const picking: {
   /** The last book sent, waiting for the voice to be chosen. */
   pending?: ShelfBook;
-  /** Book and voice waiting for how many chapters to voice: a button or typed numbers («10-20»). */
-  choosing?: { book: ShelfBook; voice: Voice };
 } = {};
 
 export async function remaining(
@@ -36,7 +34,6 @@ export async function remaining(
 /** What is already voiced, the forecast and the buttons with the voices of the book's language; an English book can also be translated. */
 export async function offer(ctx: Context, book: ShelfBook, language: Language) {
   picking.pending = book;
-  picking.choosing = undefined;
   const all = chapters(book);
   const voices = voicesFor(language);
   const resume = (

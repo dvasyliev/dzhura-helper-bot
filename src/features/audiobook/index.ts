@@ -6,13 +6,12 @@ import { folderKey } from "../../lib/book/folder-key.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { audiobookName, voiceBook } from "./deliver.ts";
 import {
-  counter,
   failureText,
   jobName,
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
-import { clearButtons } from "../../lib/telegram/buttons.ts";
+import { clearButtons, replaceButtons } from "../../lib/telegram/buttons.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { chapters, type Chapter } from "../../lib/book/tracks.ts";
@@ -20,7 +19,6 @@ import type { Book } from "../../lib/book/epub.ts";
 import { unfinished } from "./library.ts";
 import type { ShelfBook } from "../../lib/shelf/shelf.ts";
 import { bookPaths, shelfLabel, parseNumbers } from "../../lib/shelf/names.ts";
-import { voicingTime } from "./text.ts";
 import { card, voicingBooks } from "./card.ts";
 import { extra, languageOf } from "./extra.ts";
 import {
@@ -42,9 +40,6 @@ import {
 } from "../../lib/tts/voice.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
-/** Chapters voiced in one go unless the whole book is asked for. */
-const BATCH = 5;
-const TYPE_RANGE = "Or type chapter numbers, for example 10-20.";
 const ONLY_LANGUAGES = `⚠️ ${bold("I voice only Ukrainian and English books")}`;
 
 /** The book being voiced or voiced last, for /regen. */
@@ -65,65 +60,20 @@ const composer = new Composer<Context>();
 composer.use(extra);
 composer.use(card);
 
-// Voice chosen: a short rest is voiced at once, otherwise the owner picks how much.
+// Voice chosen: the whole rest of the book is voiced.
 composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
   const book = picking.pending;
   const voice = VOICES.find((v) => v.id === ctx.match[1]);
   if (!book || !voice) return ctx.answerCallbackQuery("Send the book again.");
   const todo = await remaining(book, voice);
-  if (todo.length && todo.length <= BATCH) return start(ctx, book, voice, todo);
+  if (todo.length) return start(ctx, book, voice, todo);
   await ctx.answerCallbackQuery();
   await clearButtons(ctx);
-  if (todo.length) {
-    picking.choosing = { book, voice };
-    return ctx.reply(
-      `❓ ${bold("How many chapters to voice?")}\n${TYPE_RANGE}`,
-      {
-        ...HTML,
-        ...replyToOrigin(ctx.chat!.id),
-        reply_markup: await amountKeyboard(book, voice),
-      },
-    );
-  }
   current = { book, voice };
   await ctx.reply(
     `✅ ${bold(`«${escape(book.title)}» is already voiced by «${voiceLabel(voice.name)}»`)}\nTo re-voice a chapter: /regen 5`,
     HTML,
   );
-});
-
-composer.callbackQuery(/^amount:(\d+|all)$/, async (ctx) => {
-  if (!picking.choosing) return ctx.answerCallbackQuery("Send the book again.");
-  const { book, voice } = picking.choosing;
-  const todo = await remaining(book, voice);
-  await start(
-    ctx,
-    book,
-    voice,
-    ctx.match[1] === "all" ? todo : todo.slice(0, Number(ctx.match[1])),
-  );
-});
-
-// Chapter numbers typed instead of pressing an amount button: «10-20», «3 5 7».
-composer.hears(/^[\d\s,–-]+$/, async (ctx, next) => {
-  if (!picking.choosing) return next();
-  const { book, voice } = picking.choosing;
-  const all = chapters(book);
-  const numbers = parseNumbers(ctx.message!.text!);
-  const asked = all.filter((c) => numbers.includes(c.index + 1));
-  if (!asked.length)
-    return ctx.reply(
-      `⚠️ ${bold(`Chapters go from 1 to ${lastNumber(book)}`)}\nFor example 10-20.${skippedHint(book)}`,
-      { ...HTML, ...replyToOrigin(ctx.chat!.id) },
-    );
-  const left = new Set((await remaining(book, voice)).map((c) => c.index));
-  const todo = asked.filter((c) => left.has(c.index));
-  if (!todo.length)
-    return ctx.reply(
-      `✅ ${bold(`These chapters are already voiced by «${voiceLabel(voice.name)}»`)}\nTo re-voice: /regen ${escape(ctx.message!.text!)}`,
-      HTML,
-    );
-  await start(ctx, book, voice, todo);
 });
 
 composer.command("regen", async (ctx) => {
@@ -227,7 +177,7 @@ export const audiobook: Feature = {
   },
 };
 
-/** Voices `todo` in the background (now or after the jobs queued before it), then offers the rest of the book if any is left. */
+/** Voices `todo` in the background (now or after the jobs queued before it), the whole rest of the book. */
 async function start(
   ctx: Context,
   book: ShelfBook,
@@ -272,18 +222,6 @@ async function start(
         chatId,
         `${statusText("done", audiobookName(voice), book.title)}\nFiles: ${code(escape(bookPaths(book.folder, voice.name).audioDir))}\n\n${spentText({ ms: Date.now() - started })}`,
       );
-    picking.choosing = { book, voice };
-    await ctx.api
-      .sendMessage(
-        chatId,
-        `❓ ${bold("Voice more?")}\n\n${quote([counter(total - left, total, "chapters")])}\n\n${TYPE_RANGE}`,
-        {
-          ...HTML,
-          ...replyToOrigin(chatId),
-          reply_markup: await amountKeyboard(book, voice),
-        },
-      )
-      .catch((error) => console.error("sendMessage failed:", error));
   };
   const voiceTodo = async () => {
     try {
@@ -306,37 +244,17 @@ async function start(
     stopped,
     release,
   );
-  // The choice is made; the job offers the rest of the book again when it ends.
   picking.pending = undefined;
-  picking.choosing = undefined;
   if (ctx.callbackQuery) {
     await ctx.answerCallbackQuery();
-    await clearButtons(ctx);
+    // The voice buttons turn into one ⏳; the card's «⏳» handler answers a press.
+    await replaceButtons(ctx, [
+      {
+        text: `⏳ ${voiceLabel(voice.name)}`,
+        callback_data: `voice-book-busy:${key}`,
+      },
+    ]);
   }
-}
-
-/** «5 chapters · ≈3 min» and «The rest (66) · ≈1 h», for the chapters `voice` has not voiced yet. */
-async function amountKeyboard(
-  book: ShelfBook,
-  voice: Voice,
-): Promise<InlineKeyboard> {
-  const todo = await remaining(book, voice);
-  const time = (list: Chapter[]) =>
-    ` · ≈${voicingTime(
-      list.reduce((sum, c) => sum + c.text.length, 0),
-      voice.provider,
-    )}`;
-  const keyboard = new InlineKeyboard();
-  if (todo.length > BATCH)
-    keyboard.text(
-      `${BATCH} chapters${time(todo.slice(0, BATCH))}`,
-      `amount:${BATCH}`,
-    );
-  const rest =
-    todo.length === chapters(book).length
-      ? "The whole book"
-      : `The rest (${todo.length})`;
-  return keyboard.text(`${rest}${time(todo)}`, `amount:all`);
 }
 
 /** The menu button: what to send, and the most recently touched books that are not voiced to the end. */
