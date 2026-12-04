@@ -68,7 +68,9 @@ describe("watchDir", () => {
     const dir = await tempDir();
     const missing = join(dir, "missing/deeper");
     const onChange = vi.fn();
-    expect(() => watch(missing, SHOWN, onChange, 100)).not.toThrow();
+    await expect(watch(missing, SHOWN, onChange, 100)).resolves.toBeTypeOf(
+      "function",
+    );
     expect(existsSync(missing)).toBe(true);
     await writeFile(join(missing, "a.txt"), "x");
     await wait(400);
