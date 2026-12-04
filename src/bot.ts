@@ -133,13 +133,14 @@ const SUMMARY_PRESS = /^summary:(text|audio|voice):|^summary:[\w-]{11}$/;
 function missingHint(
   needs: Tool[] | undefined,
   missing: ReadonlySet<Tool>,
+  lead = ", so this may fail:",
 ): string | undefined {
   const tools = [
     ...new Map(missingFor(needs, missing).map((t) => [t.tool, t])).values(),
   ];
   if (!tools.length) return undefined;
   return [
-    `⚠️ ${bold("Not installed on the Mac")}, so this may fail:`,
+    `⚠️ ${bold("Not installed on the Mac")}${lead}`,
     ...tools.map((t) => `• ${t.tool}: ${code(escape(t.install))}`),
     "Install, then restart the bot.",
   ].join("\n");
@@ -151,7 +152,7 @@ async function warnMissing(
   needs: Tool[] | undefined,
   missing: ReadonlySet<Tool>,
 ): Promise<boolean> {
-  const hint = missingHint(needs, missing);
+  const hint = missingHint(needs, missing, ", so I didn't start this:");
   if (!hint) return false;
   if (ctx.callbackQuery) await ctx.answerCallbackQuery();
   await ctx.reply(hint, { ...HTML, ...replyToOrigin(ctx.chat!.id) });

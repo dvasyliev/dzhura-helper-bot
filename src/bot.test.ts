@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Tool } from "./lib/tools/tools.ts";
 
 const sent = vi.hoisted(
   () => [] as { method: string; payload: Record<string, unknown> }[],
@@ -197,6 +198,15 @@ describe("without an owner", () => {
 });
 
 describe("a missing Python extra", () => {
+  /** Presses `data` on a bot that lacks `tool`; returns the texts it sent. */
+  async function pressWithout(tool: Tool, data: string): Promise<string[]> {
+    const bot = createBot("1:test", new Set([tool]));
+    await bot.handleUpdate(press(data));
+    return sent
+      .filter((s) => s.method === "sendMessage")
+      .map((s) => String(s.payload["text"]));
+  }
+
   const chat = { id: 7, type: "private", first_name: "O" };
   const from = { id: 7, is_bot: false, first_name: "O" };
 
@@ -228,12 +238,17 @@ describe("a missing Python extra", () => {
   it("gives the hint for a karaoke press and starts no job", async () => {
     setOwnerId(7);
     sent.length = 0;
-    const bot = createBot("1:test", new Set(["py-karaoke"]));
-    await bot.handleUpdate(press("karaoke:open:dQw4w9WgXcQ"));
-    const texts = sent
-      .filter((s) => s.method === "sendMessage")
-      .map((s) => String(s.payload["text"]));
+    const texts = await pressWithout("py-karaoke", "karaoke:open:dQw4w9WgXcQ");
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("py-karaoke");
+    expect(texts[0]).toContain("I didn't start this");
+  });
+
+  it("gives the hint for a summary press and starts no job", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const texts = await pressWithout("py-summary", "summary:text:dQw4w9WgXcQ");
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain("py-summary");
   });
 });
