@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,7 @@ describe("pending store", () => {
     writeFileSync(file, "{not json");
     resetPendingForTests(file);
     expect(getPending("found")).toBeUndefined();
+    expect(console.error).toHaveBeenCalled();
   });
 
   it("survives a wrong shape", () => {
@@ -49,6 +50,7 @@ describe("pending store", () => {
     writeFileSync(file, '{"found": 5}');
     resetPendingForTests(file);
     expect(getPending("found")).toBeUndefined();
+    expect(console.error).toHaveBeenCalled();
   });
 
   it("keeps two keys set in turn", () => {
@@ -61,5 +63,23 @@ describe("pending store", () => {
       id: "i",
       versions: ["music"],
     });
+  });
+
+  it("leaves no temp file after a write", () => {
+    setPending("found", ["x"]);
+    expect(existsSync(`${file}.tmp`)).toBe(false);
+  });
+
+  it("keeps the value in memory when the file can't be written", () => {
+    const blocker = join(dir, "file");
+    writeFileSync(blocker, "x");
+    resetPendingForTests(join(blocker, "pending.json"));
+    expect(() => setPending("found", ["x"])).not.toThrow();
+    expect(getPending("found")).toEqual(["x"]);
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("refuses the real data/pending.json under Vitest", () => {
+    expect(() => resetPendingForTests("data/pending.json")).toThrow();
   });
 });

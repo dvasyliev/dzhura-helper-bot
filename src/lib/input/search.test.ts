@@ -1,10 +1,9 @@
 import { Context, type Api } from "grammy";
 import type { Update } from "grammy/types";
 import { readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resetPendingForTests } from "../state/pending.ts";
+import { pendingTestFile } from "../state/pending.setup.testing.ts";
 import { bookSearch } from "./search.ts";
 
 const FOLDER = "Josh Waitzkin - The Art of Learning";
@@ -45,12 +44,6 @@ async function send(
   await composer.middleware()(ctx, async () => {});
 }
 
-let file = "";
-beforeEach(() => {
-  file = join(tmpdir(), `search-${process.pid}-${Date.now()}.json`);
-  resetPendingForTests(file);
-});
-
 const titleSearch = {
   message: { message_id: 1, date: 0, chat, from, text: "art of learning" },
 };
@@ -71,8 +64,10 @@ describe("bookSearch", () => {
     const composer = bookSearch(show);
     const api = fakeApi();
     await send(composer, api, titleSearch);
-    expect(JSON.parse(readFileSync(file, "utf8")).found).toEqual([FOLDER]);
-    resetPendingForTests(file);
+    expect(JSON.parse(readFileSync(pendingTestFile(), "utf8")).found).toEqual([
+      FOLDER,
+    ]);
+    resetPendingForTests(pendingTestFile());
     await send(composer, api, press("found:0"));
     expect(show).toHaveBeenCalledWith(
       expect.anything(),

@@ -1,6 +1,4 @@
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { folderKey } from "../../lib/book/folder-key.ts";
 import { withOrigin } from "../../lib/telegram/origin.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
@@ -11,7 +9,7 @@ import { voiceBook } from "./deliver.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { isVoiced } from "../../lib/tts/voice.ts";
 import { remaining } from "./offer.ts";
-import { resetPendingForTests, setPending } from "../../lib/state/pending.ts";
+import { setPending } from "../../lib/state/pending.ts";
 
 const TAIL_BOOK = {
   title: "Not a real book",
@@ -49,12 +47,6 @@ vi.mock("../../lib/jobs/jobs.ts", () => ({
     job(),
   ),
 }));
-
-beforeEach(() => {
-  resetPendingForTests(
-    join(tmpdir(), `audiobook-${process.pid}-${Date.now()}.json`),
-  );
-});
 
 const input = (language: "en" | "ru" | "uk") => ({
   kind: "book" as const,

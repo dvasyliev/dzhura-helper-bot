@@ -3,7 +3,9 @@ import { folderKey } from "../../lib/book/folder-key.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
+import { StoppedError } from "../../lib/jobs/stop.ts";
 import { translate } from "./index.ts";
+import { translateBook } from "./pipeline/pipeline.ts";
 
 vi.mock("../../lib/jobs/jobs.ts", () => ({
   startJob: vi.fn(),
@@ -92,11 +94,15 @@ const keyboards = (a: ReturnType<typeof api>) =>
     a.editMessageReplyMarkup.mock.calls as unknown as [
       number,
       number,
-      { reply_markup: { inline_keyboard: { text: string }[][] } },
+      (
+        { reply_markup: { inline_keyboard: { text: string }[][] } } | undefined
+      )?,
     ][]
-  ).map(([, , o]) =>
-    o.reply_markup.inline_keyboard.map((r) => r.map((b) => b.text)),
-  );
+  )
+    .filter(([, , o]) => o) // the status message's Stop button is dropped without a keyboard
+    .map(([, , o]) =>
+      o!.reply_markup.inline_keyboard.map((r) => r.map((b) => b.text)),
+    );
 
 const startArgs = () => vi.mocked(startJob).mock.lastCall!;
 
@@ -180,6 +186,17 @@ describe("translation in the job queue", () => {
     await press(a);
     await startArgs()[4]!();
     expect(keyboards(a).at(-1)).toEqual([[BUTTON]]);
+    await press(api());
+    expect(startJob).toHaveBeenCalledTimes(2);
+  });
+
+  it("on a stop restores the button, sends no failure text and frees the book", async () => {
+    vi.mocked(translateBook).mockRejectedValueOnce(new StoppedError());
+    const a = api();
+    await press(a);
+    await startArgs()[2]().catch(() => {}); // the stop reaches jobs.ts, which answers it itself
+    expect(keyboards(a).at(-1)).toEqual([[BUTTON]]);
+    expect(notify).not.toHaveBeenCalled();
     await press(api());
     expect(startJob).toHaveBeenCalledTimes(2);
   });

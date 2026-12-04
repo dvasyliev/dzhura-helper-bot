@@ -110,6 +110,7 @@ composer.on("message:text", async (ctx, next) => {
     parts,
     timer: setTimeout(() => {
       paste = undefined;
+      setPending("awaiting", undefined);
       void start(ctx, { ...song, lyricsText: parts.join("\n") }).catch(
         console.error,
       );

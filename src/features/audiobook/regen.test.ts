@@ -1,7 +1,5 @@
 import { Context, type Api } from "grammy";
 import type { Update } from "grammy/types";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as shelf from "../../lib/shelf/shelf.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
@@ -11,6 +9,7 @@ import { audiobook } from "./index.ts";
 import { voiceBook } from "./deliver.ts";
 import { remaining, SEND_AGAIN } from "./offer.ts";
 import { resetPendingForTests, setPending } from "../../lib/state/pending.ts";
+import { pendingTestFile } from "../../lib/state/pending.setup.testing.ts";
 
 const FOLDER = "Nobody - Not a real book";
 const BOOK = {
@@ -45,10 +44,7 @@ vi.mock("../../lib/jobs/jobs.ts", () => ({
   startJob: vi.fn((...args: unknown[]) => (args[2] as () => Promise<void>)()),
 }));
 
-const file = () => join(tmpdir(), `regen-${process.pid}-${Date.now()}.json`);
-
 beforeEach(() => {
-  resetPendingForTests(file());
   vi.mocked(voiceBook).mockClear();
 });
 
@@ -88,8 +84,7 @@ describe("/regen with a skipped track in the book", () => {
 
 describe("audiobook after a restart", () => {
   it("a voice press voices the book picked before the restart", async () => {
-    const saved = file();
-    resetPendingForTests(saved);
+    const saved = pendingTestFile();
     setPending("picking", { folder: FOLDER });
     resetPendingForTests(saved);
     vi.mocked(remaining).mockResolvedValue([
@@ -102,8 +97,7 @@ describe("audiobook after a restart", () => {
   });
 
   it("/regen after a restart re-voices in the saved book and voice", async () => {
-    const saved = file();
-    resetPendingForTests(saved);
+    const saved = pendingTestFile();
     setPending("current", { folder: FOLDER, voice: UK.id });
     resetPendingForTests(saved);
     await regen(api(), "/regen 1");
@@ -124,5 +118,19 @@ describe("audiobook after a restart", () => {
       expect.anything(),
       undefined,
     );
+  });
+
+  it("/regen answers Send the book again when the saved folder is gone", async () => {
+    setPending("current", { folder: "gone", voice: UK.id });
+    vi.mocked(shelf.tryLoadBook).mockResolvedValueOnce(undefined);
+    const bot = api();
+    await regen(bot, "/regen 1");
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      SEND_AGAIN,
+      expect.anything(),
+      undefined,
+    );
+    expect(voiceBook).not.toHaveBeenCalled();
   });
 });

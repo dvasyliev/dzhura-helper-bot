@@ -1,6 +1,5 @@
 import type { Context } from "grammy";
-import { describe, expect, it, vi } from "vitest";
-import { enableYoutube, upload } from "./upload.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const publish = vi.fn();
 vi.mock("./youtube.ts", () => ({ youtube: () => ({ publish }) }));
@@ -12,8 +11,12 @@ const fakeCtx = () => {
   return { ctx: { api: { sendMessage } } as unknown as Context, sendMessage };
 };
 
+// upload.ts keeps the enabled channel in module state: each test starts from a fresh module.
+beforeEach(() => vi.resetModules());
+
 describe("upload", () => {
   it("stays silent when nothing is set up", async () => {
+    const { upload } = await import("./upload.ts");
     const { ctx, sendMessage } = fakeCtx();
     const started = vi.fn();
     expect(await upload(ctx, 7, video, started)).toEqual({
@@ -24,6 +27,7 @@ describe("upload", () => {
   });
 
   it("still reports a real YouTube failure", async () => {
+    const { enableYoutube, upload } = await import("./upload.ts");
     enableYoutube({ clientId: "i", clientSecret: "s", playlistId: "p" });
     publish.mockRejectedValueOnce(new Error("boom"));
     const { ctx, sendMessage } = fakeCtx();

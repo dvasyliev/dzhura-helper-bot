@@ -1,10 +1,15 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { readJsonSync } from "../fs/json.ts";
 import { versionSchema } from "../video/version.ts";
 
-const PENDING_FILE = "data/pending.json";
+const REAL_FILE = resolve("data/pending.json");
+// Under Vitest the store never touches the owner's data/: the default is a temp file.
+const PENDING_FILE = process.env.VITEST
+  ? join(tmpdir(), `pending-vitest-${process.pid}.json`)
+  : "data/pending.json";
 
 const folder = z.object({ folder: z.string() });
 const folderVoice = z.object({ folder: z.string(), voice: z.string() });
@@ -51,14 +56,21 @@ export function setPending<K extends keyof Pending>(
   const current = load();
   if (value === undefined) delete current[key];
   else current[key] = value;
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.tmp`;
-  writeFileSync(temp, JSON.stringify(current, null, 2));
-  renameSync(temp, path);
+  // Best effort: the value stays in memory, so the step works until a restart.
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const temp = `${path}.tmp`;
+    writeFileSync(temp, JSON.stringify(current, null, 2));
+    renameSync(temp, path);
+  } catch (error) {
+    console.error(`${path} not saved:`, error);
+  }
 }
 
 /** Tests: forget the in-memory state (a restart) and optionally point the store at another file. */
 export function resetPendingForTests(file: string = PENDING_FILE): void {
+  if (process.env.VITEST && resolve(file) === REAL_FILE)
+    throw new Error("Tests must not use the real data/pending.json");
   path = file;
   state = undefined;
 }
