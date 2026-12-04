@@ -39,8 +39,6 @@ export type TokenControl = {
 
 /** The line the bot prints when it has no token anywhere. */
 const NO_TOKEN = "Missing the bot token";
-/** How often the relay asks the bot whether it still wants the code: a bound owner is told by silence. */
-const PAIRING_POLL_MS = 3000;
 
 /**
  * Connects the sidebar and the bot: sidebar requests go to main (after the frame and Zod checks), the bot's chats and
@@ -68,23 +66,13 @@ export function wireRelay(
     });
   };
 
-  // The owner is not bound while the bot sends a code. The bot sends none after the binding, so a `resend` that
-  // brings chats without a code means the owner is bound.
+  // The owner is not bound while the bot sends a code. `paired` ends it; so does the answer to our `resend` that brings
+  // chats without a code (a `paired` the sidebar missed).
   let code: string | undefined;
   let asked = false;
-  let poll: NodeJS.Timeout | undefined;
   const showCode = (next: string | undefined) => {
     code = next;
     toWindow({ type: "pairing", ...(next ? { code: next } : {}) });
-    if (next && !poll) {
-      poll = setInterval(() => {
-        asked = true;
-        bot.send({ type: "resend" });
-      }, PAIRING_POLL_MS);
-    } else if (!next && poll) {
-      clearInterval(poll);
-      poll = undefined;
-    }
   };
   const sendChats = () => toWindow(chats.event());
 
@@ -127,14 +115,14 @@ export function wireRelay(
   serve(CHANNELS.tokenSave, async (value) => {
     const parsed = tokenSchema.safeParse(value);
     if (!parsed.success)
-      return { ok: false, error: "Це не схоже на токен від BotFather" };
+      return { ok: false, error: "That does not look like a BotFather token" };
     try {
       await token.save(parsed.data);
       return { ok: true };
     } catch (error) {
       // The message never holds the token: it comes from our own code.
       console.error("relay: saving the token failed:", error);
-      return { ok: false, error: "Не вдалося зберегти токен" };
+      return { ok: false, error: "Could not save the token" };
     }
   });
   listen(CHANNELS.restart, () => restartBot(bot));
@@ -144,7 +132,10 @@ export function wireRelay(
     sendState();
     sendChats();
     if (code) toWindow({ type: "pairing", code });
-    if (bot.state === "running") bot.send({ type: "resend" });
+    if (bot.state === "running") {
+      asked = true;
+      bot.send({ type: "resend" });
+    }
   });
 
   bot.on("message", (raw: unknown) => {
@@ -158,8 +149,13 @@ export function wireRelay(
       showCode(m.data.code);
       return;
     }
+    if (m.data.type === "paired") {
+      showCode(undefined);
+      return;
+    }
     if (m.data.type !== "chats") return; // a queue answer is for the busy check
     if (code && asked) showCode(undefined); // asked for the code, none came: the owner is bound
+    asked = false;
     chats.update(m.data);
     sendChats();
   });

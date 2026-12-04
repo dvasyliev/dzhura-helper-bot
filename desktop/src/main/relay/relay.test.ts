@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WindowEvent } from "../../shared/types";
 
 // The real module is Electron itself, which only runs inside Electron.
@@ -176,35 +176,44 @@ describe("the token channels", () => {
   });
 });
 
-describe("the pairing code", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+function expectCodeKept(sidebar: { send: unknown }) {
+  expect(sidebar.send).not.toHaveBeenCalledWith("app:event", {
+    type: "pairing",
+  });
+}
 
-  it("goes to the sidebar, and is asked again until a resend brings chats without it", () => {
+describe("the pairing code", () => {
+  it("goes to the sidebar and is hidden by `paired`", () => {
     const { sidebar, bot } = setup();
     bot.emit("message", { type: "pairing", code: "abc" });
     expect(sidebar.send).toHaveBeenCalledWith("app:event", {
       type: "pairing",
       code: "abc",
     });
-
-    // Still unbound: a resend answers with the code, then the chats.
-    vi.advanceTimersByTime(3000);
-    expect(bot.send).toHaveBeenCalledWith({ type: "resend" });
-    bot.emit("message", { type: "pairing", code: "abc" });
-    bot.emit("message", CHATS);
-    expect(sidebar.send).not.toHaveBeenCalledWith("app:event", {
+    bot.emit("message", { type: "paired" });
+    expect(sidebar.send).toHaveBeenLastCalledWith("app:event", {
       type: "pairing",
     });
+  });
 
-    // Bound: a resend answers with the chats only.
-    vi.advanceTimersByTime(3000);
+  it("is hidden when the answer to our resend has chats and no code", () => {
+    const { sidebar, bot, mainFrame, handler } = setup();
+    bot.emit("message", { type: "pairing", code: "abc" });
+    handler("app:ready")({ senderFrame: mainFrame });
+    expect(bot.send).toHaveBeenCalledWith({ type: "resend" });
     bot.emit("message", CHATS);
-    expect(sidebar.send).toHaveBeenCalledWith("app:event", { type: "pairing" });
+    expect(sidebar.send).toHaveBeenCalledWith("app:event", {
+      type: "pairing",
+    });
+  });
 
-    bot.send.mockClear();
-    vi.advanceTimersByTime(10000);
-    expect(bot.send).not.toHaveBeenCalled();
+  it("stays while the answer to our resend brings the code again", () => {
+    const { sidebar, bot, mainFrame, handler } = setup();
+    bot.emit("message", { type: "pairing", code: "abc" });
+    handler("app:ready")({ senderFrame: mainFrame });
+    bot.emit("message", { type: "pairing", code: "abc" });
+    bot.emit("message", CHATS);
+    expectCodeKept(sidebar);
   });
 
   it("is not hidden by the chats the bot sends at its start", () => {
@@ -212,8 +221,6 @@ describe("the pairing code", () => {
     bot.emit("message", CHATS);
     bot.emit("message", { type: "pairing", code: "abc" });
     bot.emit("message", CHATS);
-    expect(sidebar.send).not.toHaveBeenCalledWith("app:event", {
-      type: "pairing",
-    });
+    expectCodeKept(sidebar);
   });
 });

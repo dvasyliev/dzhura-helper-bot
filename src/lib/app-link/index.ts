@@ -55,6 +55,10 @@ export function createAppLink(
   };
 
   return {
+    /** The owner just bound: tells the app to hide the code. */
+    paired(): void {
+      send({ type: "paired" });
+    },
     async start(): Promise<void> {
       onTopicSynced(sendChatsLogged);
       await sendChats();

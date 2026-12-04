@@ -28,6 +28,7 @@ export const toAppSchema: z.ZodType<ToApp> = z.discriminatedUnion("type", [
     busy: z.boolean(),
   }),
   z.object({ type: z.literal("pairing"), code: z.string() }),
+  z.object({ type: z.literal("paired") }),
 ]);
 
 /** A bot token as BotFather gives it: the bot's id, a colon, a secret. */

@@ -125,6 +125,20 @@ describe("start", () => {
     expect(options.env.DZHURA_BOT_TOKEN).toBeUndefined();
   });
 
+  it("keeps only the lines of the latest start", async () => {
+    const { bot, child } = setup();
+    await bot.start();
+    child.stderr.emit("data", Buffer.from("Error: Missing the bot token\n"));
+    expect(bot.log()).toEqual(["Error: Missing the bot token"]);
+    ends(child, 1, null);
+    await vi.waitFor(() => expect(bot.state).toBe("crashed"));
+
+    const again = new FakeChild();
+    (bot as unknown as { spawn: unknown }).spawn = vi.fn(() => again);
+    await bot.start();
+    expect(bot.log().join("\n")).not.toContain("Missing the bot token");
+  });
+
   it("adds --local when set", async () => {
     const { bot, spawn } = setup(true);
     await bot.start();

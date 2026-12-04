@@ -22,7 +22,7 @@ export function TokenForm() {
         if (answer.ok) form.reset();
         else setError(answer.error);
       })
-      .catch(() => setError("Не вдалося зберегти токен"))
+      .catch(() => setError("Could not save the token"))
       .finally(() => setSaving(false));
   };
 
@@ -32,10 +32,10 @@ export function TokenForm() {
       className="shrink-0 rounded-xl border bg-background p-3"
     >
       <label htmlFor="bot-token" className="text-sm font-medium">
-        Токен бота
+        Bot token
       </label>
       <p className="mt-1 text-xs text-muted-foreground">
-        Візьміть його у @BotFather. Він зберігається у в’язці ключів macOS.
+        Get it from @BotFather. It is stored in the macOS Keychain.
       </p>
       <input
         id="bot-token"
@@ -52,7 +52,7 @@ export function TokenForm() {
         </p>
       )}
       <Button type="submit" size="sm" className="mt-2" disabled={saving}>
-        Зберегти
+        Save
       </Button>
     </form>
   );

@@ -101,6 +101,12 @@ describe("createAppLink", () => {
     );
   });
 
+  it("tells the app once that the owner is bound", async () => {
+    const { send, link } = await linked();
+    link.paired();
+    expect(send).toHaveBeenCalledExactlyOnceWith({ type: "paired" });
+  });
+
   it("with a broken library file still starts, listing only the bot, with a log line", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "app-link-"));
     const file = path.join(dir, "library.json");

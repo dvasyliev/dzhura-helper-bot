@@ -6,7 +6,7 @@ export function PairingCode() {
   if (!code) return null;
   return (
     <section className="shrink-0 rounded-xl border bg-background p-3">
-      <p className="text-sm font-medium">Надішліть своєму боту</p>
+      <p className="text-sm font-medium">Send this to your bot</p>
       <code className="mt-1 block font-mono text-sm select-all">
         /start {code}
       </code>

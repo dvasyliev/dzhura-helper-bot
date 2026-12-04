@@ -122,6 +122,7 @@ export class BotProcess extends EventEmitter {
   }
 
   private async begin(): Promise<void> {
+    this.lines = []; // needsToken and the crash panel read only what this start printed
     this.setState("starting");
     const home = homedir();
     try {

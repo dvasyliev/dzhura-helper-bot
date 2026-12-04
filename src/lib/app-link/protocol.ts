@@ -16,7 +16,9 @@ export type ToApp =
   /** The answer to a `queue` question: whether a job runs or waits. */
   | { type: "queue"; requestId: string; busy: boolean }
   /** The one-time code the owner sends to the bot (`/start <code>`) to bind it; a new one replaces it after wrong tries. */
-  | { type: "pairing"; code: string };
+  | { type: "pairing"; code: string }
+  /** The owner is bound: the app hides the code. Sent once, at the binding. */
+  | { type: "paired" };
 
 /** What the Mac app sends to the bot. */
 export const fromAppSchema = z.discriminatedUnion("type", [

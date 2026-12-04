@@ -61,6 +61,7 @@ const link = process.env.DZHURA_APP === "1" ? parentLink() : undefined;
 let resolveBound = () => {};
 const bound = new Promise<void>((resolve) => (resolveBound = resolve));
 let binding: Binding | undefined;
+let appLink: ReturnType<typeof createAppLink> | undefined;
 if (ownerIsSet()) resolveBound();
 else {
   const pairing = createPairing();
@@ -74,6 +75,7 @@ else {
         // Bound until a restart; then the owner is asked for a code again.
         console.error("data/owner.json not saved:", error);
       }
+      appLink?.paired();
       resolveBound();
     },
     onNewCode: (code) => announce(code),
@@ -106,9 +108,12 @@ if (link && !process.connected) void stop(); // it quit while the bot was gettin
 // getMe first: the app lists the bot's chat by its id.
 await bot.init();
 if (link) {
-  const app = createAppLink(bot.botInfo.id, link.send, undefined, () =>
-    ownerIsSet() ? undefined : binding?.pairing.code,
-  );
+  const app = (appLink = createAppLink(
+    bot.botInfo.id,
+    link.send,
+    undefined,
+    () => (ownerIsSet() ? undefined : binding?.pairing.code),
+  ));
   link.onMessage((m) => void app.handle(m)); // handle logs its own failures
   await app.start();
 }

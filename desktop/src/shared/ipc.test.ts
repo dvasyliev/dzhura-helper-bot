@@ -26,4 +26,8 @@ describe("toAppSchema", () => {
     ).toBe(true);
     expect(toAppSchema.safeParse({ type: "pairing" }).success).toBe(false);
   });
+
+  it("knows the paired message", () => {
+    expect(toAppSchema.safeParse({ type: "paired" }).success).toBe(true);
+  });
 });
