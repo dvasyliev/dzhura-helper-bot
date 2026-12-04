@@ -15,9 +15,7 @@ import { createBot } from "./bot.ts";
 import { haltQueue } from "./lib/jobs/jobs.ts";
 import { killPython } from "./lib/python/python.ts";
 import { missingTools } from "./lib/tools/tools.ts";
-import { syncKaraoke } from "./lib/library/karaoke.ts";
-import { watchKaraoke } from "./lib/library/karaoke.watch.ts";
-import { syncSummaries } from "./lib/library/summary.ts";
+import { startLibrarySync } from "./lib/library/auto.ts";
 
 setOwnerId(config.ownerId);
 if (config.bunnyLibraryId && config.bunnyApiKey)
@@ -80,29 +78,11 @@ if (link) {
   link.onMessage((m) => void app.handle(m)); // handle logs its own failures
   await app.start();
 }
-// The karaoke and summary topics are laid out by the code: a restart shows a new layout at once.
-const syncLibrary = async () => {
-  await syncKaraoke(bot.api);
-  await syncSummaries(bot.api);
-};
 if (!stopped)
   await bot.start({
     onStart: (me) => {
       console.log(`@${me.username} started`);
-      syncLibrary().catch((error) => {
-        console.error(
-          "Syncing the karaoke and summary topics at start failed:",
-          error,
-        );
-      });
-      // A song made by a script or another session shows up in the karaoke topic too.
-      stopWatching = watchKaraoke(() => {
-        syncKaraoke(bot.api).catch((error) => {
-          console.error(
-            "Syncing the karaoke topic after a change failed:",
-            error,
-          );
-        });
-      });
+      // The library group follows the disk: now, and on every change of a book, summary or song.
+      stopWatching = startLibrarySync(bot.api);
     },
   });

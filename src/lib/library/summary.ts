@@ -71,6 +71,10 @@ function contents(
   );
 }
 
+/** The files a video folder's slots read: its meta.json, about.md, summaries, voiced parts and their timecodes; shown.json and transcripts are not. */
+export const SUMMARY_SHOWN =
+  /(?:^|\/)(?:meta\.json|about\.md|summary(?:\.en)?\.md|(?:brief|detailed) - [^/]+\.(?:mp3|json))$/;
+
 /** Where the summaries, the recordings' summaries and the library state live; tests point them at a temp dir. */
 type Dirs = { summary: string; audio: string; state: string };
 

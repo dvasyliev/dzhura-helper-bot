@@ -15,6 +15,7 @@ import {
   setMaking,
   showSummary,
   shownSummary,
+  SUMMARY_SHOWN,
   summaryItems,
   videoLanguages,
   writeTimecodes,
@@ -307,5 +308,28 @@ describe("summaryItems", () => {
       "text",
       "🎧 Brief audio",
     );
+  });
+});
+
+describe("SUMMARY_SHOWN", () => {
+  it("matches the files the slots read", () => {
+    for (const file of [
+      "A - B/meta.json",
+      "A - B/about.md",
+      "A - B/summary.md",
+      "A - B/summary.en.md",
+      "A - B/brief - Oleksa.mp3",
+      "A - B/detailed - Oleksa.json",
+    ])
+      expect(SUMMARY_SHOWN.test(file), file).toBe(true);
+  });
+
+  it("skips shown.json and files the bot writes for itself", () => {
+    for (const file of [
+      "A - B/shown.json",
+      "A - B/transcript.txt",
+      "A - B/brief - Oleksa.mp3.part",
+    ])
+      expect(SUMMARY_SHOWN.test(file), file).toBe(false);
   });
 });

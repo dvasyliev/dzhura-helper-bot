@@ -10,7 +10,7 @@ A personal Telegram bot (grammY, TypeScript on Node via `tsx`) that answers only
 
 - Each feature is a folder in `src/features/<feature>/` with its own message and button handlers; the menu has three items, 📚 Books, 🎤 Karaoke and 📝 Summary, each opening one or more features (`MENU` in `src/features/index.ts`).
 - `src/lib/book/` is shared code, not a feature: code that reads books (EPUB, PDF, `book.md`), shared by the book features (audiobook, translate). Shared code goes in `src/lib/<topic>/` and the features import it.
-- `src/lib/library/` mirrors `data/` into a Telegram forum group (a topic per book, one for karaoke); features call its sync instead of sending result files. Its `/publish` command is the feature `src/features/library/`. State is in `data/library.json`.
+- `src/lib/library/` mirrors `data/` into a Telegram forum group (a topic per book, one for karaoke); features call its sync instead of sending result files. `auto.ts` and `watch.ts` keep it up to date by themselves: a quiet sync at start and a watcher per `data/` folder. Its `/publish` command is the feature `src/features/library/`. State is in `data/library.json`.
 - Heavy jobs run one at a time through `src/lib/jobs/jobs.ts`.
 - `src/lib/state/` keeps the steps that wait for the owner's answer (book picking, found books, the audiobook voice, the karaoke link) in `data/pending.json`, so they survive a restart.
 - A karaoke video is checked twice: `verify.py` measures the words and the video, and after the render `storyboard.py` cuts sheets that Claude reviews with `src/features/karaoke/review.md`. The checks are listed in `docs/karaoke-checks.md`; a karaoke complaint starts with the `karaoke-review` skill.

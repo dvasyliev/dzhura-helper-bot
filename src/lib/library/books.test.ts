@@ -6,13 +6,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bookFolders,
   bookItems,
+  BOOK_SHOWN,
   chapterFiles,
   syncBook,
+  syncBooks,
   topicName,
 } from "./books.ts";
 import { resetUnavailable } from "./group.ts";
 import { saveState } from "./state.ts";
 
+const bookInfo = vi.hoisted(() => vi.fn());
+vi.mock("../book/info.ts", async (original) => ({
+  ...(await original<typeof import("../book/info.ts")>()),
+  bookInfo,
+}));
 vi.mock("../telegram/owner.ts", () => ({ ownerId: () => 7 }));
 vi.mock("../book/mp3-duration.ts", () => ({ mp3Seconds: async () => 42 }));
 vi.mock("./thumbnail.ts", () => ({
@@ -375,5 +382,46 @@ describe("syncBook", () => {
     const synced = await syncBook(api as unknown as Api, "Missing", dirs);
     expect(synced?.changed).toEqual([]);
     for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncBooks", () => {
+  it("syncs each book folder with a probe and never asks Claude for info", async () => {
+    await translatedBook();
+    await saveState({ chatId: -100, topics: {} }, dirs.state);
+    const api = fakeApi();
+    await syncBooks(api as unknown as Api, dirs);
+    expect(api.createForumTopic).toHaveBeenCalledTimes(1);
+    expect(bookInfo).not.toHaveBeenCalled();
+  });
+
+  it("returns quietly with no group", async () => {
+    await translatedBook();
+    const api = fakeApi();
+    await syncBooks(api as unknown as Api, dirs);
+    for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("BOOK_SHOWN", () => {
+  it("matches the files a book topic posts", () => {
+    for (const file of [
+      "x/book.epub",
+      "x/book.md",
+      "x/Original.pdf",
+      "x/translation/source.md",
+      "x/audio/Kokoro/001 A.mp3",
+    ])
+      expect(BOOK_SHOWN.test(file), file).toBe(true);
+  });
+
+  it("skips the files the bot writes itself", () => {
+    for (const file of [
+      "x/thumb.jpg",
+      "x/info.json",
+      "x/cover.jpg",
+      "x/audio/Kokoro/001 A.mp3.part",
+    ])
+      expect(BOOK_SHOWN.test(file), file).toBe(false);
   });
 });

@@ -307,3 +307,12 @@ export async function syncBook(
 export function bookFolders(dirs: Dirs = DIRS): Promise<string[]> {
   return folders(dirs.books);
 }
+
+/** The files a book topic posts (the book, its text, the voiced mp3s); a thumbnail or info.json the bot writes itself is not one. */
+export const BOOK_SHOWN = /\.(?:epub|pdf|mp3)$|(?:^|\/)(?:book|source)\.md$/i;
+
+/** Syncs every book's topic one after another, quietly: no message to the owner, no book info made (`/publish` does that). */
+export async function syncBooks(api: Api, dirs: Dirs = DIRS): Promise<void> {
+  for (const folder of await bookFolders(dirs))
+    await syncBook(api, folder, dirs, { probe: true });
+}
