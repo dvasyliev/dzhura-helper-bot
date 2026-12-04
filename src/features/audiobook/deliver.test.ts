@@ -199,9 +199,16 @@ describe("voiceBook", () => {
   });
 
   it("a stop during the sound check, after every chapter arrived, counts as done", async () => {
-    await expect(
-      stoppedAfter(fakeApi(), chapterEvents),
-    ).resolves.toBeUndefined();
+    const api = fakeApi();
+    vi.mocked(syncBook).mockResolvedValueOnce(
+      synced(["voice:Voice", "voice:Voice/001.mp3"]),
+    );
+    await expect(stoppedAfter(api, chapterEvents)).resolves.toBeUndefined();
+    expect(api.sendMessage).toHaveBeenLastCalledWith(
+      5,
+      expect.stringContaining("✅ Done"),
+      expect.anything(),
+    );
   });
 
   it("in a stopped job, deletes the status message", async () => {
