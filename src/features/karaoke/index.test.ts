@@ -3,7 +3,7 @@ import type { Update } from "grammy/types";
 import { describe, expect, it, vi } from "vitest";
 import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
-import { enableYoutube, karaoke, youtubeOff } from "./index.ts";
+import { enableYoutube, karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
 import { videoInfo } from "../../lib/video/info.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
@@ -265,35 +265,6 @@ describe("karaoke done message", () => {
     );
     expect(link).toHaveBeenCalledWith("Song/song");
     vi.mocked(syncKaraoke).mockResolvedValue(undefined);
-  });
-
-  it("reports a failed upload when YouTube is off, with the missing settings", async () => {
-    youtubeOff(["YOUTUBE_PLAYLIST_ID"]);
-    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
-      yield {
-        video: "/k/Song/Song (Karaoke).mp4",
-        full: "/k/Song/Song (Karaoke).mp4",
-      };
-    });
-    vi.mocked(syncKaraoke).mockResolvedValue({
-      changed: [],
-      link: () => "https://t.me/c/1/2/3",
-    });
-    const api = fakeApi();
-    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:music");
-    await vi.waitFor(() =>
-      expect(api.sendMessage).toHaveBeenCalledWith(
-        7,
-        "⚠️ <b>Didn't upload to YouTube</b>\nThe upload is off; not set: YOUTUBE_PLAYLIST_ID",
-        expect.objectContaining({ parse_mode: "HTML" }),
-      ),
-    );
-    vi.mocked(syncKaraoke).mockResolvedValue(undefined);
-    enableYoutube({
-      clientId: "id",
-      clientSecret: "secret",
-      playlistId: "list",
-    });
   });
 
   it("names each video of a job with both versions by its own version", async () => {

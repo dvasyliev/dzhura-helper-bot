@@ -58,7 +58,7 @@ const PASTE_WAIT_MS = 1500;
 /** Telegram's message limit is 4096 characters; a longer transcript goes as a file. */
 const MAX_MESSAGE_CHARS = 4000;
 export { enableGenius } from "./pipeline.ts";
-export { enableBunny, enableYoutube, youtubeOff } from "./upload.ts";
+export { enableBunny, enableYoutube } from "./upload.ts";
 
 /** What a job is called in the statuses: «Karaoke Music (EN)», «Karaoke Music + Vocals (EN)». */
 type Named = { what: string; title?: string; language?: string };

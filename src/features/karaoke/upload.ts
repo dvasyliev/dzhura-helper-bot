@@ -22,8 +22,6 @@ let stream: ReturnType<typeof bunnyStream> | undefined;
 /** The karaoke page on Bunny, updated after each upload; on with the account API key. */
 let site: ReturnType<typeof bunnySite> | undefined;
 const STREAM_STORE = "data/bunny.json";
-/** Why each made video is not uploaded: shown as an upload error, so the owner sees it. */
-let youtubeOffReason: string | undefined;
 
 /** Whether made videos are uploaded somewhere: then the job has an upload step. */
 export const uploading = () => !!(stream || channel);
@@ -57,13 +55,6 @@ export function enableYoutube(settings: {
   playlistId: string;
 }): void {
   channel = youtube({ ...settings, storeFile: "data/youtube.json" });
-  youtubeOffReason = undefined;
-}
-
-/** Turns off the upload to YouTube; the entry calls it with the settings it lacks. */
-export function youtubeOff(missing: string[]): void {
-  channel = undefined;
-  youtubeOffReason = `The upload is off; not set: ${missing.join(", ")}`;
 }
 
 /**
@@ -80,12 +71,6 @@ export async function upload(
     ctx.api.sendMessage(
       chatId,
       `⚠️ ${bold(`Didn't upload to ${where}`)}\n${problem(friendly(error))}`,
-      { ...HTML, ...replyToOrigin(chatId) },
-    );
-  if (youtubeOffReason && !stream)
-    await ctx.api.sendMessage(
-      chatId,
-      `⚠️ ${bold("Didn't upload to YouTube")}\n${escape(youtubeOffReason)}`,
       { ...HTML, ...replyToOrigin(chatId) },
     );
   if (uploading()) await started();

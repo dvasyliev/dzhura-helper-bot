@@ -2,7 +2,6 @@ import {
   enableBunny,
   enableGenius,
   enableYoutube,
-  youtubeOff,
 } from "./features/karaoke/index.ts";
 import { parseArgs } from "node:util";
 import { config } from "./lib/config/config.ts";
@@ -37,17 +36,6 @@ if (
     clientSecret: config.googleClientSecret,
     playlistId: config.youtubePlaylistId,
   });
-else {
-  const unset = Object.entries({
-    GOOGLE_CLIENT_ID: config.googleClientId,
-    GOOGLE_CLIENT_SECRET: config.googleClientSecret,
-    YOUTUBE_PLAYLIST_ID: config.youtubePlaylistId,
-  })
-    .filter(([, v]) => !v)
-    .map(([k]) => k);
-  youtubeOff(unset);
-  console.warn(`YouTube upload is off; not set: ${unset.join(", ")}`);
-}
 if (config.geniusToken) enableGenius(config.geniusToken);
 const missing = await missingTools();
 if (missing.size)
