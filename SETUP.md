@@ -13,7 +13,7 @@ What each feature needs on top of that. Install only the rows for the features y
 | Feature | Programs | Accounts | Models |
 |---|---|---|---|
 | Every feature | Homebrew, Node 24 or newer, uv | a Telegram bot ([step 3](#3-telegram-bot)) | none |
-| 🎧 Audiobook | none | none | stress ~450 MB, voices ~700 MB |
+| 🎧 Audiobook | Claude Code (`claude`; optional, spells numbers in the right case) | none | stress ~450 MB, voices ~700 MB |
 | 🌐 Book translation, 📘 PDF → EPUB | pandoc, Claude Code (`claude`; translation only) | a Claude subscription (translation only) | none |
 | 🎤 Karaoke | ffmpeg with libass | Google Cloud, only for the [YouTube upload](docs/youtube-upload.md) | ~3.6 GB |
 | 📝 YouTube summary | ffmpeg (any build), Claude Code (`claude`) | a Claude subscription | Whisper ~1.5 GB, voices ~700 MB |

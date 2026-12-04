@@ -18,6 +18,7 @@ import {
   type Chapter,
 } from "../../lib/book/tracks.ts";
 import { bookPaths } from "../../lib/shelf/names.ts";
+import { spellNumbers } from "./numbers.ts";
 import { voicingMinutes } from "./text.ts";
 import { voiceChapters, type Voice } from "../../lib/tts/voice.ts";
 import { notify } from "../../lib/telegram/notify.ts";
@@ -45,7 +46,8 @@ export async function voiceBook(
     ...paths,
     report:
       mode === "new" && voice.language === "uk" ? paths.report : undefined,
-    chapters: todo,
+    chapters:
+      voice.language === "uk" ? await spellNumbers(todo, paths.textDir) : todo,
   };
   /** Voiced and not sent yet. */
   const waiting: { chapter: Chapter; files: string[] }[] = [];
