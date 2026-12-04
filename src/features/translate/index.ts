@@ -12,10 +12,13 @@ import {
 } from "../../lib/shelf/names.ts";
 import { reportAi, spentText } from "../../lib/claude/ai-usage.ts";
 import { leftByPace, leftText } from "../../lib/text/eta.ts";
-import { bold, code, escape, HTML, quote } from "../../lib/text/format.ts";
+import { bold, code, HTML, quote } from "../../lib/text/format.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
+import { isHarmless, replaceButton } from "../../lib/telegram/buttons.ts";
 import {
   counter,
   failureText,
+  jobName,
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
@@ -41,8 +44,8 @@ import {
 } from "./pipeline/pipeline.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
-/** Title of the book being translated; only one translation runs at a time. */
-let running: string | undefined;
+/** Folders whose translation waits in the queue or runs: a second press of the same book starts nothing. */
+const active = new Set<string>();
 
 const composer = new Composer<Context>();
 
@@ -78,38 +81,81 @@ export const translate: Feature = {
   },
 };
 
-function busy(title: string): string {
-  return `Please wait, «${title}» is being translated.`;
-}
-
-function busyHtml(title: string): string {
-  return `⏳ ${bold("Please wait")}\n«${escape(title)}» is being translated.`;
-}
-
-/** Starts translating the book of `folder` in the background, unless a translation already runs. */
+/** Queues translating the book of `folder`; its pressed button shows «⏳» until the job ends or is cancelled. */
 async function begin(
   ctx: Context,
   folder: string | undefined,
   load: (folder: string) => Promise<Book | undefined>,
 ) {
-  if (running) return ctx.answerCallbackQuery(busy(running));
+  if (folder && active.has(folder))
+    return ctx.answerCallbackQuery("Already working on it");
   await ctx.answerCallbackQuery();
-  const source = folder ? await load(folder) : undefined;
-  if (!folder || !source)
-    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
-  if (running) return ctx.reply(busyHtml(running), HTML);
-  running = source.title;
-  const chatId = ctx.chat!.id;
-  void run(ctx, chatId, folder, source)
-    .catch((error) =>
-      notify(
-        ctx.api,
-        chatId,
-        `${failureText(BOOK_TRANSLATION, error, source.title)}\n\nContinue from the menu.`,
-        replyToOrigin(chatId),
-      ),
-    )
-    .finally(() => (running = undefined));
+  if (folder) active.add(folder);
+  const release = () => folder && active.delete(folder);
+  try {
+    const source = folder ? await load(folder) : undefined;
+    if (!folder || !source) {
+      release();
+      return ctx.reply(SEND_AGAIN, {
+        ...HTML,
+        ...replyToOrigin(ctx.chat!.id),
+      });
+    }
+    const chatId = ctx.chat!.id;
+    const restore = await markPressed(ctx);
+    let finished = false;
+    const finish = async () => {
+      if (finished) return; // the job's end and its error handler both call it
+      finished = true;
+      release();
+      await restore();
+    };
+    startJob(
+      ctx.api,
+      jobName(BOOK_TRANSLATION, source.title),
+      () => run(ctx, chatId, folder, source).finally(finish),
+      async (error) => {
+        await finish();
+        await notify(
+          ctx.api,
+          chatId,
+          `${failureText(BOOK_TRANSLATION, error, source.title)}\n\nContinue from the menu.`,
+          replyToOrigin(chatId),
+        );
+      },
+      finish,
+    );
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+/** Puts «⏳» before the pressed button's text; returns what puts the buttons back as they were. */
+async function markPressed(ctx: Context): Promise<() => Promise<void>> {
+  const message = ctx.callbackQuery?.message;
+  const data = ctx.callbackQuery?.data;
+  const rows = message?.reply_markup?.inline_keyboard;
+  const pressed = rows
+    ?.flat()
+    .find((b) => "callback_data" in b && b.callback_data === data);
+  if (!message || !rows || !data || !pressed) return async () => {};
+  await replaceButton(ctx, data, {
+    text: `⏳ ${pressed.text}`,
+    callback_data: data,
+  });
+  return () =>
+    ctx.api
+      .editMessageReplyMarkup(message.chat.id, message.message_id, {
+        reply_markup: { inline_keyboard: rows },
+      })
+      .then(
+        () => {},
+        (error: unknown) => {
+          if (!isHarmless(error))
+            console.error("Restoring the translate button failed:", error);
+        },
+      );
 }
 
 /** What a translation is called in the statuses. */
