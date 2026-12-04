@@ -7,7 +7,7 @@ import pytest
 
 from dzhura_helper_bot.karaoke import align as align_module
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
-from dzhura_helper_bot.karaoke.agree import hums_on_words, in_doubt, move_agreed, place_hums, snap_lines
+from dzhura_helper_bot.karaoke.agree import follow_repeats, hums_on_words, in_doubt, move_agreed, place_hums, snap_lines
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
@@ -163,6 +163,20 @@ def test_teresa_lights_a_hum_where_whisper_hears_it(monkeypatch: pytest.MonkeyPa
     hums = [ln["words"][0]["start"] for ln in place_hums(lines, tidy_words(data["heard"])) if ln["text"] == "У-у-у-у-у"]
 
     assert hums[0] == pytest.approx(34.1, abs=0.3)
+
+
+def test_teresa_lays_an_unheard_chorus_as_its_heard_repeat(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Teresa & Maria 1:09: in the second chorus Whisper hears nothing (one made-up word over 22 s), and the aligner
+    # squeezed «З нами мама» in 1.3 s early. The first chorus at 0:50.9 is heard where we show it, and the second
+    # aligner lays the repeat with the same gaps from 67.8
+    data, lines = placed("010_teresa_chorus_repeat", monkeypatch)
+
+    moved = follow_repeats(lines, data["second"], tidy_words(data["heard"]))
+
+    assert starts(moved, "З нами мама Тереза й Діва Марія") == [
+        pytest.approx(50.92, abs=0.1),
+        pytest.approx(67.8, abs=0.3),
+    ]
 
 
 def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green() -> None:

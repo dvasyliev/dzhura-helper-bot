@@ -26,7 +26,14 @@ warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.karaoke import align as align_module  # noqa: E402
 from dzhura_helper_bot.karaoke.adlibs import add_adlibs  # noqa: E402
-from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed, move_agreed_lines, place_hums, snap_lines  # noqa: E402
+from dzhura_helper_bot.karaoke.agree import (
+    follow_repeats,
+    in_doubt,
+    move_agreed,
+    move_agreed_lines,
+    place_hums,
+    snap_lines,
+)  # noqa: E402
 from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     ALIGNER_LANGUAGE,
     SAMPLE_RATE,
@@ -311,7 +318,7 @@ def timing_round(
         return aligned, problems
     if doubt:
         second = second_marks(work)
-        moved = move_agreed(move_agreed_lines(snapped, second, heard), second, heard)
+        moved = move_agreed(move_agreed_lines(follow_repeats(snapped, second, heard), second, heard), second, heard)
     else:
         moved = snapped
     if moved is aligned:

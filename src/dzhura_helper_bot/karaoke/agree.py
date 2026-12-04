@@ -2,6 +2,7 @@
 
 import re
 from difflib import SequenceMatcher
+from statistics import median
 
 from dzhura_helper_bot.karaoke.align import is_vocalise, lead, spread
 
@@ -197,6 +198,66 @@ def _snapped(lines: list[dict], moves: dict[int, float]) -> list[dict]:
             if before > after:
                 out[k] = _shifted(ln, 0.0, max(after, before - HUM_MAX), before)
     return out
+
+
+REPEAT_FIT = 3  # words of a repeat the second aligner lays with the gaps of its heard twin, at least
+
+
+def _heard(line: dict, heard: list[dict]) -> bool:
+    """Whisper hears at least half the line's words where we show them, so its placing is right."""
+    words = [w for w in lead(line)["words"] if plain(w["text"])]
+    near = [nearest(heard, w["text"], w["start"]) for w in words]
+    hits = sum(1 for w, h in zip(words, near, strict=True) if h and abs(h["start"] - w["start"]) <= WORD_TIME)
+    return len(words) >= REPEAT_FIT and 2 * hits >= len(words)
+
+
+def _repeat_moves(lines: list[dict], second: list[dict], heard: list[dict]) -> dict[int, dict]:
+    """Each line Whisper does not hear, with backing none, that repeats a line it does hear (a chorus sung again):
+    the heard twin's words moved to where the second aligner lays most of the repeat with the twin's gaps, when that
+    is over WORD_TIME from ours and crosses no line next to it."""
+    twins = {plain(ln["text"]): ln for ln in lines if _heard(ln, heard)}
+    found: dict[int, dict] = {}
+    for k, line in enumerate(lines):
+        twin = twins.get(plain(line["text"]))
+        words = line["words"]
+        if twin is None or twin is line or len(lead(line)["words"]) != len(words) or _heard(line, heard):
+            continue
+        shape = [w["start"] - twin["words"][0]["start"] for w in twin["words"]]
+        marks = [nearest(second, w["text"], w["start"]) for w in words]
+        anchors = [m["start"] - at for m, at in zip(marks, shape, strict=True) if m]
+        if len(anchors) < REPEAT_FIT:
+            continue
+        start = median(anchors)
+        if (
+            sum(1 for a in anchors if abs(a - start) <= WORD_TIME) * 2 <= len(anchors)
+            or abs(start - words[0]["start"]) <= WORD_TIME
+        ):
+            continue
+        shift = start - twin["words"][0]["start"]
+        laid = [{**w, "start": round(w["start"] + shift, 3), "end": round(w["end"] + shift, 3)} for w in twin["words"]]
+        before = lines[k - 1]["words"][-1]["end"] if k and lines[k - 1]["words"] else float("-inf")
+        after = lines[k + 1]["words"][0]["start"] if k + 1 < len(lines) and lines[k + 1]["words"] else float("inf")
+        if laid[0]["start"] >= before and laid[-1]["end"] <= after:
+            found[k] = {**line, "words": laid}
+    return found
+
+
+def follow_repeats(lines: list[dict], second: list[dict], heard: list[dict]) -> list[dict]:
+    """A repeat Whisper does not hear laid like its heard twin, where the second aligner puts it (_repeat_moves);
+    `lines` itself when none moves."""
+    moves = _repeat_moves(lines, second, heard)
+    return [moves.get(k, ln) for k, ln in enumerate(lines)] if moves else lines
+
+
+def repeats_off(lines: list[dict], second: list[dict], heard: list[dict]) -> list[tuple[float, str]]:
+    """(start, note) of each repeat shown off from where it is laid like its heard twin. `lines` without backing."""
+    return [
+        (
+            lines[k]["words"][0]["start"],
+            f"«{lines[k]['text']}» sung like its heard repeat from {ln['words'][0]['start']:.2f}",
+        )
+        for k, ln in _repeat_moves(lines, second, heard).items()
+    ]
 
 
 MIN_HUM = 0.3  # a vocalise is laid into a span this long at least

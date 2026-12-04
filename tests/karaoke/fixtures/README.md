@@ -30,6 +30,7 @@ missing here.
 | `007_tekhno_zi_slozamy` | ТЕХНО 0:33: «Зі сльозами змішав», sung under a loud beat, was put 1.8 s late on the quiet after it |
 | `008_teresa_intro_hums` | Teresa & Maria 0:00–0:17: the hums of two lines «У-у-у, у-у-у-у-у…» were nearly all on line 1; line 2 flew by in 1.3 s |
 | `009_teresa_late_hum` | Teresa & Maria 0:34: «У-у-у-у-у», heard at 34.1, was lit 2.8 s late, for 0.9 s before «Давай, мала, палай» |
+| `010_teresa_chorus_repeat` | Teresa & Maria 1:09: the second chorus, which Whisper did not hear, was lit 1.3 s early with «З нами мама» squeezed; the first chorus is right |
 
 ### steps/
 
