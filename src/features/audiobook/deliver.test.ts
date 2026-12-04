@@ -87,6 +87,23 @@ function failingThird() {
   return tracks.list as typeof todo;
 }
 
+/** Voices `list`, then the owner presses Stop; returns the run of a two-chapter book whose status message is 9. */
+function stoppedAfter(api: unknown, list: VoiceEvent[]) {
+  const stop = new AbortController();
+  vi.mocked(voiceChapters).mockImplementation(async function* () {
+    yield* list;
+    stop.abort(new StoppedError());
+    throw new StoppedError();
+  });
+  vi.mocked(syncBook).mockResolvedValue(synced([]));
+  (
+    api as { sendMessage: ReturnType<typeof vi.fn> }
+  ).sendMessage.mockResolvedValueOnce({ message_id: 9 });
+  return withJob({ id: 4, signal: stop.signal }, () =>
+    voiceBook(api as Api, 5, book, voice, todo, "new", { done: 0, total: 2 }),
+  );
+}
+
 function synced(changed: string[]): Synced {
   return { changed, link: (key) => `https://t.me/c/1/2/${key}` };
 }
@@ -182,42 +199,15 @@ describe("voiceBook", () => {
   });
 
   it("a stop during the sound check, after every chapter arrived, counts as done", async () => {
-    const api = fakeApi();
-    const stop = new AbortController();
-    vi.mocked(voiceChapters).mockImplementation(async function* () {
-      yield* chapterEvents;
-      stop.abort(new StoppedError());
-      throw new StoppedError();
-    });
-    vi.mocked(syncBook).mockResolvedValue(synced([]));
-    api.sendMessage.mockResolvedValueOnce({ message_id: 9 });
     await expect(
-      withJob({ id: 4, signal: stop.signal }, () =>
-        voiceBook(api as unknown as Api, 5, book, voice, todo, "new", {
-          done: 0,
-          total: 2,
-        }),
-      ),
+      stoppedAfter(fakeApi(), chapterEvents),
     ).resolves.toBeUndefined();
   });
 
   it("in a stopped job, deletes the status message", async () => {
     const api = fakeApi();
-    const stop = new AbortController();
-    vi.mocked(voiceChapters).mockImplementation(async function* () {
-      yield { chapter: 0, files: ["/a/001 One.mp3"] };
-      stop.abort(new StoppedError());
-      throw new StoppedError();
-    });
-    vi.mocked(syncBook).mockResolvedValue(synced([]));
-    api.sendMessage.mockResolvedValueOnce({ message_id: 9 });
     await expect(
-      withJob({ id: 4, signal: stop.signal }, () =>
-        voiceBook(api as unknown as Api, 5, book, voice, todo, "new", {
-          done: 0,
-          total: 2,
-        }),
-      ),
+      stoppedAfter(api, chapterEvents.slice(0, 1)),
     ).rejects.toBeInstanceOf(StoppedError);
     expect(api.deleteMessage).toHaveBeenCalledWith(5, 9);
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
