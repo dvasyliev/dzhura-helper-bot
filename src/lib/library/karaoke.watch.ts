@@ -1,4 +1,4 @@
-import { mkdirSync, watch } from "node:fs";
+import { watchDir } from "./watch.ts";
 
 /** A song's version video or its poster: what the karaoke topic shows. HQ copies and the clip are not. */
 const SHOWN = /(?: \((?:Karaoke|Vocals)\)\.mp4|(?:^|\/)poster\.jpg)$/;
@@ -13,18 +13,5 @@ export function watchKaraoke(
   dir = "data/karaoke",
   delayMs = 10_000,
 ): () => void {
-  mkdirSync(dir, { recursive: true });
-  let timer: NodeJS.Timeout | undefined;
-  const watcher = watch(dir, { recursive: true }, (_event, file) => {
-    if (!file || !SHOWN.test(file)) return;
-    clearTimeout(timer);
-    timer = setTimeout(onChange, delayMs);
-  });
-  watcher.on("error", (error) =>
-    console.error(`Watching ${dir} failed:`, error),
-  );
-  return () => {
-    clearTimeout(timer);
-    watcher.close();
-  };
+  return watchDir(dir, SHOWN, () => onChange(), delayMs);
 }
