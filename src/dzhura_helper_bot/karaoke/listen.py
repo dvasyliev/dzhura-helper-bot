@@ -15,12 +15,21 @@ LANGUAGES = ("uk", "ru", "en")  # the ones the word aligner knows
 CYRILLIC = ("uk", "ru")
 
 
+class Word(BaseModel):
+    """A word Whisper heard, in song time."""
+
+    text: str
+    start: float
+    end: float
+
+
 class Heard(BaseModel):
     """What listen.json holds."""
 
     language: str
     text: str
     lines: list[str]
+    words: list[Word] = []
 
 
 def loudest_window(samples: np.ndarray, sr: int, length: int) -> int:
@@ -57,11 +66,29 @@ def _detect_language(audio: np.ndarray, title: str) -> str:
     return choose_language(cast(dict[str, float], probs), title)
 
 
+def words_of(result: dict) -> list[dict]:
+    """Whisper's words, with start and end, from a mlx-whisper result made with word timestamps."""
+    return [
+        {"text": w["word"].strip(), "start": round(w["start"], 2), "end": round(w["end"], 2)}
+        for s in cast(list[dict], result["segments"])
+        for w in s.get("words", [])
+    ]
+
+
+def cached(work_dir: str) -> dict | None:
+    """The listen.json content; None when it is missing or has no words (an older file, listened again)."""
+    cache = Path(work_dir, "listen.json")
+    if not cache.exists():
+        return None
+    data = json.loads(cache.read_text(encoding="utf-8"))
+    return Heard.model_validate(data).model_dump() if "words" in data else None
+
+
 def listen(vocals_wav: str, work_dir: str, title: str = "") -> dict:
-    """{"language": "uk", "text": "...", "lines": [...]}, cached in <work_dir>/listen.json."""
-    cache = os.path.join(work_dir, "listen.json")
-    if os.path.exists(cache):
-        return Heard.model_validate_json(Path(cache).read_text(encoding="utf-8")).model_dump()
+    """{"language": "uk", "text": "...", "lines": [...], "words": [...]}, cached in <work_dir>/listen.json."""
+    known = cached(work_dir)
+    if known is not None:
+        return known
     import mlx_whisper
     from mlx_whisper.audio import load_audio
 
@@ -70,13 +97,14 @@ def listen(vocals_wav: str, work_dir: str, title: str = "") -> dict:
     result = mlx_whisper.transcribe(
         audio,
         path_or_hf_repo=WHISPER_MODEL,
+        word_timestamps=True,
         condition_on_previous_text=False,
         verbose=None,
         language=_detect_language(audio, title),
     )
     segments = cast(list[dict], result["segments"])
     lines = [s["text"].strip() for s in segments if s["text"].strip()]
-    heard = {"language": result["language"], "text": " ".join(lines), "lines": lines}
-    with open(cache, "w", encoding="utf-8") as f:
+    heard = {"language": result["language"], "text": " ".join(lines), "lines": lines, "words": words_of(result)}
+    with open(os.path.join(work_dir, "listen.json"), "w", encoding="utf-8") as f:
         json.dump(heard, f, ensure_ascii=False, indent=1)
     return heard

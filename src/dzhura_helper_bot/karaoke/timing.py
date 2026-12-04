@@ -10,12 +10,11 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import cast
 
 import numpy as np
 
 from dzhura_helper_bot.karaoke.backing import split_backing
-from dzhura_helper_bot.karaoke.listen import WHISPER_MODEL
+from dzhura_helper_bot.karaoke.listen import WHISPER_MODEL, words_of
 from dzhura_helper_bot.karaoke.subtitles import text_width
 
 SECOND_MODEL = "robinhad/wav2vec2-xls-r-300m-uk"
@@ -65,30 +64,44 @@ def _heard(vocals_wav: str, language: str) -> list[dict]:
         language=language,
         verbose=None,
     )
-    return [
-        {"text": w["word"].strip(), "start": round(w["start"], 2), "end": round(w["end"], 2)}
-        for s in cast(list[dict], result["segments"])
-        for w in s.get("words", [])
-    ]
+    return words_of(result)
 
 
-def marks(work: str) -> tuple[list[dict], list[dict]] | None:
-    """(second aligner's words, Whisper's words) in song time for a Ukrainian song, else None (the model is Ukrainian).
-    The second aligner gets the full lines, backing included, so the echoes do not pull the words; only the shown words
-    (outside brackets) are returned. It is redone when the lyrics' words change; Whisper's only depends on the voice."""
-    if json.loads(Path(work, "listen.json").read_text(encoding="utf-8"))["language"] != "uk":
+def heard_marks(work: str) -> list[dict] | None:
+    """Whisper's words in song time for a Ukrainian song, else None (the model is Ukrainian). They come from
+    listen.json; an older one without words falls back to a second Whisper run, kept in marks.json."""
+    listened = json.loads(Path(work, "listen.json").read_text(encoding="utf-8"))
+    if listened["language"] != "uk":
         return None
-    vocals_wav = os.path.join(work, "stems", "vocals.wav")
+    if "words" in listened:
+        return listened["words"]
+    cache = Path(work, "marks.json")
+    old = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
+    if old.get("heard"):
+        return old["heard"]
+    heard = _heard(os.path.join(work, "stems", "vocals.wav"), "uk")
+    cache.write_text(json.dumps({**old, "heard": heard}, ensure_ascii=False), "utf-8")
+    return heard
+
+
+def second_marks(work: str) -> list[dict]:
+    """The second aligner's words in song time. It gets the full lines, backing included, so the echoes do not pull
+    the words; only the shown words (outside brackets) are returned. It is redone when the lyrics' words change."""
     lines = json.loads(Path(work, "aligned.json").read_text(encoding="utf-8"))
     every = [w for ln in lines for w in ln["words"]]
     shown = {id(w) for ln in split_backing(lines) for w in ln["words"]}  # the same word objects, backing left out
     words = [w["text"] for w in every]
     cache = Path(work, "marks.json")
     old = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
-    heard = old.get("heard") or _heard(vocals_wav, "uk")
-    second = old["second"] if old.get("words") == words else _second(vocals_wav, words)
-    cache.write_text(json.dumps({"words": words, "second": second, "heard": heard}, ensure_ascii=False), "utf-8")
-    return [w for w in second if id(every[w["i"]]) in shown], heard
+    second = old["second"] if old.get("words") == words else _second(os.path.join(work, "stems", "vocals.wav"), words)
+    cache.write_text(json.dumps({**old, "words": words, "second": second}, ensure_ascii=False), "utf-8")
+    return [w for w in second if id(every[w["i"]]) in shown]
+
+
+def marks(work: str) -> tuple[list[dict], list[dict]] | None:
+    """(second aligner's words, Whisper's words) in song time for a Ukrainian song, else None."""
+    heard = heard_marks(work)
+    return None if heard is None else (second_marks(work), heard)
 
 
 def _numbers(pattern: str, text: str) -> list[int]:

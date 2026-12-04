@@ -118,3 +118,16 @@ def test_marks_are_reused_while_the_words_stay_the_same(tmp_path: Path, calls: l
 def test_marks_skip_a_song_that_is_not_ukrainian(tmp_path: Path, calls: list[str]) -> None:
     assert marks(str(folder(tmp_path, "en"))) is None
     assert calls == []
+
+
+def test_marks_take_whispers_words_from_listen_json_without_a_second_run(tmp_path: Path, calls: list[str]) -> None:
+    work = folder(tmp_path)
+    words = [{"text": "Раз", "start": 1.0, "end": 1.4}]
+    (work / "listen.json").write_text(json.dumps({"language": "uk", "words": words}), encoding="utf-8")
+    found = marks(str(work))
+    assert found is not None and found[1] == words
+    assert calls == ["second"]  # "heard" never ran
+
+
+def test_heard_marks_of_a_song_that_is_not_ukrainian_is_none(tmp_path: Path, calls: list[str]) -> None:
+    assert timing.heard_marks(str(folder(tmp_path, "en"))) is None
