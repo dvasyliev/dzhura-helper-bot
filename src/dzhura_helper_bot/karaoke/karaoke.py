@@ -24,6 +24,7 @@ from pydantic import BaseModel
 warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.karaoke import align as align_module  # noqa: E402
+from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed  # noqa: E402
 from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     ALIGNER_LANGUAGE,
     SAMPLE_RATE,
@@ -61,6 +62,7 @@ from dzhura_helper_bot.karaoke.repeats import variants  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
+from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks  # noqa: E402
 from dzhura_helper_bot.karaoke.verify import (  # noqa: E402
     Problem,
     check_fill,
@@ -249,6 +251,25 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
     return aligned if fixed == aligned else fixed
 
 
+def timing_round(
+    work: str, aligned: list[dict], problems: list[Problem], write_song: Callable[[list[dict]], None]
+) -> tuple[list[dict], list[Problem]]:
+    """Moves each word both other models put elsewhere to where they put it; kept only when the song has no more
+    problems than before, else written back as it was. The inputs come back when nothing moved."""
+    heard = heard_marks(work)
+    if heard is None or not in_doubt(split_backing(aligned), heard):
+        return aligned, problems
+    moved = move_agreed(aligned, second_marks(work), heard)
+    if moved is aligned:
+        return aligned, problems
+    write_song(moved)
+    after = check_song(work)
+    if len(after) <= len(problems):
+        return moved, after
+    write_song(aligned)
+    return aligned, problems
+
+
 def emit_storyboard(work: str, video: str, aligned: list[dict], pause: float, problems: list[Problem]) -> None:
     """Sheets of the video for the reviewer, with the moments of the problems among them. The picture is the same in
     every version, so this runs once. A failure only costs the sheets, never the videos."""
@@ -331,7 +352,10 @@ def run(job: Job) -> None:
         aligned = fixed
         write_song(aligned)
         problems = check_song(work)
-    problems = sorted([*problems, *check_timing(work)], key=lambda p: p.at)  # two more models: once, after the fixes
+    aligned, problems = timing_round(work, aligned, problems, write_song)
+    problems = sorted(
+        [*problems, *check_timing(work)], key=lambda p: p.at
+    )  # the second model is cached, loaded only in doubt
     mix = (
         mix_backing(work, split_backing(aligned), vocals_wav, music_wav) if BACKING_VOCALS else None
     )  # music + the voice kept

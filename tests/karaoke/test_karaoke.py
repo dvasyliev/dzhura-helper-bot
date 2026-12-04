@@ -902,6 +902,9 @@ class Stubbed:
         monkeypatch.setattr(karaoke_module, "check_mix", lambda _: self.mix_problems)
         monkeypatch.setattr(karaoke_module, "check_video", self.check_video)
         monkeypatch.setattr(karaoke_module, "check_timing", lambda _work: [])
+        monkeypatch.setattr(
+            karaoke_module, "timing_round", lambda _work, aligned, problems, _write: (aligned, problems)
+        )
         monkeypatch.setattr(karaoke_module, "check_fill", lambda _video, _ass: [])
         monkeypatch.setattr(karaoke_module, "storyboard", self.storyboard)
         monkeypatch.setattr(karaoke_module, "emit", self.events.append)
@@ -1137,3 +1140,40 @@ def test_run_spreads_the_full_lines_and_hides_the_brackets_only_in_the_subtitles
     assert written[0]["text"] == "Раз два три (Раз два)"
     assert [[x["text"] for x in ln["words"]] for ln in shown_in_ass[-1]] == [["Раз", "два", "три"], ["Чотири"]]
     assert shown_in_ass[-1][0]["words"] == expected[0]["words"][:3]
+
+
+def _round(monkeypatch: pytest.MonkeyPatch, heard: list | None, after: list) -> tuple[list, list, list]:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    original = [{"text": "Раз", "words": [{"text": "Раз", "start": 1.0, "end": 1.4}]}]
+    moved = [{"text": "Раз", "words": [{"text": "Раз", "start": 2.0, "end": 2.4}]}]
+    before = [Problem("word-time", 1.0, "a")]
+    monkeypatch.setattr(karaoke_module, "heard_marks", lambda _work: heard)
+    monkeypatch.setattr(karaoke_module, "second_marks", lambda _work: [])
+    monkeypatch.setattr(karaoke_module, "in_doubt", lambda *_: True)
+    monkeypatch.setattr(karaoke_module, "move_agreed", lambda *_: moved)
+    monkeypatch.setattr(karaoke_module, "check_song", lambda _work: after)
+    written: list = []
+    result = karaoke_module.timing_round("work", original, before, written.append)
+    assert result[0] in (original, moved)
+    return written, [original, moved], [result[0], result[1], before]
+
+
+def test_timing_round_keeps_a_move_that_adds_no_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    written, (original, moved), (lines, problems, before) = _round(monkeypatch, [], [])
+    assert written == [moved]
+    assert lines is moved and problems == []
+
+
+def test_timing_round_undoes_a_move_that_adds_a_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dzhura_helper_bot.karaoke.verify import Problem
+
+    after = [Problem("overlap", 1.0, "a"), Problem("overlap", 2.0, "b")]
+    written, (original, moved), (lines, problems, before) = _round(monkeypatch, [], after)
+    assert written == [moved, original]
+    assert lines is original and problems is before
+
+
+def test_timing_round_writes_nothing_without_whisper_marks(monkeypatch: pytest.MonkeyPatch) -> None:
+    written, (original, _), (lines, problems, before) = _round(monkeypatch, None, [])
+    assert written == [] and lines is original and problems is before

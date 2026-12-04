@@ -29,3 +29,32 @@ def in_doubt(lines: list[dict], heard: list[dict]) -> bool:
             if mark and (abs(w["start"] - mark["start"]) > DOUBT or abs(w["end"] - mark["end"]) > DOUBT):
                 return True
     return False
+
+
+MAX_MOVE = 2.0  # a word is never moved further than this
+
+
+def move_agreed(lines: list[dict], second: list[dict], heard: list[dict]) -> list[dict]:
+    """The lines with each shown word that both other marks put the same way off (more than WORD_TIME, agreeing with
+    each other) moved to their mean, keeping its length and its gap to the shown words around it; `lines` itself when
+    none moved. Bracketed backing is never moved."""
+    words = [[dict(w) for w in lead(ln)["words"]] for ln in lines]
+    flat = [w for row in words for w in row]
+    moved = False
+    for i, w in enumerate(flat):
+        b, h = nearest(second, w["text"], w["start"]), nearest(heard, w["text"], w["start"])
+        if not (b and h) or abs(b["start"] - h["start"]) > WORD_TIME:
+            continue
+        away = [m["start"] - w["start"] for m in (b, h)]
+        if not (all(a > WORD_TIME for a in away) or all(a < -WORD_TIME for a in away)):
+            continue
+        shift = (b["start"] + h["start"]) / 2 - w["start"]
+        before = flat[i - 1]["end"] if i else float("-inf")
+        after = flat[i + 1]["start"] if i + 1 < len(flat) else float("inf")
+        if abs(shift) > MAX_MOVE or w["start"] + shift < before or w["end"] + shift > after:
+            continue
+        w["start"], w["end"] = w["start"] + shift, w["end"] + shift
+        moved = True
+    if not moved:
+        return lines
+    return [{**ln, "words": [*row, *ln["words"][len(row) :]]} for ln, row in zip(lines, words, strict=True)]
