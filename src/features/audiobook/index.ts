@@ -2,7 +2,7 @@ import { Composer, InlineKeyboard, type Context } from "grammy";
 import { bold, code, escape, HTML, quote } from "../../lib/text/format.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { pressedBook } from "../../lib/input/search.ts";
-import { folderKey } from "../../lib/book/folder-key.ts";
+import { findFolder, folderKey } from "../../lib/book/folder-key.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { audiobookName, voiceBook } from "./deliver.ts";
 import {
@@ -17,7 +17,8 @@ import { notify } from "../../lib/telegram/notify.ts";
 import { chapters, type Chapter } from "../../lib/book/tracks.ts";
 import type { Book } from "../../lib/book/epub.ts";
 import { unfinished } from "./library.ts";
-import type { ShelfBook } from "../../lib/shelf/shelf.ts";
+import { getPending } from "../../lib/state/pending.ts";
+import { shelf, type ShelfBook } from "../../lib/shelf/shelf.ts";
 import { bookPaths, shelfLabel, parseNumbers } from "../../lib/shelf/names.ts";
 import { card, voicingBooks } from "./card.ts";
 import { extra, languageOf } from "./extra.ts";
@@ -41,7 +42,6 @@ import {
   voicesFor,
   type Voice,
 } from "../../lib/tts/voice.ts";
-import { getPending, setPending } from "../../lib/state/pending.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const ONLY_LANGUAGES = `⚠️ ${bold("I voice only Ukrainian and English books")}`;
@@ -80,6 +80,8 @@ composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
 
 composer.command("regen", async (ctx) => {
   const current = await currentNow();
+  if (!current && getPending("current"))
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
   if (!current)
     return ctx.reply(
       `🎧 ${bold("Re-voice chapters")}\nRe-voices chapters of the book being voiced. First send a book and pick a voice, then /regen with chapter numbers: /regen 5 or /regen 5-7.`,
@@ -133,8 +135,8 @@ composer.command("regen", async (ctx) => {
 });
 
 // A book from the «Not finished» list of the menu.
-composer.callbackQuery(/^book:(.+)$/, (ctx) =>
-  pressedBook(ctx, getPending("found")?.[Number(ctx.match[1])], (book) => {
+composer.callbackQuery(/^book:(.+)$/, async (ctx) =>
+  pressedBook(ctx, findFolder(ctx.match[1]!, await shelf()), (book) => {
     const language = languageOf(book);
     if (language !== "uk" && language !== "en")
       return ctx.reply(ONLY_LANGUAGES, {
@@ -261,16 +263,12 @@ async function start(
 /** The Books menu button: the most recently touched books that are not voiced to the end. */
 async function openMenu(ctx: Context) {
   const books = await unfinished();
-  setPending(
-    "found",
-    books.map((b) => b.folder),
-  );
   if (!books.length) return;
   const keyboard = InlineKeyboard.from(
-    books.map((b, i) => [
+    books.map((b) => [
       InlineKeyboard.text(
         `${shelfLabel(b.folder)} · ${b.done}/${b.total}`,
-        `book:${i}`,
+        `book:${folderKey(b.folder)}`,
       ),
     ]),
   );
