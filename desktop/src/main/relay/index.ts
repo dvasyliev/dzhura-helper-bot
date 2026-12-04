@@ -66,10 +66,8 @@ export function wireRelay(
     });
   };
 
-  // The owner is not bound while the bot sends a code. `paired` ends it; so does the answer to our `resend` that brings
-  // chats without a code (a `paired` the sidebar missed).
+  // The owner is not bound while the bot sends a code. `paired` ends it, and so does a new start of the bot.
   let code: string | undefined;
-  let asked = false;
   const showCode = (next: string | undefined) => {
     code = next;
     toWindow({ type: "pairing", ...(next ? { code: next } : {}) });
@@ -132,10 +130,7 @@ export function wireRelay(
     sendState();
     sendChats();
     if (code) toWindow({ type: "pairing", code });
-    if (bot.state === "running") {
-      asked = true;
-      bot.send({ type: "resend" });
-    }
+    if (bot.state === "running") bot.send({ type: "resend" });
   });
 
   bot.on("message", (raw: unknown) => {
@@ -145,7 +140,6 @@ export function wireRelay(
       return;
     }
     if (m.data.type === "pairing") {
-      asked = false;
       showCode(m.data.code);
       return;
     }
@@ -154,8 +148,6 @@ export function wireRelay(
       return;
     }
     if (m.data.type !== "chats") return; // a queue answer is for the busy check
-    if (code && asked) showCode(undefined); // asked for the code, none came: the owner is bound
-    asked = false;
     chats.update(m.data);
     sendChats();
   });

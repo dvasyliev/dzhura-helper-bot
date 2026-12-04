@@ -196,15 +196,20 @@ describe("the pairing code", () => {
     });
   });
 
-  it("is hidden when the answer to our resend has chats and no code", () => {
+  it("stays when an unrelated chats message comes while unbound", () => {
     const { sidebar, bot, mainFrame, handler } = setup();
     bot.emit("message", { type: "pairing", code: "abc" });
-    handler("app:ready")({ senderFrame: mainFrame });
-    expect(bot.send).toHaveBeenCalledWith({ type: "resend" });
+    handler("app:ready")({ senderFrame: mainFrame }); // a resend is out
     bot.emit("message", CHATS);
-    expect(sidebar.send).toHaveBeenCalledWith("app:event", {
-      type: "pairing",
-    });
+    expectCodeKept(sidebar);
+  });
+
+  it("is hidden when the bot restarts", () => {
+    const { sidebar, bot } = setup();
+    bot.emit("message", { type: "pairing", code: "abc" });
+    bot.state = "starting";
+    bot.emit("state");
+    expect(sidebar.send).toHaveBeenCalledWith("app:event", { type: "pairing" });
   });
 
   it("stays while the answer to our resend brings the code again", () => {
