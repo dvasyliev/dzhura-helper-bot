@@ -5,8 +5,8 @@ import { stamp } from "../../lib/text/eta.ts";
 import type { VideoInfo } from "../../lib/video/info.ts";
 import { LEVEL_NAMES, videoUrl } from "../../lib/video/summary.ts";
 
-/** «about» is the description in the message; «brief» and «detailed» are the .md files made on request. */
-export type Level = "about" | "brief" | "detailed";
+/** «about» is the description in the message; «summary» is the one .md file (brief, contents, detailed) made on request. */
+export type Level = "about" | "summary" | "brief" | "detailed";
 
 /** What Claude gets: the language to write in when not Ukrainian, the video's title, channel and chapters, then the transcript. */
 export function summaryInput(
@@ -45,6 +45,19 @@ export function linkTimes(md: string, id: string): string {
 /** What is summarised: a YouTube video, or a sent recording (`source: "audio"`). */
 type Source = VideoInfo & { source?: "audio" };
 
+/** The title, then `heading`, then (for a video) the channel and link, then the reply with linked times; a recording has no link line and its times stay plain. */
+function fileMarkdown(
+  info: Source,
+  id: string,
+  reply: string,
+  heading = "",
+): string {
+  const head = `# ${info.title}\n\n${heading}`;
+  if (info.source === "audio") return `${head}${reply.trim()}\n`;
+  const source = [info.channel, videoUrl(id)].filter(Boolean).join(" · ");
+  return `${head}${source}\n\n${linkTimes(reply.trim(), id)}\n`;
+}
+
 /**
  * A level's .md file: title, level, channel and link, then Claude's reply with linked times. A recording has no link:
  * no link line, and its times stay plain.
@@ -56,10 +69,21 @@ export function levelMarkdown(
   reply: string,
   language: Language = "uk",
 ): string {
-  const head = `# ${info.title}\n\n## ${LEVEL_NAMES[language][level]}\n\n`;
-  if (info.source === "audio") return `${head}${reply.trim()}\n`;
-  const source = [info.channel, videoUrl(id)].filter(Boolean).join(" · ");
-  return `${head}${source}\n\n${linkTimes(reply.trim(), id)}\n`;
+  return fileMarkdown(
+    info,
+    id,
+    reply,
+    `## ${LEVEL_NAMES[language][level]}\n\n`,
+  );
+}
+
+/** The summary's .md file: title, channel and link, then Claude's reply with linked times. A recording has no link line and its times stay plain. */
+export function summaryMarkdown(
+  info: Source,
+  id: string,
+  reply: string,
+): string {
+  return fileMarkdown(info, id, reply);
 }
 
 /** A recording's description from Claude: the title on its first line, then the paragraphs; no title in a single paragraph. */

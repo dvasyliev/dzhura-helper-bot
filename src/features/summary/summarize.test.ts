@@ -4,6 +4,7 @@ import {
   linkTimes,
   splitTitle,
   summaryInput,
+  summaryMarkdown,
   writeLevel,
 } from "./summarize.ts";
 
@@ -82,6 +83,30 @@ describe("levelMarkdown of a recording", () => {
   });
 });
 
+describe("summaryMarkdown", () => {
+  it("has the title, the source line and the reply with linked times", () => {
+    expect(
+      summaryMarkdown(
+        { ...INFO, title: "T", channel: "C" },
+        "abcdefghijk",
+        "## Коротко\n\n- x\n\n## Детально\n\n### [1:02] A",
+      ),
+    ).toBe(
+      "# T\n\nC · https://youtu.be/abcdefghijk\n\n## Коротко\n\n- x\n\n## Детально\n\n### [1:02](https://youtu.be/abcdefghijk?t=62) A\n",
+    );
+  });
+
+  it("has no source line and no links for a recording", () => {
+    expect(
+      summaryMarkdown(
+        { ...INFO, title: "T", channel: undefined, source: "audio" },
+        "AgADrecording1",
+        "## Детально\n\n### [1:02] A",
+      ),
+    ).toBe("# T\n\n## Детально\n\n### [1:02] A\n");
+  });
+});
+
 describe("splitTitle", () => {
   it("takes the first line as the title, without # and quotes", () => {
     expect(splitTitle("Назва\n\nАбзац 1\n\nАбзац 2\n")).toEqual({
@@ -115,5 +140,12 @@ describe("writeLevel", () => {
     await writeLevel("brief", INFO, "[0:00] hi", run, "en");
     expect(run.mock.calls[1]![0]).toMatch(/prompt-brief\.md$/);
     expect(run.mock.calls[1]![1]).toMatch(/^<language>English<\/language>/);
+  });
+
+  it("asks Claude with the summary prompt and the summary input", async () => {
+    const run = vi.fn(async (_prompt: string, _input: string) => "reply");
+    await writeLevel("summary", INFO, "[0:00] hi", run, "en");
+    expect(run.mock.calls[0]![0]).toMatch(/prompt-summary\.md$/);
+    expect(run.mock.calls[0]![1]).toBe(summaryInput(INFO, "[0:00] hi", "en"));
   });
 });

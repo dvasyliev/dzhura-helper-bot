@@ -6,6 +6,12 @@ export const LEVEL_NAMES = {
   en: { brief: "Brief", detailed: "Detailed" },
 } as const;
 
+/** The headings of the summary file's three parts, in the language of its text. */
+export const PART_HEADINGS = {
+  uk: { brief: "Коротко", contents: "Зміст", detailed: "Детально" },
+  en: { brief: "Brief", contents: "Contents", detailed: "Detailed" },
+} as const;
+
 /** Telegram's limit for a message's text. */
 const MAX_MESSAGE = 4096;
 

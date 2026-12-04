@@ -61,6 +61,7 @@ const AUDIO_DESCRIPTION = "Audio Description";
 /** How an operation is named in the AI usage history. */
 const OPERATIONS: Record<Level, string> = {
   about: "📝 Video description",
+  summary: "📋 Summary",
   brief: "📋 Brief summary",
   detailed: "📖 Detailed summary",
 };
