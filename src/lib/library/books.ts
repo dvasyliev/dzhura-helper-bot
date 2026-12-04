@@ -223,7 +223,7 @@ export async function bookItems(
       text: `🎧 ${bold(escape(voiceLabel(voice.name)))}`,
     });
     const files = filesByTrack(voice.files);
-    const tracks = chapters(voice.book);
+    const tracks = chapters(voice.book, true);
     const parts = bookParts(tracks);
     let shownPart: string | undefined;
     for (const [i, track] of tracks.entries()) {

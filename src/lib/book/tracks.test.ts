@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   MIN_TRACK_CHARS,
   TRACK_CHARS,
+  chapters,
   groupChapters,
+  stripUrls,
   bookParts,
 } from "./tracks.ts";
 
@@ -151,5 +153,83 @@ describe("bookParts", () => {
         track("Розділ 2"),
       ]),
     ).toEqual([undefined, undefined]);
+  });
+});
+
+describe("skipped back matter and URLs", () => {
+  const sec = (title: string, size: number, level = 1) => ({
+    title,
+    text: "а".repeat(size),
+    level,
+  });
+  const book = (sections: ReturnType<typeof sec>[]) => ({
+    chapters: sections,
+  });
+  const body = [
+    sec("Вступ", 100),
+    sec("Розділ 1", TRACK_CHARS),
+    sec("Розділ 2", TRACK_CHARS),
+  ];
+
+  it("hides a tail of notes, index and sources, but keeps it with withSkipped", () => {
+    const b = book([
+      ...body,
+      sec("Примітки", 200),
+      sec("Покажчик", 200),
+      sec("Джерела", 200),
+    ]);
+    const shown = chapters(b as never);
+    const all = chapters(b as never, true);
+    expect(all).toHaveLength(4);
+    expect(all.map((c) => c.skipped)).toEqual([false, false, false, true]);
+    expect(shown).toEqual(all.slice(0, 3));
+    expect(all[3]!.text).toContain("Покажчик");
+  });
+
+  it("voices an epilogue and drops the notes after it", () => {
+    const b = book([
+      ...body,
+      { title: "Епілог", text: "епілог ".repeat(400), level: 1 },
+      { title: "Примітки", text: "нотатки", level: 1 },
+    ]);
+    const all = chapters(b as never);
+    expect(all).toHaveLength(4);
+    expect(all[3]!.title).toBe("Епілог");
+    expect(all[3]!.text).not.toContain("нотатки");
+  });
+
+  it("drops contents before the first chapter and keeps the track numbers", () => {
+    const withContents = [
+      sec("Вступ", 100),
+      { title: "Зміст", text: "зміст-текст", level: 1 },
+      ...body.slice(1),
+    ];
+    const a = chapters(book(withContents) as never, true);
+    const without = chapters(book(body) as never, true);
+    expect(a).toHaveLength(without.length);
+    expect(a.map((c) => c.name)).toEqual(without.map((c) => c.name));
+    expect(a[0]!.skipped).toBe(false);
+    expect(a[0]!.text).not.toContain("зміст-текст");
+  });
+
+  it("skips subsections under the notes too", () => {
+    const b = book([
+      ...body,
+      sec("Примітки", 200),
+      sec("До розділу 1", 200, 2),
+    ]);
+    const all = chapters(b as never, true);
+    expect(all).toHaveLength(3 + 1);
+    expect(all[3]!.skipped).toBe(true);
+    expect(chapters(b as never)).toHaveLength(3);
+  });
+
+  it("strips URLs and lines left empty", () => {
+    expect(stripUrls("Дивись https://a.b/c далі www.x.y. Кінець")).toBe(
+      "Дивись далі. Кінець",
+    );
+    expect(stripUrls("один\nhttps://a.b/c\nдва\n\nтри")).toBe(
+      "один\nдва\n\nтри",
+    );
   });
 });

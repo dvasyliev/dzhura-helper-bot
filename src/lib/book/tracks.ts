@@ -3,7 +3,11 @@ import type { VoiceJob } from "../tts/voice.ts";
 import type { Book } from "./epub.ts";
 
 /** A track; `title` is its first chapter's title as written in the book, for the audio's title. */
-export type Chapter = VoiceJob["chapters"][number] & { title: string };
+export type Chapter = VoiceJob["chapters"][number] & {
+  title: string;
+  /** Made only of contents, notes, index or sources: not voiced unless asked for. */
+  skipped?: boolean;
+};
 
 /** About 10 minutes of HolosTTS audio (≈770 characters a minute). */
 export const TRACK_CHARS = 7500;
@@ -14,7 +18,12 @@ export const MIN_TRACK_CHARS = 1500;
 /** HolosTTS reads about this many characters a minute. */
 export const CHARS_PER_MINUTE = 770;
 
-type Section = { title: string; text: string; level?: number };
+type Section = {
+  title: string;
+  text: string;
+  level?: number;
+  skipped?: boolean;
+};
 
 const NUMBER =
   "\\d+|[ivxlcіхс]+|перш\\p{L}*|друг\\p{L}*|трет\\p{L}*|четверт\\p{L}*|п.ят\\p{L}*|шост\\p{L}*|сьом\\p{L}*|восьм\\p{L}*|дев.ят\\p{L}*|десят\\p{L}*";
@@ -29,6 +38,12 @@ const MIN_NUMBERED_RUN = 3;
 /** What follows the last chapter of a book. */
 const BACK_MATTER =
   /^(afterword|epilogue|acknowledg(e)?ments?|about the author|copyright|appendix|bibliography|notes|післямова|епілог|подяки|про автора|копірайт|додаток|примітки|бібліографія)(?![\p{L}\d])/iu;
+
+/** Back matter that is not voiced. */
+const SKIPPED_TITLE =
+  /^(contents|table of contents|notes|index|sources|references|bibliography|illustration credits|зміст|примітки|покажчик|джерела|джерела ілюстрацій|список літератури|бібліографія)(?![\p{L}\d])/iu;
+
+const isSkippedTitle = (title: string) => SKIPPED_TITLE.test(title.trim());
 
 /**
  * Tracks follow the book's chapters. A top-level chapter is one track, however long, with all its sections. What
@@ -45,29 +60,55 @@ export function groupChapters(chapters: Section[]): Section[] {
   const firstTop = top.indexOf(true);
   if (firstTop < 0) return joinShort(chapters);
 
-  const tracks: Section[] = [];
+  const tracks: Part[][] = [];
   let inBackMatter = false;
+  let skipping = false;
   chapters.forEach((chapter, i) => {
+    const title = chapter.title.trim();
     const back =
       i > firstTop &&
       (top[i] || !nested) &&
-      BACK_MATTER.test(chapter.title.trim());
+      (BACK_MATTER.test(title) || SKIPPED_TITLE.test(title));
     const starts = i === 0 || (back ? !inBackMatter : top[i]);
     if (back) inBackMatter = true;
     else if (top[i]) inBackMatter = false;
+    if (starts || back || i < firstTop) skipping = isSkippedTitle(title);
+    const part = { chapter, skipped: skipping };
     const last = tracks.at(-1);
-    if (last && !starts) append(last, chapter);
-    else tracks.push({ title: chapter.title, text: chapter.text });
+    if (last && !starts) last.push(part);
+    else tracks.push([part]);
   });
-  return joinTiny(tracks);
+  return joinTiny(tracks.map(finishTrack));
 }
 
-/** A track under MIN_TRACK_CHARS joins the one before it. */
+type Part = { chapter: Section; skipped: boolean };
+
+/** A track of its voiced parts; one made only of skipped parts keeps all its text and is marked skipped. */
+function finishTrack(parts: Part[]): Section {
+  const voiced = parts.filter((p) => !p.skipped);
+  const kept = voiced.length > 0 ? voiced : parts;
+  const first = kept[0]!;
+  const track: Section = {
+    title: first.chapter.title,
+    text: first === parts[0] ? first.chapter.text : withTitle(first.chapter),
+  };
+  if (voiced.length === 0) track.skipped = true;
+  for (const { chapter } of kept.slice(1)) append(track, chapter);
+  return track;
+}
+
+/** A track under MIN_TRACK_CHARS joins the one before it; a skipped track never joins or takes one. */
 function joinTiny(tracks: Section[]): Section[] {
   const joined: Section[] = [];
   for (const track of tracks) {
     const last = joined.at(-1);
-    if (last && track.text.length < MIN_TRACK_CHARS) append(last, track);
+    if (
+      last &&
+      !last.skipped &&
+      !track.skipped &&
+      track.text.length < MIN_TRACK_CHARS
+    )
+      append(last, track);
     else joined.push(track);
   }
   return joined;
@@ -140,12 +181,30 @@ function startsWithTitle({ title, text }: Section): boolean {
   return text.split("\n", 1)[0].trim() === title.trim();
 }
 
-/** The book's tracks: short chapters joined up to about 10 minutes of audio each (see groupChapters). */
-export function chapters(book: Book): Chapter[] {
-  return groupChapters(book.chapters).map((c, index) => ({
-    index,
-    name: chapterName(index + 1, c.title),
-    text: c.text,
-    title: c.title,
-  }));
+/** Removes web addresses (and the space before them) and lines left empty; sentence punctuation after one stays. */
+export function stripUrls(text: string): string {
+  const url = /[ \t]*(?:https?:\/\/|www\.)\S*?(?=[.,;:!?)»”"]*(?:\s|$))/giu;
+  return text
+    .split("\n")
+    .flatMap((line) => {
+      const cleaned = line.replace(url, "").replace(/ {2,}/g, " ");
+      return cleaned === line || cleaned.trim() ? [cleaned] : [];
+    })
+    .join("\n");
+}
+
+/**
+ * The book's tracks: short chapters joined up to about 10 minutes of audio each (see groupChapters). A track made
+ * only of contents, notes, index or sources is left out unless `withSkipped`; `index` and `name` count every track.
+ */
+export function chapters(book: Book, withSkipped = false): Chapter[] {
+  return groupChapters(book.chapters)
+    .map((c, index) => ({
+      index,
+      name: chapterName(index + 1, c.title),
+      text: stripUrls(c.text),
+      title: c.title,
+      skipped: c.skipped ?? false,
+    }))
+    .filter((c) => withSkipped || !c.skipped);
 }
