@@ -3,20 +3,28 @@ from pathlib import Path
 
 import numpy as np
 
-from dzhura_helper_bot.karaoke.listen import cached, choose_language, loudest_window, words_of
+from dzhura_helper_bot.karaoke.listen import cached, choose_language, summed, voiced_windows, words_of
 
 SR = 100  # samples per second, small for the test
 
 
-def test_loudest_window_skips_a_silent_intro() -> None:
+def test_voiced_windows_skip_a_silent_intro() -> None:
     samples = np.zeros(SR * 100, dtype=np.float32)
-    samples[SR * 60 : SR * 85] = 0.5  # the singing starts after a minute
-    start = loudest_window(samples, SR, SR * 30)
-    assert 55 * SR <= start <= 60 * SR
+    samples[SR * 30 : SR * 90] = 0.5  # the singing starts after half a minute
+    assert voiced_windows(samples, SR, SR * 30) == [SR * 30, SR * 60]
 
 
-def test_loudest_window_of_a_short_clip_is_its_start() -> None:
-    assert loudest_window(np.ones(SR * 10, dtype=np.float32), SR, SR * 30) == 0
+def test_voiced_windows_of_a_short_clip_is_its_start() -> None:
+    assert voiced_windows(np.ones(SR * 10, dtype=np.float32), SR, SR * 30) == [0]
+
+
+def test_a_loud_english_chorus_does_not_outvote_ukrainian_verses() -> None:
+    # Teresa & Maria: Whisper's language per 30 s of the vocal stem; the loudest verse is sung in Ukrainian, but
+    # the window Whisper is most sure of is the English chorus «With us Mama Teresa, Diva Maria».
+    windows = json.loads((Path(__file__).parent / "fixtures" / "teresa_language.json").read_text())
+    probs = [{k: w[k] for k in ("uk", "ru", "en")} for w in windows]
+    assert max(probs[2], key=probs[2].__getitem__) == "en"
+    assert choose_language(summed(probs), "Teresa & Maria") == "uk"
 
 
 def test_choose_language_only_among_the_aligners_languages() -> None:

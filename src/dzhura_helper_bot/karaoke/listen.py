@@ -33,15 +33,26 @@ class Heard(BaseModel):
     words: list[Word] = []
 
 
-def loudest_window(samples: np.ndarray, sr: int, length: int) -> int:
-    """Start (in samples, on a whole second) of the loudest `length` of the clip; 0 when the clip is shorter."""
-    seconds = len(samples) // sr
+VOICED = 0.25  # a window with less than this share of the loudest one's energy is an intro, an outro or a pause
+
+
+def voiced_windows(samples: np.ndarray, sr: int, length: int) -> list[int]:
+    """Starts (in samples) of the clip's back-to-back `length` windows that hold singing; [0] for a shorter clip."""
     window = length // sr
-    if seconds <= window:
-        return 0
-    energy = np.square(samples[: seconds * sr].astype(np.float64)).reshape(seconds, sr).sum(axis=1)
-    sums = np.convolve(energy, np.ones(window), mode="valid")
-    return int(np.argmax(sums)) * sr
+    count = len(samples) // sr // window
+    if count == 0:
+        return [0]
+    energy = np.square(samples[: count * length].astype(np.float64)).reshape(count, length).sum(axis=1)
+    return [i * length for i in range(count) if energy[i] >= VOICED * energy.max()]
+
+
+def summed(probs: list[dict[str, float]]) -> dict[str, float]:
+    """Each language's probabilities added up over the windows."""
+    total: dict[str, float] = {}
+    for p in probs:
+        for language, value in p.items():
+            total[language] = total.get(language, 0.0) + value
+    return total
 
 
 def choose_language(probs: dict[str, float], title: str) -> str:
@@ -55,16 +66,19 @@ def choose_language(probs: dict[str, float], title: str) -> str:
 
 
 def _detect_language(audio: np.ndarray, title: str) -> str:
-    """Whisper detects the language on the first 30 s, often a silent intro: here, on the loudest 30 s of the voice."""
+    """Whisper detects the language on the first 30 s, often a silent intro: here, on every sung 30 s, added up, so
+    a loud chorus in another language (Teresa & Maria's English one) does not outvote the verses."""
     import mlx.core as mx
     from mlx_whisper.audio import N_FRAMES, N_SAMPLES, SAMPLE_RATE, log_mel_spectrogram, pad_or_trim
     from mlx_whisper.transcribe import ModelHolder
 
     model = ModelHolder.get_model(WHISPER_MODEL, mx.float16)
-    start = loudest_window(audio, SAMPLE_RATE, N_SAMPLES)
-    mel = log_mel_spectrogram(audio[start : start + N_SAMPLES], n_mels=model.dims.n_mels)
-    _, probs = model.detect_language(pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16))
-    return choose_language(cast(dict[str, float], probs), title)
+    probs = []
+    for start in voiced_windows(audio, SAMPLE_RATE, N_SAMPLES):
+        mel = log_mel_spectrogram(audio[start : start + N_SAMPLES], n_mels=model.dims.n_mels)
+        _, p = model.detect_language(pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16))
+        probs.append(cast(dict[str, float], p))
+    return choose_language(summed(probs), title)
 
 
 def words_of(result: dict) -> list[dict]:

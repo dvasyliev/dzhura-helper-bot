@@ -10,6 +10,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 
 | Symptom | Check | Runs on | Fix | First found |
 | --- | --- | --- | --- | --- |
+| A song in Ukrainian with an English chorus comes out as English nonsense, «no lyrics found» | `test_a_loud_english_chorus_does_not_outvote_ukrainian_verses` ([test_listen.py](../tests/karaoke/test_listen.py)) | words | the language is Whisper's odds added up over every sung 30 s, not the loudest 30 s | Teresa & Maria 1:00 |
 | «кольори плутаються» (colours mix up) | `colours` | storyboard | the clearest split of the voices, up to the credited singers; one-colour re-render, once | Небо нахилю |
 | «текст довго зависає» | `hang` | words | none; listed under the video | Небо нахилю 0:05 |
 | «фраза починається не в той момент» | `early` | words | none; listed under the video | Небо нахилю 0:11 |
