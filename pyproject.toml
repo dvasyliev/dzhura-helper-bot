@@ -4,39 +4,59 @@ version = "0.25.0"
 description = "Python side of the Dzhura bot: audiobook voicing and karaoke"
 requires-python = ">=3.12,<3.15"
 dependencies = [
-    "accentuk==0.3.3",
-    "audio-separator[cpu]>=0.48",
-    "audioread>=3.1.0",
-    "ctc-forced-aligner",
     "curl-cffi>=0.17.0",
-    "docling>=2.153.0",
-    "docling-core>=2.108.0",
+    "huggingface-hub>=2.4.0",
+    "numpy>=2.4.6",
+    "pydantic>=2.14.4",
+    "requests>=2.34.2",
+    "tenacity>=9.2.1",
+    "yt-dlp>=2026.11.23",
+    "yt-dlp-ejs>=0.8.0",
+]
+
+# One extra per feature; `uv sync --extra <name>` installs it on top of the core dependencies above.
+[project.optional-dependencies]
+audiobook = [
+    "accentuk==0.3.3",
     "en-core-web-sm",
     "holos-tts-mlx>=0.1",
-    "huggingface-hub>=2.4.0",
     "ipa-uk",
-    "librosa>=1.0.1",
     "misaki[en]>=0.9.4",
     "mlx>=0.32.4",
     "mlx-audio>=0.6.8",
     "mlx-whisper>=0.4.3",
     "mutagen>=1.48.1",
     "num2words>=0.5.14",
-    "numpy>=2.4.6",
+    "soundfile>=0.14.0",
+]
+karaoke = [
+    "audio-separator[cpu]>=0.48",
+    "audioread>=3.1.0",
+    "ctc-forced-aligner",
+    "librosa>=1.0.1",
+    "mlx>=0.32.4",
+    "mlx-whisper>=0.4.3",
     "pillow>=13.0.0",
-    "pydantic>=2.14.4",
-    "pymorphy3>=2.0.6",
-    "pymorphy3-dicts-uk>=2.4.1.1.1663094765",
-    "pypdfium2>=5.15.2",
-    "requests>=2.34.2",
     "scikit-learn>=1.9.1",
     "soundfile>=0.14.0",
-    "spacy>=3.8.18",
-    "tenacity>=9.2.1",
     "torch>=2.15.0",
+]
+summary = [
+    "mlx>=0.32.4",
+    "mlx-whisper>=0.4.3",
     "tqdm>=4.70.1",
-    "yt-dlp>=2026.11.23",
-    "yt-dlp-ejs>=0.8.0",
+]
+translate = [
+    "en-core-web-sm",
+    "pymorphy3>=2.0.6",
+    "pymorphy3-dicts-uk>=2.4.1.1.1663094765",
+    "spacy>=3.8.18",
+]
+pdf = [
+    "docling>=2.153.0",
+    "docling-core>=2.108.0",
+    "pillow>=13.0.0",
+    "pypdfium2>=5.15.2",
 ]
 
 [build-system]

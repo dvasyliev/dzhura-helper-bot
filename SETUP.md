@@ -144,4 +144,4 @@ GENIUS_CLIENT_ACCESS_TOKEN=
 
 ### Where things live
 
-`data/` in the project holds books, audio, karaoke, summaries and the state files; `.venv/` the Python libraries; `~/.cache/huggingface/hub`, `~/.cache/accentuk` and `~/.cache/audiobook-bot/` the voice, Whisper, stress and Wiktionary data.
+`data/` in the project holds books, audio, karaoke, summaries and the state files; `.venv/` the Python libraries; `~/.cache/huggingface/hub`, `~/.cache/accentuk` and `~/.cache/audiobook-bot/` the voice, Whisper, stress and Wiktionary data. For developers: `uv sync --all-extras` installs every feature's Python libraries (needed for the tests and type checks).
