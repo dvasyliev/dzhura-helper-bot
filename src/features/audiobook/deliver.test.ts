@@ -21,6 +21,9 @@ vi.mock("../../lib/book/tracks.ts", async (importOriginal) => ({
     ),
 }));
 vi.mock("../../lib/library/books.ts", () => ({ syncBook: vi.fn() }));
+vi.mock("../../lib/book/mp3-duration.ts", () => ({
+  mp3Seconds: async () => 61,
+}));
 vi.mock("../../lib/book/info.ts", () => ({
   readInfo: vi.fn(async () => ({ cover: "data/books/x/cover.jpg" })),
 }));
@@ -207,6 +210,17 @@ describe("voiceBook", () => {
       '<b>✅ Done: Audiobook (UA)</b> - <a href="https://t.me/c/1/2/voice:Voice/001.mp3">Book</a>',
       { parse_mode: "HTML" },
     );
+  });
+
+  it("without a group sends each audio with the author as performer and its duration", async () => {
+    vi.mocked(syncBook).mockResolvedValue(undefined);
+    const api = fakeApi();
+    await voiceBook(api as unknown as Api, 5, book, voice, many(1), "new");
+    expect(api.sendAudio.mock.calls[0]).toEqual([
+      5,
+      expect.anything(),
+      expect.objectContaining({ performer: "Author", duration: 61 }),
+    ]);
   });
 
   it("without a group sends each audio with its title and caption", async () => {

@@ -14,6 +14,7 @@ import { resetUnavailable } from "./group.ts";
 import { saveState } from "./state.ts";
 
 vi.mock("../telegram/owner.ts", () => ({ ownerId: () => 7 }));
+vi.mock("../book/mp3-duration.ts", () => ({ mp3Seconds: async () => 42 }));
 vi.mock("./thumbnail.ts", () => ({
   coverThumbnail: async (cover: string) => `${cover}.thumb.jpg`,
 }));
@@ -241,6 +242,33 @@ describe("bookItems of a book with its own parts", () => {
       text: "📖 <b>Частина перша</b>\n⏱ 14 min",
     });
     expect(items[3]).toHaveProperty("caption", "One\n⏱ 7 min");
+  });
+});
+
+describe("bookItems audio", () => {
+  it("gives each audio the author as performer and its probed duration", async () => {
+    await put(
+      "books/Verne/book.md",
+      markdown("Verne", "Жуль Верн", ["One"], ENGLISH),
+    );
+    await put("books/Verne/audio/Kokoro/001 One.mp3");
+    const items = await bookItems("Verne", dirs);
+    expect(
+      items.find((i) => i.key === "voice:Kokoro/001 One.mp3"),
+    ).toMatchObject({ performer: "Жуль Верн", duration: 42 });
+  });
+
+  it("has no performer for a book without an author", async () => {
+    await put(
+      "books/Anon/book.md",
+      markdown("Anon", "", ["One"], ENGLISH).replace('author: ""\n', ""),
+    );
+    await put("books/Anon/audio/Kokoro/001 One.mp3");
+    const item = (await bookItems("Anon", dirs)).find(
+      (i) => i.key === "voice:Kokoro/001 One.mp3",
+    );
+    expect(item).toMatchObject({ duration: 42 });
+    expect(item).not.toHaveProperty("performer");
   });
 });
 

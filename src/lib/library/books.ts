@@ -24,6 +24,7 @@ import { bookParts, chapters } from "../book/tracks.ts";
 import { bookCaption } from "../book/caption.ts";
 import type { Book } from "../book/epub.ts";
 import { readInfo } from "../book/info.ts";
+import { mp3Seconds } from "../book/mp3-duration.ts";
 import { coverThumbnail } from "./thumbnail.ts";
 import { BOOK_MD, parseMarkdown, SOURCE_MD } from "../book/markdown.ts";
 import { BOOK_EPUB } from "../book/pandoc.ts";
@@ -252,6 +253,8 @@ export async function bookItems(
           {
             title: audioTitle(track, file),
             caption: audioCaption(track, file, own.length),
+            ...(voice.book.author ? { performer: voice.book.author } : {}),
+            duration: await mp3Seconds(path.join(voice.dir, file)),
             ...(thumbnail ? { thumbnail } : {}),
           },
         );

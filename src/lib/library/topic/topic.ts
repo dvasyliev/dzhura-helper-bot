@@ -110,7 +110,11 @@ function mediaOptions(item: FileItem) {
   return {
     ...(item.caption === undefined ? {} : { ...HTML, caption: item.caption }),
     ...(item.kind === "audio"
-      ? { title: item.title, performer: item.performer }
+      ? {
+          title: item.title,
+          performer: item.performer,
+          duration: item.duration,
+        }
       : {}),
     ...(item.kind === "audio" && item.thumbnail
       ? { thumbnail: new InputFile(item.thumbnail) }

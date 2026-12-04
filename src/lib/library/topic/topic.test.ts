@@ -182,6 +182,12 @@ describe("syncTopic", () => {
     expect(media.thumbnail).toBeInstanceOf(InputFile);
   });
 
+  it("sends a new audio with its duration", async () => {
+    const state: LibraryState = { chatId: CHAT, topics: {} };
+    await sync(state, [audio("a", { duration: 61 })]);
+    expect(t.api.sendAudio.mock.calls[0]?.[2]).toMatchObject({ duration: 61 });
+  });
+
   it("sends a new audio with the cover thumbnail", async () => {
     const state: LibraryState = { chatId: CHAT, topics: {} };
     await sync(state, [audio("a", { thumbnail: "/books/thumb.jpg" })]);

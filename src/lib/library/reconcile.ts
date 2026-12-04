@@ -20,6 +20,8 @@ export type FileItem = {
   title?: string;
   /** An audio's artist line. */
   performer?: string;
+  /** An audio's length in whole seconds. */
+  duration?: number;
   /** A small JPEG shown as an audio's album art. */
   thumbnail?: string;
   video?: { duration: number; width: number; height: number };

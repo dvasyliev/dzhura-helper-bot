@@ -17,6 +17,7 @@ import {
   chapters as bookChapters,
   type Chapter,
 } from "../../lib/book/tracks.ts";
+import { mp3Seconds } from "../../lib/book/mp3-duration.ts";
 import { readInfo } from "../../lib/book/info.ts";
 import { bookPaths } from "../../lib/shelf/names.ts";
 import { spellNumbers } from "./numbers.ts";
@@ -87,6 +88,7 @@ export async function voiceBook(
           await sendAudio(api, chatId, chapter, file, {
             files: files.length,
             audioDir: paths.audioDir,
+            author: book.author,
           });
       }
     else if (!done) done = await sendDone(api, chatId, synced, book, voice);
@@ -218,7 +220,11 @@ async function sendAudio(
   chatId: number,
   chapter: Chapter,
   file: string,
-  { files, audioDir }: { files: number; audioDir: string },
+  {
+    files,
+    audioDir,
+    author,
+  }: { files: number; audioDir: string; author?: string },
 ): Promise<void> {
   const title = audioTitle(chapter, file);
   try {
@@ -227,6 +233,8 @@ async function sendAudio(
       new InputFile(file, `${path.basename(file, ".mp3")}.mp3`),
       {
         title,
+        performer: author,
+        duration: await mp3Seconds(file),
         caption: audioCaption(chapter, file, files),
         ...HTML,
       },
