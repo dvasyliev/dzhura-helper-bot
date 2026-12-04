@@ -4,6 +4,7 @@ import { isMaking } from "../../lib/library/karaoke.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { karaoke } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
+import { startJob } from "../../lib/jobs/jobs.ts";
 
 /** A bot API that spies on the two calls the card button makes; any other call just succeeds. */
 function fakeApi() {
@@ -64,5 +65,44 @@ describe("karaoke card button", () => {
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
     await pressButton(karaoke.composer!, api, "karaoke:busy:aaaaaaaaaaa");
     expect(api.editMessageReplyMarkup).toHaveBeenCalledOnce();
+  });
+
+  const press = (api: ReturnType<typeof fakeApi>, data: string) =>
+    pressButton(karaoke.composer!, api, data, card);
+  const toasts = (api: ReturnType<typeof fakeApi>) =>
+    api.answerCallbackQuery.mock.calls.map((call) => call[1]);
+
+  it("a press while the job waits in the queue starts no second job and ⏳ keeps its button", async () => {
+    vi.mocked(startJob).mockClear();
+    vi.mocked(startJob).mockImplementationOnce(() => {}); // queued, never started
+    const api = fakeApi();
+    await press(api, "karaoke:open:qqqqqqqqqqq");
+    await press(api, "karaoke:open:qqqqqqqqqqq");
+    await press(api, "karaoke:busy:qqqqqqqqqqq");
+    expect(startJob).toHaveBeenCalledOnce();
+    expect(toasts(api)).toContainEqual({ text: "Being made" });
+    expect(api.editMessageReplyMarkup).toHaveBeenCalledOnce(); // only the first press's ⏳
+  });
+
+  it("two presses fired together start one job", async () => {
+    vi.mocked(startJob).mockClear();
+    vi.mocked(startJob).mockImplementationOnce(() => {});
+    const api = fakeApi();
+    await Promise.all([
+      press(api, "karaoke:open:wwwwwwwwwww"),
+      press(api, "karaoke:open:wwwwwwwwwww"),
+    ]);
+    expect(startJob).toHaveBeenCalledOnce();
+  });
+
+  it("the id is free again once the job has ended", async () => {
+    vi.mocked(runKaraoke).mockClear();
+    const api = fakeApi();
+    await press(api, "karaoke:open:eeeeeeeeeee");
+    await vi.waitFor(() => expect(runKaraoke).toHaveBeenCalledOnce());
+    await vi.waitFor(async () => {
+      await press(api, "karaoke:open:eeeeeeeeeee");
+      expect(runKaraoke).toHaveBeenCalledTimes(2);
+    });
   });
 });

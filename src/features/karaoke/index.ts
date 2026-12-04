@@ -124,22 +124,31 @@ composer.on("message:text", async (ctx, next) => {
 
 /** Makes both versions of the video `id` at once; each press carries its own id, so every song keeps its own job. */
 async function makeBoth(ctx: Context, id: string): Promise<void> {
-  await start(ctx, {
-    url: `https://www.youtube.com/watch?v=${id}`,
-    id,
-    versions: ["music", "vocals"],
-  });
+  try {
+    await start(ctx, {
+      url: `https://www.youtube.com/watch?v=${id}`,
+      id,
+      versions: ["music", "vocals"],
+    });
+  } catch (error) {
+    pending.delete(id); // nothing was queued
+    throw error;
+  }
 }
 
-/** True while either version of the video `id` is made: a second press must not start the jobs again. */
+/** Videos whose both-versions job was asked for and has not ended: set before any await, so a quick second tap sees it, and while the job still waits in the queue (isMaking only knows a started one). */
+const pending = new Set<string>();
+
+/** True while either version of the video `id` is asked for or made: a second press must not start the jobs again. */
 function makingAny(id: string): boolean {
-  return isMaking(id, "music") || isMaking(id, "vocals");
+  return pending.has(id) || isMaking(id, "music") || isMaking(id, "vocals");
 }
 
 // The card's «Karaoke» button: it turns into «⏳ Karaoke» while the jobs run.
 composer.callbackQuery(/^karaoke:open:([\w-]{11})$/, async (ctx) => {
   const id = ctx.match[1]!;
   if (makingAny(id)) return ctx.answerCallbackQuery("Being made");
+  pending.add(id);
   await answerPress(ctx);
   await replaceButton(ctx, `karaoke:open:${id}`, {
     text: "⏳ Karaoke",
@@ -228,6 +237,7 @@ export const karaoke: Feature = {
       buttons: [{ text: "🎤 Karaoke", data: `karaoke:open:${input.id}` }],
       ask: async (ctx) => {
         if (makingAny(input.id)) return;
+        pending.add(input.id);
         await makeBoth(ctx, input.id);
       },
     };
@@ -255,6 +265,7 @@ async function start(
     try {
       await run();
     } finally {
+      pending.delete(job.id);
       await markMaking(ctx, job, undefined);
     }
   };
@@ -286,7 +297,11 @@ async function start(
         { ...HTML, ...replyToOrigin(chatId) },
       )
       .then(() => {}, console.error);
-  startJob(ctx.api, jobName(name.what, name.title), work, stopped, onCancel);
+  const cancelled = async () => {
+    pending.delete(job.id);
+    await onCancel?.();
+  };
+  startJob(ctx.api, jobName(name.what, name.title), work, stopped, cancelled);
 }
 
 /** The job's status message with its Stop button. */
