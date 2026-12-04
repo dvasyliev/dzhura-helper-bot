@@ -174,7 +174,7 @@ describe("skipped back matter and URLs", () => {
   it("hides a tail of notes, index and sources, but keeps it with withSkipped", () => {
     const b = book([
       ...body,
-      sec("Примітки", 200),
+      sec("Примітки", MIN_TRACK_CHARS),
       sec("Покажчик", 200),
       sec("Джерела", 200),
     ]);
@@ -215,7 +215,7 @@ describe("skipped back matter and URLs", () => {
   it("skips subsections under the notes too", () => {
     const b = book([
       ...body,
-      sec("Примітки", 200),
+      sec("Примітки", MIN_TRACK_CHARS),
       sec("До розділу 1", 200, 2),
     ]);
     const all = chapters(b as never, true);
@@ -231,5 +231,89 @@ describe("skipped back matter and URLs", () => {
     expect(stripUrls("один\nhttps://a.b/c\nдва\n\nтри")).toBe(
       "один\nдва\n\nтри",
     );
+  });
+});
+
+describe("numbering does not depend on skipping", () => {
+  const sec = (title: string, size: number, level = 1) => ({
+    title,
+    text: "а".repeat(size),
+    level,
+  });
+  const names = (sections: ReturnType<typeof sec>[]) =>
+    chapters({ chapters: sections } as never, true).map((c) => [
+      c.index,
+      c.name,
+    ]);
+
+  it("joins a short «Зміст» after the intro in a nested book like any short chapter", () => {
+    const base = [
+      sec("Вступ", 100),
+      sec("Розділ 1", TRACK_CHARS),
+      sec("Підрозділ", 100, 2),
+      sec("Розділ 2", TRACK_CHARS),
+    ];
+    const withToc = [base[0]!, sec("Зміст", 100), ...base.slice(1)];
+    const renamed = [base[0]!, sec("Інше", 100), ...base.slice(1)];
+    expect(names(withToc)).toEqual(names(renamed));
+    const all = chapters({ chapters: withToc } as never, true);
+    expect(all).toHaveLength(3);
+    expect(all[0]!.skipped).toBe(false);
+    expect(all[0]!.text).not.toContain("Зміст");
+  });
+
+  it("joins a short voiced track after a skipped one, keeping the old name", () => {
+    const skippedFirst = [
+      sec("Зміст", 100),
+      sec("Вступ", 100),
+      sec("Розділ 1", TRACK_CHARS),
+      sec("Підрозділ", 100, 2),
+    ];
+    const plain = skippedFirst.map((s, i) => (i === 0 ? sec("Інше", 100) : s));
+    const all = chapters({ chapters: skippedFirst } as never, true);
+    expect(
+      names(skippedFirst)
+        .map(([, n]) => n)
+        .slice(1),
+    ).toEqual(
+      names(plain)
+        .map(([, n]) => n)
+        .slice(1),
+    );
+    expect(all).toHaveLength(2);
+    expect(all[0]!.title).toBe("Зміст");
+    expect(all[0]!.name).toBe(
+      chapters({ chapters: plain } as never, true)[0]!.name.replace(
+        "Інше",
+        "Зміст",
+      ),
+    );
+    expect(all[0]!.text).toContain("Вступ");
+    expect(all[0]!.text).not.toContain("Зміст");
+  });
+
+  it("joins a short voiced track into a skipped one after the notes", () => {
+    const b = [
+      sec("Розділ 1", TRACK_CHARS),
+      sec("Підрозділ", 100, 2),
+      sec("Примітки", MIN_TRACK_CHARS),
+      sec("Подяки", 100),
+    ];
+    const all = chapters({ chapters: b } as never, true);
+    expect(all).toHaveLength(2);
+    expect(all[1]!.skipped).toBe(false);
+    expect(all[1]!.title).toBe("Примітки");
+    expect(all[1]!.text).toContain("Подяки");
+    expect(all[1]!.text).not.toContain("Примітки");
+  });
+
+  it("keeps a URL's closing bracket and quote, and drops a URL-only line with a full stop", () => {
+    expect(stripUrls("(див. https://a.b/c) і «www.x.y»")).toBe("(див.) і «»");
+    expect(stripUrls("раз\nhttps://a.b.\nдва")).toBe("раз\nдва");
+    expect(stripUrls("awww.x і http://")).toBe("awww.x і http://");
+  });
+
+  it("collapses spaces only where a URL was removed", () => {
+    expect(stripUrls("а  б\nв https://a.b  г")).toBe("а  б\nв г");
   });
 });

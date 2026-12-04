@@ -16,6 +16,7 @@ import { clearButtons } from "../../lib/telegram/buttons.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { chapters, type Chapter } from "../../lib/book/tracks.ts";
+import type { Book } from "../../lib/book/epub.ts";
 import { unfinished } from "./library.ts";
 import type { ShelfBook } from "../../lib/shelf/shelf.ts";
 import { bookPaths, shelfLabel, parseNumbers } from "../../lib/shelf/names.ts";
@@ -49,6 +50,15 @@ const ONLY_LANGUAGES = `⚠️ ${bold("I voice only Ukrainian and English books"
 let current: { book: ShelfBook; voice: Voice } | undefined;
 /** Book folders offered by the menu; buttons refer to them by index. */
 let found: string[] = [];
+
+/** The highest track number, skipped tracks included: typed numbers are track numbers. */
+const lastNumber = (book: Book) => chapters(book, true).length;
+
+/** A reminder when some tracks are not voiced by number. */
+const skippedHint = (book: Book) =>
+  chapters(book, true).some((c) => c.skipped)
+    ? "\nContents, notes, index and sources are voiced with the button on the book's card."
+    : "";
 
 const composer = new Composer<Context>();
 composer.use(extra);
@@ -101,7 +111,7 @@ composer.hears(/^[\d\s,–-]+$/, async (ctx, next) => {
   const asked = all.filter((c) => numbers.includes(c.index + 1));
   if (!asked.length)
     return ctx.reply(
-      `⚠️ ${bold(`Chapters go from 1 to ${all.length}`)}\nFor example 10-20.`,
+      `⚠️ ${bold(`Chapters go from 1 to ${lastNumber(book)}`)}\nFor example 10-20.${skippedHint(book)}`,
       { ...HTML, ...replyToOrigin(ctx.chat!.id) },
     );
   const left = new Set((await remaining(book, voice)).map((c) => c.index));
@@ -126,7 +136,7 @@ composer.command("regen", async (ctx) => {
   const todo = all.filter((c) => numbers.includes(c.index + 1));
   if (!todo.length)
     return ctx.reply(
-      `❓ ${bold(`Which chapters of «${escape(book.title)}» to re-voice with «${voiceLabel(voice.name)}»?`)}\nSend /regen with numbers from 1 to ${all.length}: /regen 5 or /regen 5-7.`,
+      `❓ ${bold(`Which chapters of «${escape(book.title)}» to re-voice with «${voiceLabel(voice.name)}»?`)}\nSend /regen with numbers from 1 to ${lastNumber(book)}: /regen 5 or /regen 5-7.${skippedHint(book)}`,
       HTML,
     );
   const { audioDir } = bookPaths(book.folder, voice.name);

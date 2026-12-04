@@ -1,3 +1,5 @@
+import { Context, type Api } from "grammy";
+import type { Update } from "grammy/types";
 import { describe, expect, it, vi } from "vitest";
 import { folderKey } from "../../lib/book/folder-key.ts";
 import { withOrigin } from "../../lib/telegram/origin.ts";
@@ -18,7 +20,7 @@ const TAIL_BOOK = {
       text: "Це текст книги українською мовою. ".repeat(230),
       level: 1,
     },
-    { title: "Примітки", text: "нотатки", level: 1 },
+    { title: "Примітки", text: "нотатки ".repeat(400), level: 1 },
   ],
 };
 
@@ -239,5 +241,47 @@ describe("audiobook extra tracks", () => {
       await press();
       expect(voiceBook).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe("typed chapter numbers with a skipped track in the middle", () => {
+  const body = "Це текст книги українською мовою. ".repeat(230);
+  const book = {
+    folder: "Nobody - Not a real book",
+    title: "Not a real book",
+    author: "Nobody",
+    chapters: [
+      { title: "Розділ 1", text: body, level: 1 },
+      { title: "Розділ 2", text: body, level: 1 },
+      { title: "Примітки", text: "нотатки ".repeat(400), level: 1 },
+      { title: "Розділ 3", text: body, level: 1 },
+    ],
+  };
+
+  it("states the real highest number and points to the card button", async () => {
+    picking.choosing = {
+      book,
+      voice: VOICES.find((v) => v.language === "uk")!,
+    } as never;
+    const bot = api();
+    const update = {
+      update_id: 1,
+      message: {
+        message_id: 3,
+        date: 0,
+        chat: { id: 7, type: "private", first_name: "Owner" },
+        from: { id: 7, is_bot: false, first_name: "Owner" },
+        text: "9",
+      },
+    } as unknown as Update;
+    const ctx = new Context(update, bot as unknown as Api, {} as never);
+    await audiobook.composer!.middleware()(ctx, async () => {});
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      7,
+      expect.stringMatching(/from 1 to 4[\s\S]*button on the book's card/),
+      expect.anything(),
+      undefined,
+    );
+    picking.choosing = undefined;
   });
 });

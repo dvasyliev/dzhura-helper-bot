@@ -78,40 +78,53 @@ export function groupChapters(chapters: Section[]): Section[] {
     if (last && !starts) last.push(part);
     else tracks.push([part]);
   });
-  return joinTiny(tracks.map(finishTrack));
+  return joinTiny(tracks).map(finishTrack);
 }
 
 type Part = { chapter: Section; skipped: boolean };
 
-/** A track of its voiced parts; one made only of skipped parts keeps all its text and is marked skipped. */
+/** The track as it is voiced if nothing is skipped: the first part's text, then each next part with its title. */
+function fullText(parts: Part[]): Section {
+  const track: Section = {
+    title: parts[0]!.chapter.title,
+    text: parts[0]!.chapter.text,
+  };
+  for (const { chapter } of parts.slice(1)) append(track, chapter);
+  return track;
+}
+
+/**
+ * A track under MIN_TRACK_CHARS (counting every part, skipped or not, so the numbering never depends on what is
+ * skipped) joins the one before it.
+ */
+function joinTiny(tracks: Part[][]): Part[][] {
+  const joined: { parts: Part[]; whole: Section }[] = [];
+  for (const parts of tracks) {
+    const whole = fullText(parts);
+    const last = joined.at(-1);
+    if (last && whole.text.length < MIN_TRACK_CHARS) {
+      append(last.whole, whole);
+      last.parts.push(...parts);
+    } else joined.push({ parts: [...parts], whole });
+  }
+  return joined.map((j) => j.parts);
+}
+
+/**
+ * The track is named after its first part. Its text is its voiced parts; one made only of skipped parts keeps all
+ * its text and is marked skipped.
+ */
 function finishTrack(parts: Part[]): Section {
   const voiced = parts.filter((p) => !p.skipped);
   const kept = voiced.length > 0 ? voiced : parts;
   const first = kept[0]!;
   const track: Section = {
-    title: first.chapter.title,
+    title: parts[0]!.chapter.title,
     text: first === parts[0] ? first.chapter.text : withTitle(first.chapter),
   };
   if (voiced.length === 0) track.skipped = true;
   for (const { chapter } of kept.slice(1)) append(track, chapter);
   return track;
-}
-
-/** A track under MIN_TRACK_CHARS joins the one before it; a skipped track never joins or takes one. */
-function joinTiny(tracks: Section[]): Section[] {
-  const joined: Section[] = [];
-  for (const track of tracks) {
-    const last = joined.at(-1);
-    if (
-      last &&
-      !last.skipped &&
-      !track.skipped &&
-      track.text.length < MIN_TRACK_CHARS
-    )
-      append(last, track);
-    else joined.push(track);
-  }
-  return joined;
 }
 
 /** Short chapters joined up to TRACK_CHARS; a longer chapter is a track of its own. */
@@ -183,12 +196,15 @@ function startsWithTitle({ title, text }: Section): boolean {
 
 /** Removes web addresses (and the space before them) and lines left empty; sentence punctuation after one stays. */
 export function stripUrls(text: string): string {
-  const url = /[ \t]*(?:https?:\/\/|www\.)\S*?(?=[.,;:!?)»”"]*(?:\s|$))/giu;
+  const url =
+    /[ \t]*(?:https?:\/\/|(?<![\p{L}\d])www\.)\S+?(?=[.,;:!?)»”"]*(?:\s|$))/giu;
   return text
     .split("\n")
     .flatMap((line) => {
-      const cleaned = line.replace(url, "").replace(/ {2,}/g, " ");
-      return cleaned === line || cleaned.trim() ? [cleaned] : [];
+      const cleaned = line.replace(url, "");
+      if (cleaned === line) return [line];
+      const tidy = cleaned.replace(/ {2,}/g, " ");
+      return tidy.replace(/^[.,;:!?)»”" ]+$/u, "").trim() ? [tidy] : [];
     })
     .join("\n");
 }
