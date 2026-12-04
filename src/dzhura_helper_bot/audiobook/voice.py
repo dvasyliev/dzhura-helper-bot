@@ -10,7 +10,8 @@ prepared (uk/prepare.py: stresses, numbers and abbreviations as words), an Engli
 then voiced into <audio_dir>/<name>.mp3, or «<name> (1).mp3», «(2)»… when it is too long for one
 Telegram file. Texts are prepared in a second process while the voice is generated.
 Prints JSON lines: {"chapter": index, "files": [...], "starts": [...]} per chapter in order («starts»: when each
-line of its text starts, in seconds of the sped-up audio from the chapter's start); {"report": path, "words": n}
+line of its text starts, in seconds of the sped-up audio from the chapter's start; «silences», only when there are
+any: [file index, start, length] of each silence of 2.5 s or more, in seconds of that file); {"report": path, "words": n}
 once all texts are prepared; {"chapter": index, "error": "..."} and stops if a chapter fails twice.
 Usage: echo '{"provider": "holos", "language": "uk", "voice": "Speaker_0", "text_dir": "/tmp/t", "audio_dir": "/tmp/a", "dictionary": "/tmp/d.txt", "report": null,
   "chapters": [{"index": 0, "name": "001 Тест", "text": "Привіт."}]}' | uv run python -m dzhura_helper_bot.audiobook.voice
@@ -30,6 +31,7 @@ from tenacity import retry, stop_after_attempt
 
 warnings.filterwarnings("ignore")
 
+from dzhura_helper_bot.audiobook.qa import long_silences  # noqa: E402
 from dzhura_helper_bot.audiobook.tts import holos, kokoro  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.audio import master  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.cache import SentenceCache  # noqa: E402
@@ -132,7 +134,7 @@ def voice_one(
     job: Job,
     voice_chapter: Callable[[str, str], tuple[list[bytes], list[float]]],
     cover: bytes | None = None,
-) -> tuple[list[str], list[float]]:
+) -> tuple[list[str], list[float], list[list[float]]]:
     """One chapter's voicing step; tried twice, the dictionary re-read each time (it may be edited meanwhile)."""
     prepared = Path(text.result()).read_text(encoding="utf-8")
     if job.language == "uk":
@@ -142,7 +144,10 @@ def voice_one(
         # mp3 frames join as they are; the master pass below re-encodes them into one clean file.
         parts = [b"".join(parts)]
     parts = tag_parts([master(p, job.tempo) for p in parts], chapter, job, cover)
-    return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts]
+    silences = [
+        [k, round(start, 1), round(length, 1)] for k, p in enumerate(parts) for start, length in long_silences(p)
+    ]
+    return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts], silences
 
 
 def main() -> None:
@@ -163,12 +168,12 @@ def main() -> None:
         reported = False
         for chapter, text in zip(job.chapters, texts, strict=True):
             try:
-                files, starts = voice_one(chapter, text, job, voice_chapter, cover)
+                files, starts, silences = voice_one(chapter, text, job, voice_chapter, cover)
             except Exception as error:  # noqa: BLE001 -- any voicing step may fail; retried once, then reported to the bot
                 emit(chapter=chapter.index, error=str(error) or type(error).__name__)
                 pool.shutdown(cancel_futures=True)  # do not wait for the texts of later chapters
                 return
-            emit(chapter=chapter.index, files=files, starts=starts)
+            emit(chapter=chapter.index, files=files, starts=starts, **({"silences": silences} if silences else {}))
             if job.report and not reported and all(t.done() for t in texts):
                 emit(report=job.report, words=write_report(job.text_dir, job.report, job.dictionary))
                 reported = True

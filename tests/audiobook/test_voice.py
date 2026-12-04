@@ -30,7 +30,13 @@ def test_job_without_a_voice_is_rejected():
 
 
 def run_main(
-    monkeypatch, capsys, provider, chapters: int = 2, tempo: float = 1.0, extra: dict | None = None
+    monkeypatch,
+    capsys,
+    provider,
+    chapters: int = 2,
+    tempo: float = 1.0,
+    extra: dict | None = None,
+    silences=lambda _data: [],
 ) -> list[dict]:
     job = {
         **JOB,
@@ -46,6 +52,7 @@ def run_main(
     monkeypatch.setattr(voice, "apply_dictionary", lambda text, _: text)
     monkeypatch.setattr(voice, "load_stress", lambda _: {})
     monkeypatch.setattr(voice, "master", lambda data, _: data)
+    monkeypatch.setattr(voice, "long_silences", silences)
     monkeypatch.setattr(voice, "save", lambda parts, _dir, name: [f"{name}.mp3"])
     voice.main()
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -142,3 +149,24 @@ def test_the_cover_is_read_once_per_job(monkeypatch, tmp_path, capsys):
     monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
     run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), extra={"book": "B", "cover": str(cover)})
     assert reads == [str(cover)]
+
+
+def test_no_silence_adds_no_field(monkeypatch, tmp_path, capsys):
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    lines = run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a", b"b"], [0.0]), chapters=1)
+    assert "silences" not in lines[0]
+
+
+def test_long_silences_are_reported_with_their_file_index(monkeypatch, tmp_path, capsys):
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    found = {b"b": [(754.0, 4.24)]}
+    lines = run_main(
+        monkeypatch,
+        capsys,
+        lambda _text, _voice: ([b"a", b"b"], [0.0]),
+        chapters=1,
+        silences=lambda d: found.get(d, []),
+    )
+    assert lines[0]["silences"] == [[1, 754.0, 4.2]]

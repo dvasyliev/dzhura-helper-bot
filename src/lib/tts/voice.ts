@@ -85,6 +85,8 @@ const VOICE_EVENT = z.union([
     files: z.array(z.string()).optional(),
     /** When each line of the chapter's text starts, in seconds of its audio. */
     starts: z.array(z.number()).optional(),
+    /** Silences too long for a pause: `[file index, start, length]` in seconds of that file. */
+    silences: z.array(z.tuple([z.number(), z.number(), z.number()])).optional(),
     error: z.string().optional(),
   }),
   z.object({ report: z.string(), words: z.number() }),

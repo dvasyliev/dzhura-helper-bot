@@ -190,6 +190,34 @@ describe("voiceBook", () => {
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
   });
 
+  it("warns once per chapter about its long silences, naming a later file like Telegram does", async () => {
+    const api = fakeApi();
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    events([
+      {
+        chapter: 0,
+        files: ["/a/001 One (1).mp3", "/a/001 One (2).mp3"],
+        silences: [
+          [0, 754, 4.2],
+          [0, 800, 3],
+          [1, 61, 2.6],
+        ],
+      },
+      { chapter: 1, files: ["/a/002 Two.mp3"] },
+    ]);
+    await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
+    const warnings = (
+      api.sendMessage.mock.calls as unknown as [number, string][]
+    ).filter(([, text]) => text.includes("silence"));
+    expect(warnings).toEqual([
+      [
+        5,
+        "⚠️ <b>Long silence in</b> «One»: 12:34 (4 s), 13:20 (3 s); «One (2)»: 1:01 (3 s)",
+        { parse_mode: "HTML" },
+      ],
+    ]);
+  });
+
   it("sends each chapter once it is voiced; Done once", async () => {
     const chapters = many(12);
     const api = fakeApi();

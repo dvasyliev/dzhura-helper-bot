@@ -111,6 +111,8 @@ export async function voiceBook(
         if (event.error)
           throw new Error(`chapter «${chapter.name}»: ${event.error}`);
         await status?.next(chapter.text.length);
+        if (event.silences?.length)
+          await notify(api, chatId, silenceWarning(chapter, event.silences));
         waiting.push({ chapter, files: event.files ?? [] });
         // A failed send does not stop the voicing: the next one syncs what this one missed, the last one says why.
         await send().catch((error: unknown) =>
@@ -128,6 +130,27 @@ export async function voiceBook(
   } finally {
     await status?.done();
   }
+}
+
+/**
+ * «⚠️ Long silence in «Title»: 12:34 (4 s)»: where the voiced chapter has silences too long for a pause. A later file of a long
+ * chapter is named as Telegram titles it («Title (2)»); each file's silences are listed after its name.
+ */
+function silenceWarning(
+  chapter: Chapter,
+  silences: [number, number, number][],
+): string {
+  const files = Map.groupBy(silences, ([file]) => file);
+  const parts = [...files].map(([file, list]) => {
+    const name = `${chapter.title}${file > 0 ? ` (${file + 1})` : ""}`;
+    const spots = list.map(([, start, length]) => {
+      const total = Math.round(start);
+      const seconds = String(total % 60).padStart(2, "0");
+      return `${Math.floor(total / 60)}:${seconds} (${Math.round(length)} s)`;
+    });
+    return `«${escape(name)}»: ${spots.join(", ")}`;
+  });
+  return `⚠️ ${bold("Long silence in")} ${parts.join("; ")}`;
 }
 
 /**
