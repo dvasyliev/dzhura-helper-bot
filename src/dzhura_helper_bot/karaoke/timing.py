@@ -67,6 +67,12 @@ def _heard(vocals_wav: str, language: str) -> list[dict]:
     return words_of(result)
 
 
+def heard_words(work: str) -> list[dict]:
+    """Whisper's words as listen.json keeps them, in song time; none when it has none (any language, no new run)."""
+    listened = Path(work, "listen.json")
+    return json.loads(listened.read_text(encoding="utf-8")).get("words", []) if listened.exists() else []
+
+
 def heard_marks(work: str) -> list[dict] | None:
     """Whisper's words in song time for a Ukrainian song, else None (the model is Ukrainian). They come from
     listen.json; an older one without words falls back to a second Whisper run, kept in marks.json."""

@@ -83,6 +83,13 @@ def test_no_text_on_a_loud_stretch_with_no_line() -> None:
     assert [p.check for p in problems] == ["no-text"] and abs(problems[0].at - 15.0) < 0.15
 
 
+def test_no_text_names_what_whisper_heard_there() -> None:
+    # The owner: the lyrics are the original; words sung but in no lyric line are not shown, only reported
+    heard = [{"text": "ей", "start": 15.2, "end": 15.6}, {"text": "гей!", "start": 16.0, "end": 16.5}]
+    [problem] = check_no_text(SHOWN, vocals((1.0, 10.0), (15.0, 18.0)), heard=[*heard, {"text": "Раз", "start": 2.0}])
+    assert problem.text.endswith("heard «ей гей!»")
+
+
 def test_no_text_counts_the_count_in_pause() -> None:
     problems = check_no_text(ASS + lyric(3.0, 12.5, ("Раз", 3.0, 12.0)), vocals((1.0, 10.0), (15.0, 18.0)), 2.0)
     assert [p.check for p in problems] == ["no-text"] and abs(problems[0].at - 17.0) < 0.15

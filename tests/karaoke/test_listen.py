@@ -69,15 +69,14 @@ def test_a_listen_file_with_words_is_read_back(tmp_path: Path) -> None:
 
 def test_whisper_s_made_up_phrases_are_dropped_and_split_words_joined() -> None:
     # Teresa & Maria 1:27: over a wordless «грі-о, грі-о» Whisper wrote «Дякую за перегляд!» (the end of the videos it
-    # learnt from) and split each «грі-о» into «грі» and «-о,»; the video showed them as two ad-lib lines.
+    # learnt from) and split each «грі-о» into «грі» and «-о,»; the video showed them as two ad-lib lines (now: none, they are not in the lyrics).
     data = json.loads((Path(__file__).parent / "fixtures" / "steps" / "009_teresa_hallucination.json").read_text())
     words = tidy_words(data["heard"])
     texts = [w["text"] for w in words]
     assert "перегляд!" not in texts
     assert texts[:4] == ["Грі-о,", "грі-о,", "грі-о,", "грі-рі-рі!"]
     assert words[1]["start"] == 89.66 and words[1]["end"] == 90.72
-    lines = add_adlibs([], [tuple(data["span"])], words)
-    assert [ln["text"] for ln in lines] == ["грі-о, грі-о, грі-рі-рі!"]
+    assert add_adlibs([], [tuple(data["span"])], words) == []  # «грі-о» is in no lyric line, so it is not shown
 
 
 def test_made_up_lines_are_dropped_from_the_transcript() -> None:

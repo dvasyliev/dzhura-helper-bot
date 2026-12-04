@@ -33,7 +33,7 @@ from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD, SIDES, text_width
-from dzhura_helper_bot.karaoke.timing import fill_times, heard_marks, second_marks
+from dzhura_helper_bot.karaoke.timing import fill_times, heard_marks, heard_words, second_marks
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
 PROBE_TIMEOUT = 10 * 60
@@ -229,13 +229,20 @@ def no_text_spans(
 
 
 def check_no_text(
-    ass: str, samples: np.ndarray, pause: float = 0.0, backing: Sequence[tuple[float, float]] = ()
+    ass: str,
+    samples: np.ndarray,
+    pause: float = 0.0,
+    backing: Sequence[tuple[float, float]] = (),
+    heard: Sequence[dict] = (),
 ) -> list[Problem]:
-    """Stretches where the vocal stem is loud but no line is on screen (see no_text_spans)."""
-    return [
-        Problem("no-text", s + pause, f"singing for {e - s:.1f} s with no line on screen")
-        for s, e in no_text_spans(ass, samples, pause, backing)
-    ]
+    """Stretches where the vocal stem is loud but no line is on screen (see no_text_spans), with the words Whisper
+    heard there (`heard`, song time): sung, but in no lyric line."""
+    problems = []
+    for s, e in no_text_spans(ass, samples, pause, backing):
+        words = " ".join(h["text"] for h in heard if s - 0.1 <= h["start"] < e)
+        note = f"singing for {e - s:.1f} s with no line on screen" + (f", heard «{words}»" if words else "")
+        problems.append(Problem("no-text", s + pause, note))
+    return problems
 
 
 def check_voice_in_line(
@@ -431,18 +438,14 @@ def check_song(work: str) -> list[Problem]:
     pause = _count_in(work)["pause"]
     samples = vocals(work)
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
-    sung = [
-        *check_words(lines, samples),
-        *check_after_voice(lines, samples),
-        *check_lines(lines, lrc),
-    ]  # in the song's time
+    sung = [*check_words(lines, samples), *check_after_voice(lines, samples), *check_lines(lines, lrc)]  # song time
     problems = [
         *(replace(p, at=p.at + pause) for p in sung),
         *check_ass(ass, delay(shown, pause)),
         *check_labels(ass),
         *check_fit(ass),
         *check_entities(ass),
-        *check_no_text(ass, samples, pause, backing_spans(shown)),
+        *check_no_text(ass, samples, pause, backing_spans(shown), heard_words(work)),
     ]
     return sorted(problems, key=lambda p: p.at)
 
