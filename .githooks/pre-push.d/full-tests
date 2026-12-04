@@ -1,0 +1,19 @@
+#!/usr/bin/env sh
+# The full-tests step of .githooks/pre-push: runs in full the tests the Stop hook runs only in part
+# (each check in .claude/harness.json with a turnCommand, such as the unit tests).
+# Way out for a human: SKIP_VERIFY=1 git push skips this step
+[ -n "$SKIP_VERIFY" ] && { echo "pre-push: skipped via SKIP_VERIFY" >&2; exit 0; }
+cat >/dev/null
+[ -f .claude/harness.json ] || exit 0
+
+# One JSON record per line, so a command keeps its backslashes and newlines.
+checks=$(jq -c '.checks[] | select(.turnCommand)' .claude/harness.json) || exit 1
+[ -n "$checks" ] || exit 0
+while IFS= read -r check; do
+	name=$(printf '%s\n' "$check" | jq -r '.name')
+	echo "pre-push: running $name in full"
+	bash -c "$(printf '%s\n' "$check" | jq -r '.command')" </dev/null || exit 1
+done <<EOT
+$checks
+EOT
+exit 0

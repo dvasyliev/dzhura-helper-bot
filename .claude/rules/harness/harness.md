@@ -1,6 +1,6 @@
-# Harness
+<!-- Written by the codebase-harness plugin from .claude/harness.json. Change it with /codebase-harness:setup; it is rewritten on update. -->
 
-Written by the codebase-harness plugin from `.claude/harness.json`; do not edit by hand.
+# Harness
 
 Harness modules: core, electron-app, tsc, electron-tsc, basedpyright, prettier, feature-workflow, oxlint, electron-oxlint, ruff, file-size, knip, dependency-cruiser, vulture, deptry, dupes, env-sync, vitest, electron-vitest, pytest, commitlint, pre-commit, sync-deps, react-practices, node-practices, python-practices, context7, libraries. Specs and plans are written in English.
 
@@ -31,7 +31,9 @@ uv run deptry . --experimental-namespace-package  # unused, missing and transiti
 npm run dupes           # duplicated code (jscpd)
 npm run env-sync        # the same variables in .env.example, the local env file and the code
 npm run test            # all unit tests (Vitest); `npx vitest run <file>` for one
+npm run test:changed    # only the unit tests the uncommitted changes affect; the Stop hook runs it
 uv run pytest || [ $? -eq 5 ]  # all Python tests (pytest); green with none yet (exit 5, no tests collected)
+uv run pytest --testmon || [ $? -eq 5 ]  # only the tests the code changed since its last run affects (pytest-testmon); the Stop hook runs it
 npm run prepare         # turns on the git hooks in .githooks/ (the install runs it)
 npm run -w desktop dev  # desktop app in dev mode, remote debugging on port 9333; first fetches the Electron binary if missing
 npm run -w desktop build  # desktop app build into out/
@@ -40,4 +42,5 @@ npm run -w desktop typecheck  # desktop TypeScript; never `tsc --noEmit`
 npm run -w desktop lint  # desktop oxlint, no warnings allowed
 npm run -w desktop lint:file  # desktop oxlint on one file (used by the edit hook)
 npm run -w desktop test  # desktop unit tests (Vitest); `npx vitest run <file>` in desktop/ for one
+npm run -w desktop test:changed  # only the desktop unit tests the uncommitted changes affect; the Stop hook runs it
 ```

@@ -1,3 +1,5 @@
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Context7
 
 Before answering from memory about a library, framework, SDK, API, CLI tool or cloud service (its syntax, options, setup, a migration between versions, an error it raises), read its current docs with the Context7 MCP tools. Your training data may be out of date, even for well-known ones.

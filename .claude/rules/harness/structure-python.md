@@ -3,6 +3,8 @@ paths:
   - "**/*.py"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Structure in Python
 
 How `structure.md` applies to a Python project. Paths below start at the package, `src/<package>/`.

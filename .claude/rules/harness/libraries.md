@@ -5,6 +5,8 @@ paths:
   - "**/*.py"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Libraries
 
 When to use what the platform gives and when to reach for a library. The platform here means Node.js and its built-in modules (`node:fs`, `node:util`, `fetch` and the rest). In React code, such as a desktop app's window, it means the browser and React. One library per job.

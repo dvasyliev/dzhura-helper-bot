@@ -3,6 +3,8 @@ paths:
   - "desktop/**"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Electron
 
 What the desktop app's configs cannot hold. Where code goes is in `structure-electron.md`.

@@ -1,3 +1,14 @@
+---
+paths:
+  - "app/**"
+  - "components/**"
+  - "lib/**"
+  - "src/**"
+  - "desktop/**"
+---
+
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Skills (React)
 
 Invoke each skill before writing the code it covers:

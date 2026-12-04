@@ -13,6 +13,7 @@ __pycache__/
 desktop/out/
 desktop/dist/
 desktop/*.tsbuildinfo
+/.testmondata*
 .ruff_cache/
 .pytest_cache/
 

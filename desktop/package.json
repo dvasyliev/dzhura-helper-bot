@@ -12,7 +12,8 @@
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
     "lint:file": "oxlint --deny-warnings --no-error-on-unmatched-pattern",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "test:changed": "vitest run --changed --passWithNoTests"
   },
   "devDependencies": {
     "@base-ui/react": "1.9.0",

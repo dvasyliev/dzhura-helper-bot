@@ -1,3 +1,5 @@
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Environment variables
 
 How to keep the env files:

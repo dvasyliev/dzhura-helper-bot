@@ -57,6 +57,7 @@ dev = [
     "deptry>=0.25.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-testmon>=2.4.1",
     "responses>=0.26.3",
     "ruff>=0.17.6",
     "vulture>=2.16",

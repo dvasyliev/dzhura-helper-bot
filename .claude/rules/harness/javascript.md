@@ -3,6 +3,8 @@ paths:
   - "**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # JavaScript code
 
 The linter and the type check catch style and types; the edit hook shows their errors after each edit. These rules cover what they cannot see.

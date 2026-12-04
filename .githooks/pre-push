@@ -1,10 +1,18 @@
 #!/usr/bin/env sh
-# Before a push: release the commits since the last tag (scripts/release.mjs).
-# A release adds a commit and a tag that this push no longer carries, so it stops the push:
-# push again and both go (push.followTags, turned on here).
-git config push.followTags true
-released=$(node scripts/release.mjs) || exit 1
-[ -z "$released" ] && exit 0
-echo "released $released" >&2
-echo "pre-push: released a new version; push again to send it." >&2
-exit 1
+# Runs each executable step in .githooks/pre-push.d/ (one per module, in name order),
+# then the project's own .githooks/pre-push.local. A failing step cancels the push.
+# Every step gets the same arguments, and the refs being pushed on stdin:
+# one "<local ref> <local sha> <remote ref> <remote sha>" per line.
+refs=$(cat)
+
+for step in $(LC_ALL=C ls .githooks/pre-push.d 2>/dev/null); do
+	step=".githooks/pre-push.d/$step"
+	[ -f "$step" ] && [ -x "$step" ] || continue
+	printf '%s\n' "$refs" | "$step" "$@" || exit 1
+done
+
+# The project's own pre-push steps, which the harness never writes or overwrites.
+if [ -x .githooks/pre-push.local ]; then
+	printf '%s\n' "$refs" | .githooks/pre-push.local "$@" || exit 1
+fi
+exit 0

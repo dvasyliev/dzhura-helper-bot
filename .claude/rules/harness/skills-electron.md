@@ -3,6 +3,8 @@ paths:
   - "desktop/**"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Skills (Electron)
 
 - `electron`: checking a change in the app window.

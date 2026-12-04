@@ -3,6 +3,8 @@ paths:
   - "desktop/**"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Structure in Electron
 
 How `structure.md` applies to the desktop app in `desktop/`. Paths below start at `desktop/src/`.

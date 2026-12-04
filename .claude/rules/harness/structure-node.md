@@ -3,6 +3,8 @@ paths:
   - "**/*.{js,mjs,cjs,ts,mts,cts}"
 ---
 
+<!-- Written by the codebase-harness plugin. Change it with /codebase-harness:setup; edits here are merged on update. -->
+
 # Structure in Node.js
 
 How `structure.md` applies to a Node.js server, bot or command-line tool. Paths below start at the source folder (`src/` unless the project set another).

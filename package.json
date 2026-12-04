@@ -28,7 +28,8 @@
     "app:dev": "npm run -w desktop dev",
     "app:build": "npm run -w desktop build",
     "app:dist": "npm run -w desktop dist",
-    "dupes": "jscpd src desktop/src --threshold 0 --reporters console --format \"javascript,typescript,jsx,tsx,python\""
+    "dupes": "jscpd src desktop/src --threshold 0 --reporters console --format \"javascript,typescript,jsx,tsx,python\"",
+    "test:changed": "vitest run --changed --passWithNoTests"
   },
   "keywords": [],
   "author": "",
