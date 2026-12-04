@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed, move_agreed_lines, snap_lines
+from dzhura_helper_bot.karaoke.agree import hums_off, in_doubt, move_agreed, move_agreed_lines, snap_lines
 from dzhura_helper_bot.karaoke.align import is_vocalise
 
 
@@ -132,3 +132,11 @@ def test_vocalise_is_one_letter_held() -> None:
             ("У", 0, 1),
         )["words"]
     )  # a word of one letter, not a held one
+
+
+def test_hums_off_flags_a_vocalise_lit_away_from_where_its_letter_is_heard() -> None:
+    lines = [{"text": "У-у-у-у-у", "words": [{"text": "У-у-у-у-у", "start": 36.9, "end": 37.8}]}]
+    heard = [{"text": "У-у-у-у!", "start": 34.1, "end": 36.8}]
+
+    assert [at for at, _ in hums_off(lines, heard)] == [36.9]
+    assert hums_off(lines, [{**heard[0], "start": 36.6}]) == []

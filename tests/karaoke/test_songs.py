@@ -7,8 +7,9 @@ import pytest
 
 from dzhura_helper_bot.karaoke import align as align_module
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
-from dzhura_helper_bot.karaoke.agree import hums_on_words, in_doubt, move_agreed, snap_lines
+from dzhura_helper_bot.karaoke.agree import hums_on_words, in_doubt, move_agreed, place_hums, snap_lines
 from dzhura_helper_bot.karaoke.backing import split_backing
+from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
 from dzhura_helper_bot.karaoke.singers import TOGETHER, assign
 from dzhura_helper_bot.karaoke.snapshot import load
@@ -152,6 +153,16 @@ def test_teresa_shares_the_intro_hums_between_their_two_lines(monkeypatch: pytes
     assert 6.5 < second["words"][0]["start"] < 9.0
     assert second["words"][-1]["end"] <= 17.4
     assert min(span) > 0.6 * max(span)
+
+
+def test_teresa_lights_a_hum_where_whisper_hears_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Teresa & Maria 0:34: «У-у-у-у-у» is sung at 34.1-36.8 (Whisper hears «У -у -у -у!» there) but was lit at 36.9, so
+    # it flashed for 0.9 s right before «Давай, мала, палай»
+    data, lines = placed("009_teresa_late_hum", monkeypatch)
+
+    hums = [ln["words"][0]["start"] for ln in place_hums(lines, tidy_words(data["heard"])) if ln["text"] == "У-у-у-у-у"]
+
+    assert hums[0] == pytest.approx(34.1, abs=0.3)
 
 
 def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green() -> None:

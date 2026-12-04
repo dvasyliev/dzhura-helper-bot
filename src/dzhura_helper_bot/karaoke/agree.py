@@ -199,6 +199,53 @@ def _snapped(lines: list[dict], moves: dict[int, float]) -> list[dict]:
     return out
 
 
+MIN_HUM = 0.3  # a vocalise is laid into a span this long at least
+
+
+def heard_hums(lines: list[dict], heard: list[dict]) -> dict[int, dict]:
+    """Each shown vocalise line («У-у-у-у-у») with the vocalise of its letter Whisper hears nearest it (within
+    SNAP_REACH), each heard one given to one line. The aligner cannot place a held letter, Whisper often hears it."""
+    hums = [h for h in heard if is_vocalise([h])]
+    found: dict[int, dict] = {}
+    for k, line in enumerate(lines):
+        words = lead(line)["words"]
+        if not words or not is_vocalise(words):
+            continue
+        start, letter = words[0]["start"], plain(words[0]["text"])[:1]
+        near = [
+            h
+            for h in hums
+            if plain(h["text"])[:1] == letter and abs(h["start"] - start) <= SNAP_REACH and h not in found.values()
+        ]
+        if near:
+            found[k] = min(near, key=lambda h: abs(h["start"] - start))
+    return found
+
+
+def place_hums(lines: list[dict], heard: list[dict]) -> list[dict]:
+    """Each vocalise line laid over the vocalise Whisper hears for it (heard_hums), when its start is over WORD_TIME
+    off, within the lines next to it; `lines` itself when none moves."""
+    out = list(lines)
+    for k, hum in heard_hums(lines, heard).items():
+        if abs(lead(lines[k])["words"][0]["start"] - hum["start"]) <= WORD_TIME:
+            continue
+        start = max(hum["start"], out[k - 1]["words"][-1]["end"] if k else 0.0)
+        end = min(hum["end"], out[k + 1]["words"][0]["start"] if k + 1 < len(out) else hum["end"])
+        if end - start >= MIN_HUM:
+            out[k] = _shifted(lines[k], 0.0, start, end)
+    return lines if out == lines else out
+
+
+def hums_off(lines: list[dict], heard: list[dict]) -> list[tuple[float, str]]:
+    """(start, note) of each shown vocalise whose start is over WORD_TIME off the vocalise Whisper hears for it.
+    `lines` without backing."""
+    return [
+        (lines[k]["words"][0]["start"], f"«{lines[k]['text']}» lit at a vocalise heard at {hum['start']:.2f}")
+        for k, hum in heard_hums(lines, heard).items()
+        if abs(lines[k]["words"][0]["start"] - hum["start"]) > WORD_TIME
+    ]
+
+
 def hums_on_words(lines: list[dict], heard: list[dict]) -> list[tuple[float, str]]:
     """(start, note) of each shown vocalise («У-у-у-у») lit where Whisper hears the first word of the next line, which is
     shown later: the vocalise took that line's place and the lines after it run a slot late. `lines` without backing."""
