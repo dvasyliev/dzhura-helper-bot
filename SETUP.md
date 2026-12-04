@@ -82,6 +82,15 @@ It keeps the Mac awake while it runs; stop it with `Ctrl+C`. It first stops a bo
 
 Check in Telegram: `/start` shows the menu (a feature marked ⚠️ lacks a program or Python library: open it to see which); send a Ukrainian or English EPUB (the bot shows an estimate and voice buttons); send a YouTube music clip link (karaoke and vocals versions); send any other YouTube link (a summary).
 
+### 5. Updating
+
+```bash
+git pull
+npm start
+```
+
+The git hooks install new Node and Python packages by themselves after the pull (`npm install`, `uv sync --inexact`, which keeps the extras you have). If the [Brewfile](Brewfile) changed, run `brew bundle` again. A feature marked ⚠️ in the menu after an update needs a new library or program: open it, and the bot says which command to run. With the Mac app built as a DMG, build it again (`npm run app:dist`).
+
 ## Optional
 
 - [YouTube upload for karaoke](docs/youtube-upload.md): karaoke goes to your channel as unlisted videos instead of files in Telegram.
