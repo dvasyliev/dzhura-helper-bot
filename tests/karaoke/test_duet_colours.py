@@ -1,4 +1,5 @@
-from dzhura_helper_bot.karaoke.subtitles import PALETTE, build_ass
+from dzhura_helper_bot.karaoke.singers import MAX_SINGERS, TOGETHER
+from dzhura_helper_bot.karaoke.subtitles import COLOUR_NAMES, PALETTE, build_ass
 
 
 def line(text: str, start: float, end: float, singer: int | None = None) -> dict:
@@ -13,7 +14,13 @@ def events(ass: str, style: str) -> list[str]:
 
 
 def test_palette_distinct() -> None:
-    assert len(set(PALETTE)) == 4 and PALETTE[0] == "&H00E0901E&"
+    assert len(set(PALETTE)) == len(COLOUR_NAMES) == MAX_SINGERS + 1 and PALETTE[0] == "&H00E0901E&"
+
+
+def test_together_is_green() -> None:
+    assert COLOUR_NAMES[TOGETHER] == "green"
+    ass = build_ass([line("Раз", 10, 11, 0), line("Два", 14, 15, TOGETHER)], 1280, 720, "T")
+    assert f"\\1c{PALETTE[TOGETHER]}" in events(ass, "Lyric")[1]
 
 
 def test_solo_unchanged() -> None:

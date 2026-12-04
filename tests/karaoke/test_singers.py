@@ -8,6 +8,7 @@ import responses
 from dzhura_helper_bot.karaoke import singers
 from dzhura_helper_bot.shared import genius
 from dzhura_helper_bot.karaoke.singers import (
+    TOGETHER,
     artist_names,
     assign,
     clusterable,
@@ -304,3 +305,28 @@ def test_three_clearly_different_voices_get_three_colours() -> None:
 def test_no_split_of_one_voice_is_clear_enough_for_any_count() -> None:
     vectors = blob([1.0] * 64, 14, 0.3, 6)
     assert assign(numbered(14), rows(*vectors), 3) == [0] * 14
+
+
+def test_a_line_both_voices_sing_is_together() -> None:
+    # З якого ти поверху неба 2:29: the last chorus is sung by both; its voice is near both singers' (0.50-0.72), a
+    # solo line's near the other singer's at most 0.44.
+    a, b = [1.0] + [0.0] * 15, [0.0] * 15 + [1.0]
+    both = [x + y for x, y in zip(a, b, strict=True)]
+    vectors = blob(a, 5, 0.02, 1) + blob(b, 5, 0.02, 2) + blob(both, 3, 0.02, 3)
+    assert assign(numbered(13), rows(*vectors), 2) == [0] * 5 + [1] * 5 + [TOGETHER] * 3
+
+
+def test_a_short_line_between_takes_together_from_its_neighbour() -> None:
+    a, b = [1.0] + [0.0] * 15, [0.0] * 15 + [1.0]
+    both = [x + y for x, y in zip(a, b, strict=True)]
+    lines = [*numbered(12), line("крила", 48.5, 49)]
+    vectors = blob(a, 5, 0.02, 1) + blob(b, 5, 0.02, 2) + blob(both, 2, 0.02, 3)
+    assert assign(lines, rows(*vectors), 2)[-1] == TOGETHER
+
+
+def test_alike_voices_have_no_together() -> None:
+    # ТЕХНО: two men's voices split less clearly, and every line is near both: none is taken for sung together.
+    a, b = [1.0] + [0.0] * 15, [0.0] * 15 + [1.0]
+    both = [x + y for x, y in zip(a, b, strict=True)]
+    vectors = blob(a, 6, 0.25, 1) + blob(b, 6, 0.25, 2) + blob(both, 1, 0.25, 3)
+    assert TOGETHER not in assign(numbered(13), rows(*vectors), 2)

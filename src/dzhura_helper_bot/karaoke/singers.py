@@ -15,6 +15,7 @@ from dzhura_helper_bot.karaoke.voice import line_embedder
 from dzhura_helper_bot.shared.genius import find_artists
 
 MAX_SINGERS = 4  # the subtitles' palette
+TOGETHER = MAX_SINGERS  # the singer of a line two voices sing at once: its own colour, after the singers'
 MIN_LINE = 1.0  # seconds; a shorter line says too little about the voice
 # The cosine silhouette under which a split is one voice cut in parts, not singers: one colour. The songs' scores at
 # the best number of voices (2 up to the credited count): Небо нахилю k=2 0.531, k=3 0.339, k=4 0.317 (credited 3 or
@@ -23,6 +24,13 @@ MIN_LINE = 1.0  # seconds; a shorter line says too little about the voice
 # A rough guess: it rests on two real duets, with a thin margin (0.340 for the weakest real duet).
 # If a real duet comes out in one colour, recalibrate it on more songs.
 SEPARATION = 0.33
+# Lines two voices sing are told only where the voices split this clearly (the silhouette above): a man and a woman.
+# Where they are alike (ТЕХНО 0.40, Атата 0.54) every line is near both voices. З якого ти поверху неба 0.76,
+# Teresa & Maria 0.73, Онліфанс 0.71, Сексуальна 0.91.
+CLEAR = 0.7
+# Then a line this close (cosine) to a second voice's mean is sung by both. З якого ти поверху неба: its 2:14 line and
+# the last chorus 0.52-0.74, its solo lines at most 0.45; Онліфанс's solo lines at most 0.46, Сексуальна's 0.40.
+BOTH = 0.5
 # Sung sounds with no words («ла-ла», «у-у», «oh»): any voice sings them alike, so they take a neighbour's singer.
 _VOCALIZATION = re.compile(r"(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na)(?:-(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na))*")
 
@@ -127,6 +135,19 @@ def refine(vectors: np.ndarray, labels: np.ndarray, k: int) -> np.ndarray:
     return labels
 
 
+def together(vectors: np.ndarray, labels: np.ndarray, k: int) -> np.ndarray:
+    """Which lines two voices sing: near a second voice's mean, the means taken from the solo lines only."""
+    both = np.zeros(len(labels), bool)
+    for _ in range(10):
+        means = np.stack([vectors[(labels == j) & ~both].mean(axis=0) for j in range(k)])
+        means /= np.linalg.norm(means, axis=1, keepdims=True)
+        found = np.sort(vectors @ means.T, axis=1)[:, -2] >= BOTH
+        if (found == both).all() or any(((labels == j) & ~found).sum() == 0 for j in range(k)):
+            break
+        both = found
+    return both
+
+
 def _cluster(vectors: np.ndarray, n: int) -> np.ndarray:
     return refine(vectors, AgglomerativeClustering(n_clusters=n, linkage="ward").fit_predict(vectors), n)
 
@@ -140,6 +161,7 @@ def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int)
         return [0] * len(lines)
     vectors = embed([lines[i] for i in picked])
     vectors = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    both = np.zeros(len(picked), bool)
     if len(picked) == k:  # a line per voice: the score is undefined (sklearn needs fewer voices than lines)
         labels = _cluster(vectors, k)
     else:
@@ -149,8 +171,13 @@ def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int)
         if scores[best] < SEPARATION:
             return [0] * len(lines)
         labels = splits[best]
+        if scores[best] >= CLEAR:
+            both = together(vectors, labels, best + 2)
     order: dict[int, int] = {}
-    singer = {i: order.setdefault(int(label), len(order)) for i, label in zip(picked, labels, strict=True)}
+    singer = {
+        i: TOGETHER if two else order.setdefault(int(label), len(order))
+        for i, label, two in zip(picked, labels, both, strict=True)
+    }
     return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]
 
 

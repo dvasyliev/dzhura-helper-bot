@@ -5,7 +5,7 @@ The input is a list of paths, one per line: the sheet images (sheet-01.jpg, shee
 The sheets:
 
 - Each sheet is a grid of 3 columns by 8 rows, 24 frames per sheet, read left to right, then top to bottom. Each frame is the bottom band of the video where the lyrics are drawn, with a label above it: `#n m:ss.ss`, where n is the moment's number and m:ss.ss the video time.
-- A karaoke line is white where it is not yet sung, and fills with a colour, word by word, as it is sung. Lines of different singers have different fill colours (blue, orange, magenta, green). A line that has just appeared is white. A marker or a countdown bar can stand at the left of a line.
+- A karaoke line is white where it is not yet sung, and fills with a colour, word by word, as it is sung. Lines of different singers have different fill colours (blue, orange, magenta, yellow); a line two singers sing together fills green. A line that has just appeared is white. A marker or a countdown bar can stand at the left of a line.
 
 expected.json has `reading` (how to read the sheets) and `moments`, one per frame: `n`, `sheet`, `row`, `column`, `time`, `visible` (the lyric lines that should be on screen at that moment, each with its `text` and fill `colour`) and `filling` (the line being sung: its `text`, its fill `colour`, `singing`, the word being sung at that moment or null between words, `words_sung` finished words of `words`; or null when none is sung).
 
