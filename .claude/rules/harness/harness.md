@@ -2,7 +2,7 @@
 
 # Harness
 
-Harness modules: core, electron-app, tsc, electron-tsc, basedpyright, prettier, feature-workflow, oxlint, electron-oxlint, ruff, file-size, knip, dependency-cruiser, vulture, deptry, dupes, env-sync, vitest, electron-vitest, pytest, commitlint, pre-commit, sync-deps, react-practices, node-practices, python-practices, context7, libraries. Specs and plans are written in English.
+Harness modules: core, electron-app, tsc, electron-tsc, basedpyright, prettier, feature-workflow, editor, oxlint, electron-oxlint, ruff, file-size, knip, dependency-cruiser, vulture, deptry, dupes, env-sync, vitest, electron-vitest, pytest, commitlint, pre-commit, sync-deps, react-practices, node-practices, python-practices, context7, libraries. Specs and plans are written in English.
 
 ## Commands
 

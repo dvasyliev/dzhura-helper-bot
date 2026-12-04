@@ -1,6 +1,6 @@
 {
   "$comment": "Written by the codebase-harness plugin (tasks/apply.mjs). Do not edit; change the answers with /codebase-harness:setup.",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "stacks": [
     "node",
     "python",
@@ -25,6 +25,7 @@
     "basedpyright",
     "prettier",
     "feature-workflow",
+    "editor",
     "oxlint",
     "electron-oxlint",
     "ruff",
@@ -89,6 +90,10 @@
     "client-state": "zustand",
     "notifications": "sonner"
   },
+  "editor": [
+    "nest",
+    "hide"
+  ],
   "checks": [
     {
       "name": "types",
@@ -362,6 +367,27 @@
     },
     ".mcp.json": {
       "mcpServers": {}
+    },
+    ".vscode/settings.json": {
+      "explorer.fileNesting.enabled": true,
+      "explorer.fileNesting.expand": false,
+      "explorer.fileNesting.patterns": {
+        ".gitignore": ".gitattributes, .git-blame-ignore-revs, .worktreeinclude, .pre-commit-config.yaml",
+        "package.json": "package-lock.json, pnpm-lock.yaml, pnpm-workspace.yaml, yarn.lock, bun.lock, bun.lockb, .npmrc, .nvmrc, .node-version, *.config.*, .*rc, .*rc.*, knip.json, .prettierignore, .dependency-cruiser*, .size-limit.json, skills-lock.json",
+        "pyproject.toml": "uv.lock, .python-version, ruff.toml, pyrightconfig.json, pytest.ini, .coveragerc, .importlinter, setup.cfg, tox.ini, requirements*.txt"
+      },
+      "files.exclude": {
+        "**/.DS_Store": true,
+        "**/node_modules": true,
+        ".venv": true,
+        "**/__pycache__": true,
+        ".pytest_cache": true,
+        ".ruff_cache": true,
+        ".grimp_cache": true,
+        ".import_linter_cache": true,
+        ".testmondata*": true,
+        ".coverage": true
+      }
     }
   },
   "mcp": [],
