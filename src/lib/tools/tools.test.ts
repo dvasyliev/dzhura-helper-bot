@@ -106,17 +106,17 @@ describe("missingFor", () => {
     ).toEqual([
       {
         tool: "py-karaoke",
-        install: expect.stringContaining("uv sync --extra karaoke"),
+        install: expect.stringContaining("uv sync --inexact --extra karaoke"),
       },
     ]);
   });
 
   it.each(["audiobook", "karaoke", "summary", "translate", "pdf"] as const)(
-    "tells the %s extra to list every extra in one command",
+    "tells the %s extra to install with --inexact, which removes nothing",
     (name) => {
       const tool = `py-${name}` as const;
       const [entry] = missingFor([tool], new Set([tool]));
-      expect(entry?.install).toContain("every extra");
+      expect(entry?.install).toBe(`uv sync --inexact --extra ${name}`);
     },
   );
 });

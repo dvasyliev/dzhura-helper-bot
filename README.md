@@ -66,12 +66,12 @@ You need a Mac with Apple Silicon and about 6 GB for models.
 ```bash
 brew bundle     # Node 24, uv, pandoc, ffmpeg, Claude Code (see Brewfile)
 npm run setup   # Node packages, the core Python libraries, and the env file from .env.example
-uv sync --extra audiobook   # a feature's Python libraries; add --extra karaoke, summary, translate, pdf as you need
+uv sync --inexact --extra audiobook   # a feature's Python libraries; add --extra karaoke, summary, translate, pdf as you need
 # fill in TELEGRAM_BOT_TOKEN in .env (and TELEGRAM_OWNER_ID, or send /start <code> to the bot); both optional with the Mac app
 npm start
 ```
 
-Each feature needs its Python libraries (an extra) and some need a program or two (pandoc, ffmpeg, Claude Code); the bot marks what a feature lacks in its menu and says what to install. `uv sync` removes the extras you leave out of the command, so list every extra you use in one command. Full guide: [SETUP.md](SETUP.md).
+Each feature needs its Python libraries (an extra) and some need a program or two (pandoc, ffmpeg, Claude Code); the bot marks what a feature lacks in its menu and says what to install. Add an extra with `--inexact`, so nothing already installed is removed. Full guide: [SETUP.md](SETUP.md).
 
 <!-- COURSES:START -->
 ## My Educational Courses

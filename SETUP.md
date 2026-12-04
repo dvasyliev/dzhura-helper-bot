@@ -4,16 +4,16 @@ What to install and configure so the bot runs on a new Mac. Voicing and karaoke 
 
 ## Requirements
 
-Install only the rows for the features you want. The models download by themselves on first use, so each feature's first job takes longer. The bot checks the programs at start, marks a feature that lacks one with ⚠️ in its menu and says what to install when you open it. `uv sync` is exact: it removes every extra you leave out, so list all the extras you use in one command (`uv sync --extra audiobook --extra karaoke`). The audio summary needs `summary` and `audiobook`.
+Install only the rows for the features you want. The models download by themselves on first use, so each feature's first job takes longer. The bot checks the programs at start, marks a feature that lacks one with ⚠️ in its menu and says what to install when you open it. Plain `uv sync` removes the extras you leave out, which is why the commands here use `--inexact`: it only adds. The audio summary needs `summary` and `audiobook`.
 
 | Feature | Python libraries | Programs | Accounts | Models |
 |---|---|---|---|---|
 | Every feature | core (`npm run setup`) | Homebrew, Node 24, uv | a Telegram bot ([step 3](#3-telegram-bot)) | none |
-| 🎧 Audiobook | `uv sync --extra audiobook` | Claude Code (optional, spells numbers in the right case) | none | stress ~450 MB, voices ~700 MB |
-| 🌐 Book translation | `uv sync --extra translate` | pandoc, Claude Code | a Claude subscription | none |
-| 📘 PDF → EPUB | `uv sync --extra pdf` | pandoc | none | none |
-| 🎤 Karaoke | `uv sync --extra karaoke` | ffmpeg with libass | Google Cloud, only for the [YouTube upload](docs/youtube-upload.md) | ~3.6 GB |
-| 📝 YouTube summary | `uv sync --extra summary` | ffmpeg (any build), Claude Code | a Claude subscription | Whisper ~1.5 GB, voices ~700 MB |
+| 🎧 Audiobook | `uv sync --inexact --extra audiobook` | Claude Code (optional, spells numbers in the right case) | none | stress ~450 MB, voices ~700 MB |
+| 🌐 Book translation | `uv sync --inexact --extra translate` | pandoc, Claude Code | a Claude subscription | none |
+| 📘 PDF → EPUB | `uv sync --inexact --extra pdf` | pandoc | none | none |
+| 🎤 Karaoke | `uv sync --inexact --extra karaoke` | ffmpeg with libass | Google Cloud, only for the [YouTube upload](docs/youtube-upload.md) | ~3.6 GB |
+| 📝 YouTube summary | `uv sync --inexact --extra summary` | ffmpeg (any build), Claude Code | a Claude subscription | Whisper ~1.5 GB, voices ~700 MB |
 
 ## Auto install with an AI agent
 
@@ -52,13 +52,9 @@ Checks: `node -v` shows 24; `ffmpeg -hide_banner -filters | grep -w ass` prints 
 ```bash
 git clone https://github.com/dvasyliev/dzhura-helper-bot.git
 cd dzhura-helper-bot
-```
-
-Do step 1 now, then:
-
-```bash
+# do step 1 first, then:
 npm run setup
-uv sync --extra audiobook   # every extra you want, in this one command
+uv sync --inexact --extra audiobook   # repeat for each extra you want
 ```
 
 `npm run setup` installs the Node packages (`npm install`, which also turns on the git hooks), Python 3.12 with the core libraries in `.venv` (`uv sync --inexact`, about 1 GB; it never removes extras you installed) and creates `.env` from `.env.example`. Run it again any time; it keeps your `.env`. `.env` holds your secrets: it is not in git; don't share it. The second command adds the extras from the Requirements table.
@@ -84,7 +80,7 @@ npm start
 
 It keeps the Mac awake while it runs; stop it with `Ctrl+C`. It first stops a bot already running from this folder, so it also restarts the bot.
 
-Check in Telegram: `/start` shows the menu (a feature marked ⚠️ lacks a program: open it to see which); send a Ukrainian or English EPUB (the bot shows an estimate and voice buttons); send a YouTube music clip link (karaoke and vocals versions); send any other YouTube link (a summary).
+Check in Telegram: `/start` shows the menu (a feature marked ⚠️ lacks a program or Python library: open it to see which); send a Ukrainian or English EPUB (the bot shows an estimate and voice buttons); send a YouTube music clip link (karaoke and vocals versions); send any other YouTube link (a summary).
 
 ## Optional
 

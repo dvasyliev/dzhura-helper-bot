@@ -23,9 +23,9 @@ const SENTINEL: Record<PyTool, string> = {
 
 const PY_TOOLS = Object.keys(SENTINEL) as PyTool[];
 
-/** `uv sync` removes the extras left out of the command, so the advice says to list them all. */
+/** `--inexact` only adds the extra; a plain `uv sync` would remove the others. */
 function pyInstall(tool: PyTool): string {
-  return `uv sync --extra ${tool.slice(3)} (list every extra you use in one command, for example uv sync --extra audiobook --extra karaoke: uv sync removes the extras you leave out)`;
+  return `uv sync --inexact --extra ${tool.slice(3)}`;
 }
 
 const INSTALL: Record<Tool, string> = {

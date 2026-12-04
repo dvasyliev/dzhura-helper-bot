@@ -67,7 +67,7 @@ data/books/<author> - <title>/translation/
 ```
 
 - **Resuming**: a part is saved as soon as it is translated. If the translation stops (an error, the bot restarted), "📚 Books" in the menu lists the unfinished translations, and the bot continues from the first part not done. At the Claude usage limit the bot says when it continues and waits. A translation waits in the common queue like any heavy job: `/queue` lists it, Cancel drops it while it waits and Stop ends it while it runs. The button that started it shows «⏳» until then, and a second press of the same book answers "Already working on it"; another book queues behind it.
-- **Setup**: `brew install pandoc` (without it the bot adds the book to the library but sends no EPUB); `uv sync --extra translate` installs spaCy with `en_core_web_sm`, pymorphy3 and its Ukrainian dictionary.
+- **Setup**: `brew install pandoc` (without it the bot adds the book to the library but sends no EPUB); `uv sync --inexact --extra translate` installs spaCy with `en_core_web_sm`, pymorphy3 and its Ukrainian dictionary.
 - **Calque tables**: [lang/uk/russianisms/](../src/features/translate/lang/uk/russianisms/) holds tables vendored from [chysto-ukr-skills](https://github.com/vladichumachenko/chysto-ukr-skills) (MIT), which include LanguageTool data (LGPL 2.1); their licences are in that folder. `allowed.txt` there lists the words the checker never flags.
 
 Python tests: `uv run pytest tests/translate`.
