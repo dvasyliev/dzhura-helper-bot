@@ -26,12 +26,13 @@ from dzhura_helper_bot.karaoke.align import (
     lead,
     voiced_frames,
 )
+from dzhura_helper_bot.karaoke.agree import WORD_TIME, in_doubt, nearest, plain
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
-from dzhura_helper_bot.karaoke.timing import fill_times, marks
+from dzhura_helper_bot.karaoke.timing import fill_times, heard_marks, second_marks
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
 PROBE_TIMEOUT = 10 * 60
@@ -42,8 +43,6 @@ SYNC_REACH = 0.5  # the sound is cut from the same file, so a real offset is sma
 SLACK = 0.3  # a line may show or hide this much past SHOW_AHEAD and HIDE_AFTER (rounding, fades)
 NO_TEXT = 2.0  # seconds of singing with no line on screen
 VOICE_IN_LINE = -50.0  # dBFS: the karaoke mix minus the music is quieter than this under a line, or a voice is left
-WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
-MARK_REACH = 4.0  # the same word in another mark further than this is another repeat of it
 AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is laid past the singing
 
 
@@ -261,15 +260,6 @@ def check_entities(ass: str) -> list[Problem]:
     ]
 
 
-def _plain(text: str) -> str:
-    return re.sub(r"[^\w]", "", text.lower())
-
-
-def _nearest(marks: list[dict], text: str, at: float) -> dict | None:
-    near = [m for m in marks if _plain(m["text"]) == _plain(text) and abs(m["start"] - at) < MARK_REACH]
-    return min(near, key=lambda m: abs(m["start"] - at)) if near else None
-
-
 def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: float) -> list[Problem]:
     """A shown word that starts or ends more than WORD_TIME off both other marks (the second aligner's and Whisper's,
     in song time), on the same side. Where the two others disagree with each other (a long «у-у-у», an echo) nothing
@@ -277,9 +267,9 @@ def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: flo
     problems = []
     for _, _, words in _lyrics(ass):
         for text, start, end in words:
-            if not _plain(text):
+            if not plain(text):
                 continue
-            b, h = _nearest(second, text, start - pause), _nearest(heard, text, start - pause)
+            b, h = nearest(second, text, start - pause), nearest(heard, text, start - pause)
             if b is None or h is None:
                 continue
             for edge, ours in (("start", start - pause), ("end", end - pause)):
@@ -417,12 +407,16 @@ def check_song(work: str) -> list[Problem]:
 
 
 def check_timing(work: str) -> list[Problem]:
-    """check_word_times on a song folder, against the marks of timing.marks (cached; a non-Ukrainian song has none)."""
-    found = marks(work)
-    if found is None:
+    """check_word_times on a song folder, against the marks of timing (cached; a non-Ukrainian song has none). The
+    second aligner loads only when Whisper alone puts a shown word off (agree.in_doubt): otherwise nothing is reported."""
+    heard = heard_marks(work)
+    if heard is None:
+        return []
+    shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
+    if not in_doubt(shown, heard):
         return []
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
-    return check_word_times(ass, *found, _count_in(work)["pause"])
+    return check_word_times(ass, second_marks(work), heard, _count_in(work)["pause"])
 
 
 def verify(work: str, video: str) -> list[Problem]:

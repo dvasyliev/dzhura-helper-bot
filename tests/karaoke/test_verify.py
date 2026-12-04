@@ -20,6 +20,7 @@ from dzhura_helper_bot.karaoke.verify import (
     check_song,
     check_sync,
     check_voice_in_line,
+    check_timing,
     check_word_times,
     verify,
 )
@@ -396,3 +397,30 @@ def test_after_voice_passes_when_every_line_starts_on_the_voice() -> None:
 
 def test_after_voice_of_a_silent_stem_is_nothing_to_judge() -> None:
     assert check_after_voice([_line("Раз", 2.0)], np.zeros(SAMPLE_RATE * 5, dtype=np.float32)) == []
+
+
+def _timing_work(tmp_path: Path, heard_start: float) -> tuple[str, list[dict]]:
+    words = [{"text": "Раз", "start": 1.0, "end": 1.5}]
+    (tmp_path / "aligned.json").write_text(json.dumps([{"text": "Раз", "words": words}]), encoding="utf-8")
+    (tmp_path / "karaoke.ass").write_text(ASS + lyric(0.5, 2.0, ("Раз", 1.0, 1.5)), encoding="utf-8")
+    return str(tmp_path), [{"text": "Раз", "start": heard_start, "end": heard_start + 0.5}]
+
+
+def test_check_timing_loads_no_second_model_for_a_clean_song(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    work, heard = _timing_work(tmp_path, 1.1)
+
+    def no_second(_work: str) -> list[dict]:
+        raise AssertionError("the second aligner must not load")
+
+    monkeypatch.setattr(verify_module, "heard_marks", lambda _work: heard)
+    monkeypatch.setattr(verify_module, "second_marks", no_second)
+    assert check_timing(work) == []
+
+
+def test_check_timing_runs_the_second_model_when_whisper_puts_a_word_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work, heard = _timing_work(tmp_path, 2.0)
+    monkeypatch.setattr(verify_module, "heard_marks", lambda _work: heard)
+    monkeypatch.setattr(verify_module, "second_marks", lambda _work: heard)
+    assert [p.check for p in check_timing(work)] == ["word-time"]
