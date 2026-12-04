@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GrammyError } from "grammy";
 import { describe, expect, it, vi } from "vitest";
 import {
   findVideo,
@@ -134,6 +135,34 @@ describe("the card's menus", () => {
     expect(await press("summary:back:lecture0000")).toEqual([
       [["📝 Summary", "🎧 Audio"]],
     ]);
+  });
+  /** Presses Back while Telegram refuses the buttons switch with `description`; returns the console.error spy. */
+  async function pressBackRefused(description: string) {
+    await english(["brief.md"]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const api = pressApi();
+    api.editMessageReplyMarkup.mockRejectedValue(
+      new GrammyError(
+        "Call failed",
+        { ok: false, error_code: 400, description },
+        "editMessageReplyMarkup",
+        {},
+      ),
+    );
+    await press("summary:back:lecture0000", api);
+    return log;
+  }
+
+  it("stays quiet when Telegram says the buttons are already as asked", async () => {
+    const log = await pressBackRefused("Bad Request: message is not modified");
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("still logs any other failure of the buttons switch", async () => {
+    const log = await pressBackRefused("Bad Request: chat not found");
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 
   it("opens the audio menu in the shown language, and none before a summary", async () => {

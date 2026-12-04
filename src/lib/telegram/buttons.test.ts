@@ -1,6 +1,6 @@
 import { GrammyError, type Context } from "grammy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearButtons, replaceButton } from "./buttons.ts";
+import { clearButtons, isHarmless, replaceButton } from "./buttons.ts";
 
 let log: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -20,6 +20,22 @@ const telegram = (description: string) =>
     "editMessageReplyMarkup",
     {},
   );
+
+describe("isHarmless", () => {
+  it("accepts «message is not modified» and «message to edit not found»", () => {
+    expect(
+      isHarmless(telegram("Bad Request: message is not modified: same")),
+    ).toBe(true);
+    expect(isHarmless(telegram("Bad Request: message to edit not found"))).toBe(
+      true,
+    );
+  });
+
+  it("rejects other Telegram errors and non-Telegram errors", () => {
+    expect(isHarmless(telegram("Bad Request: chat not found"))).toBe(false);
+    expect(isHarmless(new Error("message is not modified"))).toBe(false);
+  });
+});
 
 describe("clearButtons", () => {
   it("removes the buttons", async () => {

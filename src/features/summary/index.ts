@@ -3,6 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { aiMeter, reportAi, spentText } from "../../lib/claude/ai-usage.ts";
 import { statOrUndefined } from "../../lib/fs/absent.ts";
+import { isHarmless } from "../../lib/telegram/buttons.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { bold, problem } from "../../lib/text/format.ts";
 import { jobName, statusText } from "../../lib/text/status.ts";
@@ -76,9 +77,10 @@ async function showButtons(ctx: Context, rows: Button[][]): Promise<void> {
   );
   await ctx
     .editMessageReplyMarkup({ reply_markup: markup })
-    .catch((error: unknown) =>
-      console.error("Editing the summary buttons failed:", error),
-    );
+    .catch((error: unknown) => {
+      if (!isHarmless(error))
+        console.error("Editing the summary buttons failed:", error);
+    });
 }
 
 /** The video's folder, metadata and shown version; undefined before it is described. */

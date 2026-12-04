@@ -4,6 +4,14 @@ import type { InlineKeyboardButton } from "grammy/types";
 /** Telegram's answers that mean «nothing left to remove»: the buttons are already gone or the message is. */
 const HARMLESS = ["message is not modified", "message to edit not found"];
 
+/** Whether `error` is one of Telegram's «nothing left to change» answers (see HARMLESS). */
+export function isHarmless(error: unknown): boolean {
+  return (
+    error instanceof GrammyError &&
+    HARMLESS.some((text) => error.description.includes(text))
+  );
+}
+
 /** Removes the buttons under the message `ctx` came from. A failure is logged, never thrown. */
 export async function clearButtons(ctx: Context): Promise<void> {
   await editButtons(() => ctx.editMessageReplyMarkup());
@@ -42,11 +50,7 @@ async function editButtons(edit: () => Promise<unknown>): Promise<void> {
   try {
     await edit();
   } catch (error) {
-    if (
-      error instanceof GrammyError &&
-      HARMLESS.some((text) => error.description.includes(text))
-    )
-      return;
+    if (isHarmless(error)) return;
     console.error("Removing the buttons failed:", error);
   }
 }
