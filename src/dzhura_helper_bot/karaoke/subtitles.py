@@ -190,8 +190,12 @@ def _fit(lay: _Layout, text: str) -> tuple[int, float]:
     w = text_width(text, size)
     room = lay.width - SIDES
     if w > room:
-        size = max(round(LYRIC_MIN * lay.s), int(size * room / w))
+        small = round(LYRIC_MIN * lay.s)
+        size = max(small, int(size * room / w))
         w = text_width(text, size)
+        while w > room and size > small:  # the font widens unevenly: a size in proportion can still be too wide
+            size -= 1
+            w = text_width(text, size)
     return size, w
 
 

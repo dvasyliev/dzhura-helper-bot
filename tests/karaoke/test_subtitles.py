@@ -139,3 +139,11 @@ def test_a_line_too_long_for_the_smallest_size_is_split_in_two() -> None:
     assert len(shown) == 2
     assert " ".join(t for _, t in shown) == text
     assert all(size >= LYRIC_MIN and text_width(t, size) <= 1280 - 80 for size, t in shown)
+
+
+def test_a_shrunk_line_fits_though_the_font_widens_unevenly() -> None:
+    # ТЕХНО 0:10: shrunk in proportion to its width it came out at 56 px and 1208 px wide in 1200
+    text = "А я був осторонь і алкоголь зі сльозами змішав"
+    [(size, shown)] = _lyrics([_words_line(text, 10.0)])
+    assert shown == text
+    assert text_width(text, size) <= 1280 - 80
