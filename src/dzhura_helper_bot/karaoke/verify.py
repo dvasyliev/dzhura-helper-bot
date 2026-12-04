@@ -16,7 +16,16 @@ from pathlib import Path
 
 import numpy as np
 
-from dzhura_helper_bot.karaoke.align import BREAK, CRAMMED, MAX_DRIFT, SAMPLE_RATE, is_misplaced, is_squeezed, lead
+from dzhura_helper_bot.karaoke.align import (
+    BREAK,
+    CRAMMED,
+    MAX_DRIFT,
+    SAMPLE_RATE,
+    is_misplaced,
+    is_squeezed,
+    lead,
+    voiced_frames,
+)
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
@@ -35,12 +44,13 @@ NO_TEXT = 2.0  # seconds of singing with no line on screen
 VOICE_IN_LINE = -50.0  # dBFS: the karaoke mix minus the music is quieter than this under a line, or a voice is left
 WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
 MARK_REACH = 4.0  # the same word in another mark further than this is another repeat of it
+AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is laid past the singing
 
 
 @dataclass
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
-    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill
+    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice
     at: float
     text: str
 
@@ -72,6 +82,23 @@ def check_words(lines: list[dict], samples: np.ndarray) -> list[Problem]:
             if is_misplaced(w["start"], voiced):
                 problems.append(Problem("misplaced-word", w["start"], f"«{w['text']}» starts where no one sings"))
     return problems
+
+
+def check_after_voice(lines: list[dict], samples: np.ndarray) -> list[Problem]:
+    """Lines that start after the vocals have ended: laid past the singing, where the stem has no voice."""
+    voiced = np.flatnonzero(voiced_frames(samples, SAMPLE_RATE))
+    if not len(voiced):
+        return []
+    end = (int(voiced[-1]) + 1) / 20
+    return [
+        Problem(
+            "after-voice",
+            line["words"][0]["start"],
+            f"«{line['text']}» starts {line['words'][0]['start'] - end:.1f} s after the voice ends ({_at(end)})",
+        )
+        for line in lines
+        if line["words"][0]["start"] > end + AFTER_VOICE
+    ]
 
 
 def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
@@ -374,7 +401,11 @@ def check_song(work: str) -> list[Problem]:
     pause = _count_in(work)["pause"]
     samples = vocals(work)
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
-    sung = [*check_words(lines, samples), *check_lines(lines, lrc)]  # in the song's time
+    sung = [
+        *check_words(lines, samples),
+        *check_after_voice(lines, samples),
+        *check_lines(lines, lrc),
+    ]  # in the song's time
     problems = [
         *(replace(p, at=p.at + pause) for p in sung),
         *check_ass(ass, delay(shown, pause)),

@@ -10,6 +10,7 @@ from dzhura_helper_bot.karaoke.subtitles import ts
 from dzhura_helper_bot.karaoke import verify as verify_module
 from dzhura_helper_bot.karaoke.verify import (
     Problem,
+    check_after_voice,
     check_ass,
     check_entities,
     check_labels,
@@ -160,7 +161,7 @@ def test_check_song_times_are_on_the_video(tmp_path: Path) -> None:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(SAMPLE_RATE)
-        f.writeframes((vocals((1.0, 3.0), seconds=10) * 32767).astype(np.int16).tobytes())
+        f.writeframes((vocals((1.0, 3.0), (9.0, 10.0), seconds=10) * 32767).astype(np.int16).tobytes())
     lines = [line("Раз", 1.0, 2.0), line("Два", 6.0, 6.5)]  # «Два» is where no one sings
     (tmp_path / "aligned.json").write_text(json.dumps(lines), encoding="utf-8")
     (tmp_path / "lyrics.json").write_text(json.dumps([line("Раз", 0, 0), line("Два", 0, 0)]), encoding="utf-8")
@@ -370,3 +371,28 @@ def test_word_time_counts_the_count_in_pause() -> None:
 def test_word_time_reports_nothing_the_other_marks_do_not_both_settle(second: list[dict], heard: list[dict]) -> None:
     ass = ASS + lyric(4.0, 7.0, ("у-у-у", 5.0, 6.0))
     assert check_word_times(ass, second, heard, 0.0) == []
+
+
+def _voice_until_ten() -> np.ndarray:
+    samples = np.zeros(SAMPLE_RATE * 20, dtype=np.float32)
+    samples[: SAMPLE_RATE * 10] = 0.5  # the singer is done after 10 s; the song goes on to 20 s
+    return samples
+
+
+def _line(text: str, start: float) -> dict:
+    return {"text": text, "words": [{"text": text, "start": start, "end": start + 0.5}]}
+
+
+def test_after_voice_flags_a_line_that_starts_after_the_last_voiced_frame() -> None:
+    # Måneskin «Beggin'»: lines laid after 3:30, where the stem has no voice
+    lines = [_line("Раз", 2.0), _line("Майже", 10.5), _line("Кінець", 12.0)]
+    problems = check_after_voice(lines, _voice_until_ten())
+    assert [(p.check, p.at) for p in problems] == [("after-voice", 12.0)]
+
+
+def test_after_voice_passes_when_every_line_starts_on_the_voice() -> None:
+    assert check_after_voice([_line("Раз", 2.0), _line("Два", 9.0)], _voice_until_ten()) == []
+
+
+def test_after_voice_of_a_silent_stem_is_nothing_to_judge() -> None:
+    assert check_after_voice([_line("Раз", 2.0)], np.zeros(SAMPLE_RATE * 5, dtype=np.float32)) == []

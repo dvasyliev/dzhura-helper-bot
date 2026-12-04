@@ -14,6 +14,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | Singing with no line on screen | `no-text` | words | none; listed under the video; the spans of bracketed backing (hidden on purpose) are not counted | ІКОНА 0:00 |
 | A word held over silence, past the singing | `silent-word` | words | none; listed under the video. Only a line's own words: its bracketed backing is hidden | ІКОНА 3:00 |
 | A word placed where no one sings | `misplaced-word` | words | the crammed lines are spread over the voice | Смарагдове небо 2:52 |
+| «рядок показано, коли голос уже скінчився» (a line shown after the voice has ended) | `after-voice` | words | none; listed under the video (one row per line; `misplaced-word` lists each of its words) | Måneskin Beggin' 3:30 |
 | A line starts before the one before it ends | `overlap` | words | none; listed under the video | ІКОНА 3:00 |
 | A line squeezed into a few seconds | `squeezed` | words | the crammed lines are spread over the voice | ІКОНА 3:00 |
 | A line far from its time in the LRC | `lrc-drift` | words | none; listed under the video | ТЕХНО 0:33 |
