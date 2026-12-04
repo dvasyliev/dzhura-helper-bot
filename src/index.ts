@@ -106,7 +106,9 @@ if (link && !process.connected) void stop(); // it quit while the bot was gettin
 // getMe first: the app lists the bot's chat by its id.
 await bot.init();
 if (link) {
-  const app = createAppLink(bot.botInfo.id, link.send);
+  const app = createAppLink(bot.botInfo.id, link.send, undefined, () =>
+    ownerIsSet() ? undefined : binding?.pairing.code,
+  );
   link.onMessage((m) => void app.handle(m)); // handle logs its own failures
   await app.start();
 }

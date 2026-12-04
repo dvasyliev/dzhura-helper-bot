@@ -35,6 +35,8 @@ export function createAppLink(
   botId: number,
   send: (m: ToApp) => void,
   libraryFile = LIBRARY_FILE,
+  /** The pairing code while no owner is bound, else undefined: a resend repeats it for an app that missed it. */
+  pairingCode: () => string | undefined = () => undefined,
 ) {
   /** A broken library file must not keep the bot from starting: the app then lists only the bot's own chat. */
   const sendChats = async () => {
@@ -71,7 +73,11 @@ export function createAppLink(
           requestId: message.requestId,
           busy: queueBusy(),
         });
-      else await sendChats();
+      else {
+        const code = pairingCode();
+        if (code !== undefined) send({ type: "pairing", code });
+        await sendChats();
+      }
     },
   };
 }

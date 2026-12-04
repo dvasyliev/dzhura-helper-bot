@@ -8,12 +8,20 @@ function botToken(): string {
   return token;
 }
 
+function ownerIdFromEnv(): number | undefined {
+  const value = process.env.TELEGRAM_OWNER_ID;
+  if (!value) return undefined;
+  if (!/^[1-9]\d*$/.test(value))
+    throw new Error(
+      "TELEGRAM_OWNER_ID must be your Telegram user id, a positive whole number (or leave it empty to pair with /start <code>)",
+    );
+  return Number(value);
+}
+
 export const config = {
   botToken: botToken(),
   /** Unset: the owner is the one who sends the pairing code (see src/lib/telegram/bind-owner.ts). */
-  ownerId: process.env.TELEGRAM_OWNER_ID
-    ? Number(process.env.TELEGRAM_OWNER_ID)
-    : undefined,
+  ownerId: ownerIdFromEnv(),
   /** my.telegram.org app credentials for the local Bot API server (`npm start -- --local`). */
   telegramApiId: process.env.TELEGRAM_API_ID,
   telegramApiHash: process.env.TELEGRAM_API_HASH,

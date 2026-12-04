@@ -54,7 +54,7 @@ describe("chatsMessage", () => {
 });
 
 describe("createAppLink", () => {
-  async function linked() {
+  async function linked(pairingCode?: () => string | undefined) {
     const dir = await mkdtemp(path.join(tmpdir(), "app-link-"));
     const file = path.join(dir, "library.json");
     await writeFile(
@@ -62,7 +62,7 @@ describe("createAppLink", () => {
       JSON.stringify({ chatId: -1001, topics: { karaoke: topic(16) } }),
     );
     const send = vi.fn();
-    return { send, link: createAppLink(42, send, file) };
+    return { send, link: createAppLink(42, send, file, pairingCode) };
   }
 
   it("answers a queue question with whether the queue is busy", async () => {
@@ -86,6 +86,19 @@ describe("createAppLink", () => {
     synced("karaoke");
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
     expect(send).toHaveBeenLastCalledWith(chats);
+  });
+
+  it("re-sends the pairing code on a resend only while no owner is bound", async () => {
+    let code: string | undefined = "ABCD2345";
+    const { send, link } = await linked(() => code);
+    await link.handle({ type: "resend" });
+    expect(send).toHaveBeenCalledWith({ type: "pairing", code: "ABCD2345" });
+    send.mockClear();
+    code = undefined;
+    await link.handle({ type: "resend" });
+    expect(send).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "pairing" }),
+    );
   });
 
   it("with a broken library file still starts, listing only the bot, with a log line", async () => {
