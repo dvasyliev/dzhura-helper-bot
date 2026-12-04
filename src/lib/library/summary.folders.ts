@@ -8,7 +8,7 @@ import { VIDEO_INFO, type VideoInfo } from "../video/info.ts";
 
 /**
  * One folder per video, «Channel - Title» like the karaoke songs: meta.json (its VideoInfo and YouTube id),
- * transcript.txt, about.md, and brief.md, detailed.md once asked for.
+ * transcript.txt, about.md, and summary.md (summary.en.md) once asked for.
  */
 export const SUMMARY_DIR = "data/summary";
 /** The same for each sent recording, named after the title Claude gives it; the recording itself is «source.<ext>». */

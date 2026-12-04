@@ -15,13 +15,13 @@ function languageTag(language: string): string {
   return (code === "uk" ? "UA" : code).toUpperCase();
 }
 
-/** What is made, with its language in brackets: «Detailed Summary (UA)». */
+/** What is made, with its language in brackets: «Summary (UA)». */
 export function withLanguage(what: string, language?: string): string {
   return language ? `${what} (${languageTag(language)})` : what;
 }
 
 /**
- * «⏳ Processing: Detailed Summary (UA) - Title» as Telegram HTML. The title is left out in the library group, where the
+ * «⏳ Processing: Summary (UA) - Title» as Telegram HTML. The title is left out in the library group, where the
  * topic already names it; in the bot's chat it goes with `link` when there is one.
  */
 export function statusText(

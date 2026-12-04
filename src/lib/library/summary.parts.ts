@@ -48,6 +48,7 @@ export function partMarkdown(md: string, part: Part): string | undefined {
   });
   if (start === -1) return undefined;
   const body = sectionOf(lines, start, 2).join("\n").trim();
+  if (!body) return undefined;
   return `${title ? `${title}\n\n` : ""}${body}\n`;
 }
 
@@ -56,11 +57,20 @@ function splitLegacy(text: string) {
   const lines = text.split("\n");
   const title = lines.find((line) => /^# /.test(line));
   const levelAt = lines.findIndex((line) => /^## /.test(line));
-  const body = lines.slice(levelAt + 1);
+  const body =
+    levelAt === -1
+      ? lines.filter((line) => line !== title)
+      : lines.slice(levelAt + 1);
   const firstTopic = body.findIndex((line) => /^### /.test(line));
   const head = firstTopic === -1 ? body : body.slice(0, firstTopic);
-  const topics = firstTopic === -1 ? [] : body.slice(firstTopic);
-  const source = head.find((line) => line.trim() !== "");
+  const sourceAt = head.findIndex((line) => line.trim() !== "");
+  const source = sourceAt === -1 ? undefined : head[sourceAt];
+  // The prose between the source line and the first topic stays with the topics.
+  const intro = sourceAt === -1 ? [] : head.slice(sourceAt + 1);
+  const topics = [
+    ...intro,
+    ...(firstTopic === -1 ? [] : body.slice(firstTopic)),
+  ];
   return { title, source, topics };
 }
 
@@ -83,9 +93,8 @@ async function legacySummary(
   const blocks = [first?.title, first?.source].filter(
     (block): block is string => !!block,
   );
-  if (briefParts) {
-    blocks.push(`## ${headings.brief}`, briefParts.topics.join("\n").trim());
-  }
+  const briefText = briefParts?.topics.join("\n").trim();
+  if (briefText) blocks.push(`## ${headings.brief}`, briefText);
   if (detailedParts) {
     const topics = detailedParts.topics;
     const contentsAt = topics.findIndex((line) =>
@@ -102,7 +111,8 @@ async function legacySummary(
     if (contents.length > 0) {
       blocks.push(`## ${headings.contents}`, contents.join("\n").trim());
     }
-    blocks.push(`## ${headings.detailed}`, rest.join("\n").trim());
+    const detailedText = rest.join("\n").trim();
+    if (detailedText) blocks.push(`## ${headings.detailed}`, detailedText);
   }
   return `${blocks.join("\n\n")}\n`;
 }

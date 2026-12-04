@@ -1,23 +1,29 @@
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { stat, writeFile } from "node:fs/promises";
+import {} from "node:os";
 import { join } from "node:path";
 import { GrammyError } from "grammy";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  findVideo,
-  isMaking,
-  setMaking,
-  summaryItems,
-  syncSummaries,
-} from "../../lib/library/summary.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findVideo, isMaking, setMaking } from "../../lib/library/summary.ts";
 import { legacyFiles, SUMMARY } from "../../lib/library/summary.testing.ts";
 import { runClaude } from "../../lib/claude/claude.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { VOICES, voiceChapters } from "../../lib/tts/voice.ts";
 import { deliver } from "./deliver.ts";
-import { pressButton } from "../../lib/telegram/press.testing.ts";
-import { prepare } from "./transcript.ts";
+import {} from "../../lib/telegram/press.testing.ts";
+import {} from "./transcript.ts";
 import { summary } from "./index.ts";
+
+import {
+  answered,
+  folder,
+  keyboards,
+  KEYS,
+  press,
+  pressApi,
+  resetSlots,
+  runJob,
+  shownOf,
+} from "./index.testing.ts";
 
 vi.mock("../../lib/telegram/owner.ts", () => ({ ownerId: () => 7 }));
 vi.mock("../../lib/library/summary.ts", async (original) => {
@@ -69,6 +75,8 @@ vi.mock("../../lib/video/info.ts", async (original) => ({
   ),
 }));
 
+beforeEach(resetSlots);
+
 describe("summary.actions", () => {
   it("offers the summary of a video that is not music, started at once", async () => {
     const actions = await summary.actions?.({
@@ -94,94 +102,6 @@ describe("summary.actions", () => {
   });
 });
 
-/** The owner presses a button under the card (message 9) in the library group. */
-function pressApi() {
-  return {
-    answerCallbackQuery: vi.fn(async () => true),
-    editMessageReplyMarkup: vi.fn(async () => true),
-    editMessageText: vi.fn(async () => true),
-    deleteMessage: vi.fn(async () => true),
-    sendMessage: vi.fn(async () => ({ message_id: 5 })),
-    sendDocument: vi.fn(async () => ({})),
-    sendAudio: vi.fn(async () => ({})),
-  };
-}
-
-/** The texts the owner was answered with. */
-const answered = (api: ReturnType<typeof pressApi>) =>
-  (
-    api.answerCallbackQuery.mock.calls as unknown as [
-      string,
-      { text?: string }?,
-    ][]
-  ).map(([, options]) => options?.text);
-
-/** The texts of each keyboard put in place of the card's buttons. */
-const keyboards = (api: ReturnType<typeof pressApi>) =>
-  (
-    api.editMessageReplyMarkup.mock.calls as unknown as [
-      number,
-      number,
-      { reply_markup: { inline_keyboard: { text: string }[][] } },
-    ][]
-  ).map(([, , options]) =>
-    options.reply_markup.inline_keyboard.map((row) => row.map((b) => b.text)),
-  );
-
-/** Presses `data`; returns the texts of each keyboard put in place of the card's buttons. */
-async function press(data: string, api = pressApi()) {
-  await pressButton(summary.composer!, api, data, { text: "📝 Lecture" });
-  return keyboards(api);
-}
-
-/** A video's folder holding `files` (summary files get the three-part text) and showing `shown`; the chat gets what the topic would show. */
-async function folder(files: string[], shown?: object, language?: string) {
-  const root = await mkdtemp(join(tmpdir(), "summary-"));
-  const dir = join(root, "Lecture");
-  await mkdir(dir);
-  const info = {
-    id: "lecture0000",
-    title: "L",
-    categories: [],
-    chapters: [],
-    language,
-  };
-  await writeFile(join(dir, "meta.json"), JSON.stringify(info));
-  await writeFile(join(dir, "about.md"), "Про що.\n");
-  for (const file of files)
-    await writeFile(join(dir, file), file.endsWith(".md") ? SUMMARY : "x");
-  if (shown) await writeFile(join(dir, "shown.json"), JSON.stringify(shown));
-  vi.mocked(findVideo).mockResolvedValue({ dir, info });
-  vi.mocked(syncSummaries).mockResolvedValue(undefined);
-  vi.mocked(prepare).mockResolvedValue({ dir, info, transcript: "[0:00] hi" });
-  const lib = await vi.importActual<
-    typeof import("../../lib/library/summary.ts")
-  >("../../lib/library/summary.ts");
-  vi.mocked(summaryItems).mockImplementation((_root, link) =>
-    lib.summaryItems(root, link),
-  );
-  return dir;
-}
-const shownOf = async (dir: string) =>
-  JSON.parse(await readFile(join(dir, "shown.json"), "utf8")) as unknown;
-
-/** Runs the job the last press queued, as the queue does: a failure goes to its handler. */
-async function runJob() {
-  const [, , job, failed] = vi.mocked(startJob).mock.lastCall!;
-  await job().catch(failed);
-}
-
-const KEYS = [
-  "lecture0000/summary",
-  "lecture0000/audio-brief",
-  "lecture0000/audio-detailed",
-];
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  for (const key of KEYS) setMaking(key, false);
-});
-
 describe("the card's menus", () => {
   it("opens the audio menu in the shown language, and none before a summary", async () => {
     await folder(["summary.en.md"], { language: "en" }, "en");
@@ -200,6 +120,8 @@ describe("the card's menus", () => {
       [["📝 Summary", "📝 EN", "🎧 Audio"]],
     ]);
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   /** Presses Back while Telegram refuses the buttons switch with `description`; returns the console.error spy. */
   async function pressBackRefused(description: string) {
@@ -221,13 +143,19 @@ describe("the card's menus", () => {
   it("stays quiet when Telegram says the buttons are already as asked", async () => {
     const log = await pressBackRefused("Bad Request: message is not modified");
     expect(log).not.toHaveBeenCalled();
-    log.mockRestore();
   });
 
   it("still logs any other failure of the buttons switch", async () => {
     const log = await pressBackRefused("Bad Request: chat not found");
     expect(log).toHaveBeenCalledOnce();
-    log.mockRestore();
+  });
+
+  it("shows ⏳ on Back while a job of the video runs", async () => {
+    await folder(["summary.md"], { language: "uk" });
+    setMaking("lecture0000/audio-brief", true);
+    expect(await press("summary:back:lecture0000")).toEqual([
+      [["⏳ Summary", "🎧 Audio"]],
+    ]);
   });
 
   it("opens the menu of a recording, whose id is Telegram's file id", async () => {

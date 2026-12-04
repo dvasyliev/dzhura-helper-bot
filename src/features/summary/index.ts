@@ -47,6 +47,7 @@ import { deliver, deliverLater, type Delivered } from "./deliver.ts";
 import { status } from "./status.ts";
 import { speak } from "./voice.ts";
 import { AUDIO_DESCRIPTION, DESCRIPTION, write } from "./write.ts";
+import { isHarmless, replaceButton } from "../../lib/telegram/buttons.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const composer = new Composer<Context>();
@@ -81,7 +82,8 @@ composer.callbackQuery(new RegExp(`^summary:audio:${ID}$`), async (ctx) => {
 
 composer.callbackQuery(new RegExp(`^summary:back:${ID}$`), async (ctx) => {
   await ctx.answerCallbackQuery();
-  await markCard(ctx.api, cardOf(ctx, "summary"), ctx.match[1]!, false);
+  const id = ctx.match[1]!;
+  await markCard(ctx.api, cardOf(ctx, "summary"), id, busy(id));
 });
 
 // The card's «⏳» button: still working, or finished and the buttons go back to normal.
@@ -109,9 +111,38 @@ composer.callbackQuery(
 );
 
 // From the link's card: the description.
+const describing = new Set<string>();
+
 composer.callbackQuery(new RegExp(`^summary:${ID}$`), async (ctx) => {
-  await ctx.answerCallbackQuery();
-  await describe(ctx.api, ctx.match[1]!);
+  const id = ctx.match[1]!;
+  if (describing.has(id))
+    return ctx.answerCallbackQuery("Already working on it");
+  describing.add(id);
+  const message = ctx.callbackQuery.message;
+  const rows = message?.reply_markup?.inline_keyboard;
+  const release = async () => {
+    describing.delete(id);
+    if (message && rows)
+      await ctx.api
+        .editMessageReplyMarkup(message.chat.id, message.message_id, {
+          reply_markup: { inline_keyboard: rows },
+        })
+        .catch((error: unknown) => {
+          if (!isHarmless(error))
+            console.error("Restoring the summary button failed:", error);
+        });
+  };
+  try {
+    await ctx.answerCallbackQuery();
+    await replaceButton(ctx, `summary:${id}`, {
+      text: "⏳ Summary",
+      callback_data: `summary:${id}`,
+    });
+    await describe(ctx.api, id, release);
+  } catch (error) {
+    await release();
+    throw error;
+  }
 });
 
 // Buttons of earlier layouts, still under old messages in the chat.
@@ -163,17 +194,23 @@ async function run(
       if (jobSignal()?.aborted) await undo(); // the queue says it stopped
       throw error;
     });
-  startJob(api, jobName(failing.what, failing.title), job, failed);
+  startJob(api, jobName(failing.what, failing.title), job, failed, undo);
 }
 
 /**
  * Describes video or recording `id` (its card), unless it is described already: then the card is delivered again. A
  * recording's folder (see audio_summary) is made before.
  */
-export async function describe(api: Api, id: string): Promise<void> {
+export async function describe(
+  api: Api,
+  id: string,
+  release: () => Promise<void> = async () => {},
+): Promise<void> {
   const found = await findVideo(id);
-  if (found && (await statOrUndefined(path.join(found.dir, ABOUT_MD))))
+  if (found && (await statOrUndefined(path.join(found.dir, ABOUT_MD)))) {
+    await release();
     return deliverLater(api, id, ["about"]);
+  }
   const audio = found?.info.source === "audio";
   await run(
     api,
@@ -183,9 +220,10 @@ export async function describe(api: Api, id: string): Promise<void> {
         await write(api, id, "about", "uk", line);
       } finally {
         await line.done();
+        await release();
       }
     },
-    undefined,
+    release,
     audio
       ? { what: AUDIO_DESCRIPTION, title: found.info.title }
       : { what: DESCRIPTION },
@@ -272,13 +310,21 @@ async function show(
   const keys = [`${id}/summary`, ...PARTS.map((part) => `${id}/audio-${part}`)];
   // The slots and the button show ⏳ from the press on, also while the job waits in the queue.
   if (!written) setMaking(keys[0]!, true, summaryName(language));
+  // A written summary shows (and is delivered) now, not when the job leaves the queue.
+  if (written) {
+    await showSummary(dir, next);
+    if (target.language)
+      deliverLater(api, id, [
+        "summary",
+        ...audible.map((part) => `audio-${part}` as const),
+      ]);
+  }
   // The audio slots are busy only when a voice will voice them.
   for (const part of toVoice ? (written ? todo : PARTS) : [])
     setMaking(`${id}/audio-${part}`, true, partName(part, language, "Audio"));
   await markCard(api, card, id, true);
   let produced = false;
   const work = async () => {
-    if (written) await showSummary(dir, next);
     const synced = await syncSummaries(api).catch(console.error);
     const line = await status(
       api,

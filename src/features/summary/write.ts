@@ -11,7 +11,7 @@ import {
   showSummary,
   summaryName,
 } from "../../lib/library/summary.ts";
-import { summaryFile } from "../../lib/library/summary.parts.ts";
+import { partMarkdown, summaryFile } from "../../lib/library/summary.parts.ts";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import { deliver } from "./deliver.ts";
 import { proofread } from "./proofread.ts";
@@ -62,6 +62,8 @@ export async function write(
     let reply = await writeLevel(what, info, transcript, run, language);
     // Misheard names and terms are fixed before the text is published or voiced.
     reply = await proofread(info, transcript, reply, run);
+    if (what === "summary" && partMarkdown(reply, "brief") === undefined)
+      throw new Error("Claude's summary has no «Коротко» section");
     if (audio && what === "about") {
       // The recording is titled from what it says; its folder takes the title.
       const split = splitTitle(reply);

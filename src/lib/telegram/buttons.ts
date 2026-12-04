@@ -1,7 +1,7 @@
 import { GrammyError, type Context } from "grammy";
 import type { InlineKeyboardButton } from "grammy/types";
 
-/** Telegram's answers that mean «nothing left to remove»: the buttons are already gone or the message is. */
+/** Telegram's answers that mean «nothing is left to change»: the buttons are already so, or the message is gone. */
 const HARMLESS = ["message is not modified", "message to edit not found"];
 
 /** Whether `error` is one of Telegram's «nothing left to change» answers (see HARMLESS). */

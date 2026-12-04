@@ -34,7 +34,7 @@ Rules:
 
 - «Коротко»: only the main ideas, the claims, conclusions and advice worth remembering, as `###` topics of `-` bullets. Group them by theme, not by their order in the video. Make as many topics as the video really has. No examples, stories, details or arguments behind the claims: those belong to «Детально», so «Коротко» repeats none of its unfolding.
 - «Зміст»: one `- [m:ss] Topic` line for each topic of «Детально», in the same order.
-- «Детально»: topics follow the video's order; when `<video>` has chapters, follow them. Cover every idea said in the video, each in its own bullet of 2–5 sentences. Keep every number, name, date, step, command, tool, book and piece of advice it mentions.
+- «Детально»: topics follow the video's order; when `<video>` has chapters, follow them. Make as many topics as the video has. Cover every idea said in the video, each in its own bullet of 2–5 sentences. Keep every number, name, date, step, command, tool, book and piece of advice it mentions.
 - Each topic heading of «Детально» and each of its bullets starts or ends with the time where it is said, copied from the transcript line where it begins, in square brackets: `[12:30]`, `[1:02:05]`. «Коротко» has no times.
 - State each idea itself (not «автор розповідає про…»). Do not repeat an idea in two topics of the same section.
 - Skip ads, sponsor segments, greetings and requests to subscribe.

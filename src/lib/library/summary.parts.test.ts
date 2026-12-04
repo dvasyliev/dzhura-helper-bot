@@ -1,7 +1,14 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   migrateLegacyFiles,
   PARTS,
@@ -60,6 +67,15 @@ describe("partMarkdown", () => {
     ).toBeUndefined();
   });
 
+  it("is undefined for an empty section", () => {
+    expect(
+      partMarkdown("# T\n\n## Коротко\n\n- а\n\n## Детально\n", "detailed"),
+    ).toBeUndefined();
+    expect(
+      partMarkdown("# T\n\n## Детально\n\n## Зміст\n\n- x\n", "detailed"),
+    ).toBeUndefined();
+  });
+
   it("reads English headings", () => {
     const en = "# T\n\n## Brief\n\n- a\n\n## Detailed\n\n### x\n";
     expect(partMarkdown(en, "brief")).toContain("- a");
@@ -113,5 +129,41 @@ describe("migrateLegacyFiles", () => {
     await write("summary.md", "mine");
     await migrateLegacyFiles(dir);
     expect(await readFile(summaryFile(dir, "uk"), "utf8")).toBe("mine");
+  });
+
+  it("leaves no empty brief section for an old brief without topics", async () => {
+    await write("brief.md", `# T\n\n## Стисло\n\n${SOURCE}\n`);
+    await migrateLegacyFiles(dir);
+    const md = await readFile(summaryFile(dir, "uk"), "utf8");
+    expect(md).not.toContain("## Коротко");
+    expect(partMarkdown(md, "brief")).toBeUndefined();
+  });
+
+  it("keeps the prose before the first topic of an old brief", async () => {
+    await write(
+      "brief.md",
+      `# T\n\n## Стисло\n\n${SOURCE}\n\nВступ.\n\n### Тема\n\n- а\n`,
+    );
+    await migrateLegacyFiles(dir);
+    const md = await readFile(summaryFile(dir, "uk"), "utf8");
+    expect(partMarkdown(md, "brief")).toContain("Вступ.");
+  });
+
+  it("reads a hand-made file with no level heading, its title is not the source", async () => {
+    await write("brief.md", "# T\n\n### Тема\n\n- а\n");
+    await migrateLegacyFiles(dir);
+    const md = await readFile(summaryFile(dir, "uk"), "utf8");
+    expect(md).toBe("# T\n\n## Коротко\n\n### Тема\n\n- а\n");
+  });
+
+  it("logs a file it cannot migrate and does not throw", async () => {
+    await mkdir(path.join(dir, "brief.md"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await migrateLegacyFiles(dir);
+      expect(log).toHaveBeenCalledOnce();
+    } finally {
+      log.mockRestore();
+    }
   });
 });
