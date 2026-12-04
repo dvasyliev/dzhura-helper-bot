@@ -13,6 +13,7 @@ import { setOwnerId } from "./lib/telegram/owner.ts";
 import { createAppLink } from "./lib/app-link/index.ts";
 import { parentLink } from "./lib/app-link/ipc.ts";
 import { createBot } from "./bot.ts";
+import { haltQueue } from "./lib/jobs/jobs.ts";
 import { killPython } from "./lib/python/python.ts";
 import { missingTools } from "./lib/tools/tools.ts";
 import { syncKaraoke } from "./lib/library/karaoke.ts";
@@ -72,6 +73,7 @@ let stopWatching: (() => void) | undefined;
 const stop = async () => {
   stopped = true; // a stop during startup keeps the bot from starting after it
   stopWatching?.();
+  haltQueue(); // before the kill: a job ending with its script must not start the next one
   await bot.stop();
   killPython();
   server?.stop();

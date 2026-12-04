@@ -43,6 +43,8 @@ type Job = {
 let nextId = 1;
 let running: Job | undefined;
 const waiting: Job[] = [];
+/** Set when the bot stops: no job starts after it. */
+let halted = false;
 
 /** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st. */
 function ordinal(n: number): string {
@@ -97,7 +99,7 @@ function movePlaces(from: number): void {
 
 /** Starts the first waiting job, if any, and runs the next one after it ends, however it ends. */
 function runNext(): void {
-  const job = waiting.shift();
+  const job = halted ? undefined : waiting.shift();
   running = job;
   if (!job) return;
   changeMessage(job, "deleting", (chatId, messageId) =>
@@ -139,6 +141,7 @@ export function startJob(
   onError: (error: unknown) => Promise<unknown>,
   onCancel?: () => Promise<unknown>,
 ): void {
+  if (halted) return;
   const queued: Job = {
     id: nextId++,
     name,
@@ -166,6 +169,15 @@ export function startJob(
         error,
       ),
   );
+}
+
+/**
+ * For when the bot stops: the waiting jobs are dropped and no job starts any more, so the one that ends when its
+ * script is killed does not make the next one spawn a script nobody kills.
+ */
+export function haltQueue(): void {
+  halted = true;
+  waiting.length = 0;
 }
 
 /** True while a job runs or waits. */
