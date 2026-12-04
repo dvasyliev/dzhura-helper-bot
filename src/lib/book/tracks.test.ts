@@ -206,8 +206,11 @@ describe("skipped back matter and URLs", () => {
     ];
     const a = chapters(book(withContents) as never, true);
     const without = chapters(book(body) as never, true);
-    expect(a).toHaveLength(without.length);
-    expect(a.map((c) => c.name)).toEqual(without.map((c) => c.name));
+    expect(a).toHaveLength(without.length + 1);
+    expect(a.slice(0, without.length).map((c) => c.name)).toEqual(
+      without.map((c) => c.name),
+    );
+    expect(a.at(-1)).toMatchObject({ title: "Зміст", skipped: true });
     expect(a[0]!.skipped).toBe(false);
     expect(a[0]!.text).not.toContain("зміст-текст");
   });
@@ -255,11 +258,12 @@ describe("numbering does not depend on skipping", () => {
     ];
     const withToc = [base[0]!, sec("Зміст", 100), ...base.slice(1)];
     const renamed = [base[0]!, sec("Інше", 100), ...base.slice(1)];
-    expect(names(withToc)).toEqual(names(renamed));
+    expect(names(withToc).slice(0, 3)).toEqual(names(renamed));
     const all = chapters({ chapters: withToc } as never, true);
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength(4);
     expect(all[0]!.skipped).toBe(false);
     expect(all[0]!.text).not.toContain("Зміст");
+    expect(all[3]).toMatchObject({ skipped: true, title: "Зміст", index: 3 });
   });
 
   it("joins a short voiced track after a skipped one, keeping the old name", () => {
@@ -274,13 +278,14 @@ describe("numbering does not depend on skipping", () => {
     expect(
       names(skippedFirst)
         .map(([, n]) => n)
-        .slice(1),
+        .slice(1, 2),
     ).toEqual(
       names(plain)
         .map(([, n]) => n)
         .slice(1),
     );
-    expect(all).toHaveLength(2);
+    expect(all).toHaveLength(3);
+    expect(all[2]).toMatchObject({ skipped: true, title: "Зміст" });
     expect(all[0]!.title).toBe("Зміст");
     expect(all[0]!.name).toBe(
       chapters({ chapters: plain } as never, true)[0]!.name.replace(
@@ -300,7 +305,8 @@ describe("numbering does not depend on skipping", () => {
       sec("Подяки", 100),
     ];
     const all = chapters({ chapters: b } as never, true);
-    expect(all).toHaveLength(2);
+    expect(all).toHaveLength(3);
+    expect(all[2]).toMatchObject({ skipped: true, title: "Примітки" });
     expect(all[1]!.skipped).toBe(false);
     expect(all[1]!.title).toBe("Примітки");
     expect(all[1]!.text).toContain("Подяки");
@@ -313,7 +319,67 @@ describe("numbering does not depend on skipping", () => {
     expect(stripUrls("awww.x і http://")).toBe("awww.x і http://");
   });
 
+  it("leaves no leading space when a URL starts a line", () => {
+    expect(stripUrls("https://a.b дивіться далі")).toBe("дивіться далі");
+  });
+
   it("collapses spaces only where a URL was removed", () => {
     expect(stripUrls("а  б\nв https://a.b  г")).toBe("а  б\nв г");
+  });
+});
+
+describe("skipped parts inside a voiced track get an extra track", () => {
+  const sec = (title: string, size: number) => ({
+    title,
+    text: "а".repeat(size),
+  });
+
+  it("keeps the epilogue voiced and the notes as an extra skipped track after the last one", () => {
+    const book = [
+      sec("Розділ 1", 5000),
+      sec("Розділ 2", 5000),
+      sec("Епілог", 3000),
+      sec("Примітки", 20000),
+    ];
+    const all = chapters({ chapters: book } as never, true);
+    expect(all.map((c) => [c.index, c.title, c.skipped])).toEqual([
+      [0, "Розділ 1", false],
+      [1, "Розділ 2", false],
+      [2, "Епілог", false],
+      [3, "Примітки", true],
+    ]);
+    expect(all[3]!.text).toContain("а".repeat(20000));
+    expect(all[2]!.text).not.toContain("Примітки");
+  });
+
+  it("does not change the index or name of the original tracks", () => {
+    const base = [
+      sec("Розділ 1", 5000),
+      sec("Розділ 2", 5000),
+      sec("Епілог", 3000),
+    ];
+    const withNotes = [...base, sec("Примітки", 20000)];
+    const names = (b: typeof base) =>
+      chapters({ chapters: b } as never, true).map((c) => [c.index, c.name]);
+    expect(names(withNotes).slice(0, 3)).toEqual(names(base));
+    expect(chapters({ chapters: withNotes } as never)).toHaveLength(3);
+  });
+
+  it("makes a flat book's short contents and notes skipped tracks too", () => {
+    const book = [
+      sec("Зміст", 200),
+      sec("Один", 3000),
+      sec("Два", 3000),
+      sec("Примітки", 500),
+    ];
+    const all = chapters({ chapters: book } as never, true);
+    expect(all.filter((c) => c.skipped).map((c) => c.title)).toEqual([
+      "Зміст",
+      "Примітки",
+    ]);
+    const voiced = chapters({ chapters: book } as never);
+    expect(voiced.map((c) => c.index)).toEqual([0]);
+    expect(voiced[0]!.text).not.toContain("Примітки");
+    expect(voiced[0]!.name).toBe(all[0]!.name);
   });
 });

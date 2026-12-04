@@ -58,7 +58,7 @@ const isSkippedTitle = (title: string) => SKIPPED_TITLE.test(title.trim());
 export function groupChapters(chapters: Section[]): Section[] {
   const { top, nested } = topLevel(chapters);
   const firstTop = top.indexOf(true);
-  if (firstTop < 0) return joinShort(chapters);
+  if (firstTop < 0) return finishTracks(joinShort(chapters));
 
   const tracks: Part[][] = [];
   let inBackMatter = false;
@@ -78,7 +78,7 @@ export function groupChapters(chapters: Section[]): Section[] {
     if (last && !starts) last.push(part);
     else tracks.push([part]);
   });
-  return joinTiny(tracks).map(finishTrack);
+  return finishTracks(joinTiny(tracks));
 }
 
 type Part = { chapter: Section; skipped: boolean };
@@ -111,6 +111,35 @@ function joinTiny(tracks: Part[][]): Part[][] {
 }
 
 /**
+ * The finished tracks, then one extra skipped track for each run of skipped parts that sits inside a voiced track
+ * (an epilogue followed by notes), so the card's button can still voice it. The extra ones come last: the index and
+ * name of every other track stay what they were.
+ */
+function finishTracks(tracks: Part[][]): Section[] {
+  return [...tracks.map(finishTrack), ...tracks.flatMap(droppedRuns)];
+}
+
+/** The runs of skipped parts that finishTrack leaves out of a track that has voiced parts. */
+function droppedRuns(parts: Part[]): Section[] {
+  if (parts.every((p) => p.skipped)) return [];
+  const runs: Part[][] = [];
+  parts.forEach((part, i) => {
+    if (!part.skipped) return;
+    if (parts[i - 1]?.skipped) runs.at(-1)!.push(part);
+    else runs.push([part]);
+  });
+  return runs.map((run) => {
+    const track: Section = {
+      title: run[0]!.chapter.title,
+      text: withTitle(run[0]!.chapter),
+      skipped: true,
+    };
+    for (const { chapter } of run.slice(1)) append(track, chapter);
+    return track;
+  });
+}
+
+/**
  * The track is named after its first part. Its text is its voiced parts; one made only of skipped parts keeps all
  * its text and is marked skipped.
  */
@@ -128,15 +157,24 @@ function finishTrack(parts: Part[]): Section {
 }
 
 /** Short chapters joined up to TRACK_CHARS; a longer chapter is a track of its own. */
-function joinShort(chapters: Section[]): Section[] {
-  const tracks: Section[] = [];
+function joinShort(chapters: Section[]): Part[][] {
+  const tracks: { parts: Part[]; whole: Section }[] = [];
   for (const chapter of chapters) {
+    const part = { chapter, skipped: isSkippedTitle(chapter.title) };
     const last = tracks.at(-1);
-    if (last && last.text.length + 1 + withTitle(chapter).length <= TRACK_CHARS)
-      append(last, chapter);
-    else tracks.push({ title: chapter.title, text: chapter.text });
+    if (
+      last &&
+      last.whole.text.length + 1 + withTitle(chapter).length <= TRACK_CHARS
+    ) {
+      append(last.whole, chapter);
+      last.parts.push(part);
+    } else
+      tracks.push({
+        parts: [part],
+        whole: { title: chapter.title, text: chapter.text },
+      });
   }
-  return tracks;
+  return tracks.map((t) => t.parts);
 }
 
 /** Which chapters are top-level: the highest level when levels differ, else the ones whose titles say so. */
@@ -203,7 +241,7 @@ export function stripUrls(text: string): string {
     .flatMap((line) => {
       const cleaned = line.replace(url, "");
       if (cleaned === line) return [line];
-      const tidy = cleaned.replace(/ {2,}/g, " ");
+      const tidy = cleaned.replace(/ {2,}/g, " ").replace(/^ +/, "");
       return tidy.replace(/^[.,;:!?)»”" ]+$/u, "").trim() ? [tidy] : [];
     })
     .join("\n");

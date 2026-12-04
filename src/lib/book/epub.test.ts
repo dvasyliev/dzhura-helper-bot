@@ -215,6 +215,24 @@ describe("parseEpub", () => {
     expect(book.chapters.map((c) => c.level)).toEqual([undefined, undefined]);
   });
 
+  it("gives a short last titled section its own level", async () => {
+    const book = await parseEpub(
+      await buildEpub({
+        items: ["a", "b", "c"].map((id) => ({
+          id,
+          href: `${id}.xhtml`,
+          body: id === "c" ? "<p>Кінець</p>" : `<p>${LONG}</p>`,
+        })),
+        navList: `<li><a href="a.xhtml">One</a><ol><li><a href="b.xhtml">One A</a></li></ol></li><li><a href="c.xhtml">Післямова</a></li>`,
+      }),
+    );
+    expect(book.chapters.map((c) => [c.title, c.level])).toEqual([
+      ["One", 1],
+      ["One A", 2],
+      ["Післямова", 1],
+    ]);
+  });
+
   it("skips near-empty items such as the cover", async () => {
     const book = await parseEpub(
       await buildEpub({
@@ -306,6 +324,25 @@ describe("parseEpub", () => {
     expect(
       book.chapters[0].text.startsWith(
         "Слово далі.\nЦе коментар. Далі.\nплоща 5 км2\n",
+      ),
+    ).toBe(true);
+  });
+
+  it("drops noteref links around a sup, a bare noteref sup and a number after italics", async () => {
+    const book = await parseEpub(
+      await buildEpub({
+        items: [
+          {
+            id: "a",
+            href: "a.xhtml",
+            body: `<p>Слово<a epub:type="noteref" href="#n1"><sup>1</sup></a> далі.</p><p>Ще<sup epub:type="noteref">2</sup> одне.</p><p>Це <i>курсив</i><sup>3</sup> тут.</p><p>${LONG}</p>`,
+          },
+        ],
+      }),
+    );
+    expect(
+      book.chapters[0].text.startsWith(
+        "Слово далі.\nЩе одне.\nЦе курсив тут.\n",
       ),
     ).toBe(true);
   });
