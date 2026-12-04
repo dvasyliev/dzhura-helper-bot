@@ -164,7 +164,20 @@ export const summary: Feature = {
     return {
       buttons: [{ text: "📝 Summary", data: `summary:${input.id}` }],
       ask: async (ctx) => {
-        await describe(ctx.api, input.id);
+        if (describing.has(input.id)) {
+          await ctx.reply("Already working on it");
+          return;
+        }
+        describing.add(input.id);
+        const release = async () => {
+          describing.delete(input.id);
+        };
+        try {
+          await describe(ctx.api, input.id, release);
+        } catch (error) {
+          await release();
+          throw error;
+        }
       },
     };
   },

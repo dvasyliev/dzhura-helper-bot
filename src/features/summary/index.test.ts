@@ -1,5 +1,4 @@
 import { stat, writeFile } from "node:fs/promises";
-import {} from "node:os";
 import { join } from "node:path";
 import { GrammyError } from "grammy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,8 +8,6 @@ import { runClaude } from "../../lib/claude/claude.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { VOICES, voiceChapters } from "../../lib/tts/voice.ts";
 import { deliver } from "./deliver.ts";
-import {} from "../../lib/telegram/press.testing.ts";
-import {} from "./transcript.ts";
 import { summary } from "./index.ts";
 
 import {

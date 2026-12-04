@@ -1,16 +1,11 @@
 import { stat, writeFile } from "node:fs/promises";
-import {} from "node:os";
 import { join } from "node:path";
-import {} from "grammy";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { findVideo, isMaking } from "../../lib/library/summary.ts";
 import { SUMMARY } from "../../lib/library/summary.testing.ts";
 import { runClaude } from "../../lib/claude/claude.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
-import {} from "../../lib/tts/voice.ts";
-import {} from "./deliver.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
-import {} from "./transcript.ts";
 import { summary } from "./index.ts";
 
 import {
@@ -135,6 +130,27 @@ describe("the description button", () => {
     const third = pressApi();
     await pressCard(third);
     expect(startJob).toHaveBeenCalledTimes(2);
+    await vi.mocked(startJob).mock.lastCall![4]!();
+  });
+});
+
+describe("a resent link", () => {
+  it("starts one description job when the same link is sent twice at once", async () => {
+    vi.mocked(findVideo).mockResolvedValue(undefined);
+    const actions = await summary.actions?.({
+      kind: "youtube",
+      id: "lecture0000",
+    });
+    const send = () => {
+      const reply = vi.fn(async () => ({}));
+      const ctx = { api: pressApi(), reply } as never;
+      return { reply, run: actions!.ask!(ctx) };
+    };
+    const first = send();
+    const second = send();
+    await Promise.all([first.run, second.run]);
+    expect(startJob).toHaveBeenCalledTimes(1);
+    expect(second.reply).toHaveBeenCalledWith("Already working on it");
     await vi.mocked(startJob).mock.lastCall![4]!();
   });
 });
