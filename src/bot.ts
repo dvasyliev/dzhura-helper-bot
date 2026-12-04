@@ -110,14 +110,18 @@ async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
 }
 
 async function open(ctx: Context, item: MenuItem, missing: ReadonlySet<Tool>) {
-  const tools = item.features.flatMap((f) => missingFor(f.needs, missing));
+  const tools = [
+    ...new Map(
+      item.features
+        .flatMap((f) => missingFor(f.needs, missing))
+        .map((t) => [t.tool, t]),
+    ).values(),
+  ];
   if (tools.length)
     await ctx.reply(
       [
         `⚠️ ${bold("Not installed on the Mac")}, so this may fail:`,
-        ...[...new Set(tools)].map(
-          (t) => `• ${t.tool}: ${code(escape(t.install))}`,
-        ),
+        ...tools.map((t) => `• ${t.tool}: ${code(escape(t.install))}`),
         "Install, then restart the bot.",
       ].join("\n"),
       HTML,

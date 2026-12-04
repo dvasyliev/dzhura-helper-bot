@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(
   () => [] as { method: string; payload: Record<string, unknown> }[],
@@ -47,6 +47,8 @@ vi.mock("./card.ts", async (importOriginal) => ({
 }));
 
 const { createBot } = await import("./bot.ts");
+const { audiobook } = await import("./features/audiobook/index.ts");
+const { translate } = await import("./features/translate/index.ts");
 const { setOwnerId } = await import("./lib/telegram/owner.ts");
 
 describe("a card", () => {
@@ -79,29 +81,60 @@ function update(id: number, extra: Record<string, unknown>) {
   } as never;
 }
 
+function press(data: string) {
+  return update(2, {
+    callback_query: {
+      id: "c",
+      chat_instance: "x",
+      from: { id: 7, is_bot: false, first_name: "O" },
+      data,
+      message: {
+        message_id: 5,
+        date: 0,
+        chat: { id: 7, type: "private", first_name: "O" },
+      },
+    },
+  });
+}
+
 describe("the menu", () => {
-  it("answers a menu button with its hint, and never says «not ready»", async () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("answers a menu button with its hint and the unfinished lists, and never says «not ready»", async () => {
     setOwnerId(7);
     sent.length = 0;
+    const lists = [
+      vi.spyOn(audiobook, "open").mockResolvedValue(undefined),
+      vi.spyOn(translate, "open").mockResolvedValue(undefined),
+    ];
     const bot = createBot("1:test", new Set());
-    await bot.handleUpdate(
-      update(2, {
-        callback_query: {
-          id: "c",
-          chat_instance: "x",
-          from: { id: 7, is_bot: false, first_name: "O" },
-          data: "menu:books",
-          message: {
-            message_id: 5,
-            date: 0,
-            chat: { id: 7, type: "private", first_name: "O" },
-          },
-        },
-      }),
-    );
+    await bot.handleUpdate(press("menu:books"));
     const texts = sent.map((s) => String(s.payload["text"]));
     expect(texts.some((t) => t.includes("EPUB or PDF"))).toBe(true);
     expect(texts.join("\n")).not.toContain("isn't ready yet");
+    for (const list of lists) expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("lists a missing program once, even when two features of the item need it", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const bot = createBot("1:test", new Set(["claude", "ffmpeg"]));
+    await bot.handleUpdate(press("menu:summary"));
+    const warning = String(
+      sent.find((s) => s.method === "sendMessage")?.payload["text"],
+    );
+    expect(warning).toContain("Not installed on the Mac");
+    expect(warning.match(/• claude:/g)).toHaveLength(1);
+    expect(warning.match(/• ffmpeg:/g)).toHaveLength(1);
+  });
+
+  it("answers the button even for an unknown item", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const bot = createBot("1:test", new Set());
+    await bot.handleUpdate(press("menu:nope"));
+    expect(sent.map((s) => s.method)).toContain("answerCallbackQuery");
+    expect(sent.map((s) => s.method)).not.toContain("sendMessage");
   });
 
   it("no longer has a command per feature", async () => {
