@@ -10,6 +10,8 @@ type DzhuraState = {
   open?: string;
   /** The latest state of the bot process, as main reports it. */
   process?: ProcessEvent;
+  /** The code to send the bot while no owner is bound. */
+  pairingCode?: string;
   apply(e: WindowEvent): void;
 };
 
@@ -20,6 +22,8 @@ export const useDzhura = create<DzhuraState>()((set) => ({
     set(
       e.type === "process"
         ? { process: e }
-        : { entries: e.entries, open: e.open },
+        : e.type === "pairing"
+          ? { pairingCode: e.code }
+          : { entries: e.entries, open: e.open },
     ),
 }));

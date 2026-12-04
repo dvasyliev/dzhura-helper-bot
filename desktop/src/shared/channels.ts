@@ -4,4 +4,6 @@ export const CHANNELS = {
   select: "app:select",
   restart: "app:restart",
   ready: "app:ready",
+  tokenStatus: "token:status",
+  tokenSave: "token:save",
 } as const;

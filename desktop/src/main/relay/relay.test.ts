@@ -1,9 +1,11 @@
 import { EventEmitter } from "node:events";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WindowEvent } from "../../shared/types";
 
 // The real module is Electron itself, which only runs inside Electron.
-const electron = vi.hoisted(() => ({ ipcMain: { on: vi.fn() } }));
+const electron = vi.hoisted(() => ({
+  ipcMain: { on: vi.fn(), handle: vi.fn() },
+}));
 vi.mock("electron", () => electron);
 vi.mock("../queue", () => ({ restartBot: vi.fn() }));
 
@@ -27,13 +29,24 @@ function setup() {
     update: vi.fn(),
     select: vi.fn(),
   };
-  wireRelay(sidebar as never, bot as never, chats);
+  const token = {
+    stored: vi.fn(async () => false),
+    save: vi.fn(async () => {}),
+  };
+  wireRelay(sidebar as never, bot as never, chats, token);
   const handler = (channel: string): Handler => {
     const call = electron.ipcMain.on.mock.calls.find((c) => c[0] === channel);
     if (!call) throw new Error(`no handler for ${channel}`);
     return call[1] as Handler;
   };
-  return { sidebar, bot, chats, mainFrame, handler };
+  const invoker = (channel: string) => {
+    const call = electron.ipcMain.handle.mock.calls.find(
+      (c) => c[0] === channel,
+    );
+    if (!call) throw new Error(`no handler for ${channel}`);
+    return call[1] as (e: { senderFrame: unknown }, ...a: unknown[]) => unknown;
+  };
+  return { sidebar, bot, chats, token, mainFrame, handler, invoker };
 }
 
 beforeEach(() => {
@@ -101,5 +114,106 @@ describe("the bot's chats", () => {
     bot.emit("message", { type: "queue", requestId: "r", busy: false });
     expect(chats.update).not.toHaveBeenCalled();
     expect(sidebar.send).not.toHaveBeenCalled();
+  });
+});
+
+const TOKEN = "123456:ABCdef_ghi-JKLmnopQRSTuvwxyz0123456789";
+const CHATS = { type: "chats", botId: 1, topics: [] };
+
+describe("the token channels", () => {
+  it("saves a valid token", async () => {
+    const { token, mainFrame, invoker } = setup();
+    const answer = await invoker("token:save")(
+      { senderFrame: mainFrame },
+      TOKEN,
+    );
+    expect(answer).toEqual({ ok: true });
+    expect(token.save).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it("refuses a malformed token and another frame", async () => {
+    const { token, mainFrame, invoker } = setup();
+    expect(
+      await invoker("token:save")({ senderFrame: mainFrame }, "nope"),
+    ).toMatchObject({ ok: false });
+    expect(
+      await invoker("token:save")({ senderFrame: {} }, TOKEN),
+    ).toMatchObject({ ok: false });
+    expect(token.save).not.toHaveBeenCalled();
+  });
+
+  it("never puts the token in the error or the log when saving fails", async () => {
+    const { token, mainFrame, invoker } = setup();
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    token.save.mockRejectedValue(new Error("no encryption"));
+    const answer = await invoker("token:save")(
+      { senderFrame: mainFrame },
+      TOKEN,
+    );
+    expect(JSON.stringify([answer, logged.mock.calls])).not.toContain(TOKEN);
+    expect(answer).toMatchObject({ ok: false });
+  });
+
+  it("reports whether a token is stored", async () => {
+    const { token, mainFrame, invoker } = setup();
+    token.stored.mockResolvedValue(true);
+    expect(await invoker("token:status")({ senderFrame: mainFrame })).toEqual({
+      stored: true,
+    });
+  });
+
+  it("tells the sidebar the bot needs a token when it crashed for want of one", () => {
+    const { sidebar, bot } = setup();
+    bot.state = "crashed";
+    bot.log = () => ["Error: Missing the bot token (set DZHURA_BOT_TOKEN)"];
+    bot.emit("state");
+    expect(sidebar.send).toHaveBeenCalledWith(
+      "app:event",
+      expect.objectContaining({ state: "crashed", needsToken: true }),
+    );
+  });
+});
+
+describe("the pairing code", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("goes to the sidebar, and is asked again until a resend brings chats without it", () => {
+    const { sidebar, bot } = setup();
+    bot.emit("message", { type: "pairing", code: "abc" });
+    expect(sidebar.send).toHaveBeenCalledWith("app:event", {
+      type: "pairing",
+      code: "abc",
+    });
+
+    // Still unbound: a resend answers with the code, then the chats.
+    vi.advanceTimersByTime(3000);
+    expect(bot.send).toHaveBeenCalledWith({ type: "resend" });
+    bot.emit("message", { type: "pairing", code: "abc" });
+    bot.emit("message", CHATS);
+    expect(sidebar.send).not.toHaveBeenCalledWith("app:event", {
+      type: "pairing",
+    });
+
+    // Bound: a resend answers with the chats only.
+    vi.advanceTimersByTime(3000);
+    bot.emit("message", CHATS);
+    expect(sidebar.send).toHaveBeenCalledWith("app:event", { type: "pairing" });
+
+    bot.send.mockClear();
+    vi.advanceTimersByTime(10000);
+    expect(bot.send).not.toHaveBeenCalled();
+  });
+
+  it("is not hidden by the chats the bot sends at its start", () => {
+    const { sidebar, bot } = setup();
+    bot.emit("message", CHATS);
+    bot.emit("message", { type: "pairing", code: "abc" });
+    bot.emit("message", CHATS);
+    expect(sidebar.send).not.toHaveBeenCalledWith("app:event", {
+      type: "pairing",
+    });
   });
 });

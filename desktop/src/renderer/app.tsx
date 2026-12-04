@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import logo from "@/shared/logo.svg";
 import { useDzhura } from "@/shared/store";
 import { ChatList } from "@/sidebar";
+import { PairingCode, TokenForm } from "@/token";
 import { CrashPanel, StatusLine } from "@/status";
 
 /** The sidebar beside Telegram: Джура's chats, and the bot's state at the bottom. */
@@ -23,6 +24,8 @@ export function App() {
         <ChatList />
       </div>
       <footer className="flex shrink-0 flex-col gap-2 px-3 pb-3">
+        <TokenForm />
+        <PairingCode />
         <CrashPanel />
         <StatusLine className="px-1" />
       </footer>

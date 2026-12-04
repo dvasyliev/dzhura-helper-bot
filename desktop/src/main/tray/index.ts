@@ -6,6 +6,8 @@ export type TrayActions = {
   toggleLocal(checked: boolean): void;
   showLog(): void;
   restart(): void;
+  /** Forgets the stored token and starts the bot again, which asks for one if the env file has none. */
+  changeToken(): void;
   quit(): void;
 };
 
@@ -32,6 +34,7 @@ export function createTray(
           },
         },
         { label: "Show log", click: actions.showLog },
+        { label: "Change token", click: actions.changeToken },
         { label: "Restart bot", click: actions.restart },
         { type: "separator" },
         { label: "Quit", click: actions.quit },

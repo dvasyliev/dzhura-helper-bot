@@ -3,6 +3,7 @@ import {
   app,
   dialog,
   powerSaveBlocker,
+  safeStorage,
   shell,
   type BaseWindow,
 } from "electron";
@@ -12,6 +13,7 @@ import { entries } from "./chats";
 import { confirmIdle, restartBot } from "./queue";
 import { wireRelay } from "./relay";
 import { loadSettings, saveSettings, type Settings } from "./settings";
+import { createSecrets } from "./secrets";
 import { createTelegram } from "./telegram";
 import { createTray } from "./tray";
 import { createWindow } from "./window";
@@ -85,7 +87,15 @@ async function main(): Promise<void> {
     await saveSettings(settingsFile, settings);
   }
 
-  const bot = new BotProcess({ projectDir, local: settings.local });
+  const secrets = createSecrets(
+    join(app.getPath("userData"), "token.bin"),
+    safeStorage,
+  );
+  const bot = new BotProcess({
+    projectDir,
+    local: settings.local,
+    token: await secrets.get(),
+  });
   keepAwakeWhileRunning(bot);
   bot.on("running-elsewhere", () => {
     offerTakeOver(bot).catch(logFailure("Taking the bot over"));
@@ -101,21 +111,33 @@ async function main(): Promise<void> {
   });
   const { window: win, sidebar } = createWindow(telegram.view);
   window = win;
-  const relay = wireRelay(sidebar.webContents, bot, {
-    event: () => ({ type: "chats", entries: list, open: telegram.current() }),
-    select: (hash) => {
-      if (allowed(hash)) telegram.open(hash);
-      else console.warn(`Not one of the chats, not opened: ${hash}`);
+  const relay = wireRelay(
+    sidebar.webContents,
+    bot,
+    {
+      event: () => ({ type: "chats", entries: list, open: telegram.current() }),
+      select: (hash) => {
+        if (allowed(hash)) telegram.open(hash);
+        else console.warn(`Not one of the chats, not opened: ${hash}`);
+      },
+      update: (chats) => {
+        list = entries(chats);
+        void keepChats(settingsFile, settings, chats);
+        // The chat shown is gone (or none was): the bot's own takes its place.
+        const open = telegram.current();
+        if ((open === undefined || !allowed(open)) && list[0])
+          telegram.open(list[0].hash);
+      },
     },
-    update: (chats) => {
-      list = entries(chats);
-      void keepChats(settingsFile, settings, chats);
-      // The chat shown is gone (or none was): the bot's own takes its place.
-      const open = telegram.current();
-      if ((open === undefined || !allowed(open)) && list[0])
-        telegram.open(list[0].hash);
+    {
+      stored: async () => (await secrets.get()) !== undefined,
+      save: async (token) => {
+        await secrets.set(token);
+        bot.token = token;
+        await bot.restart();
+      },
     },
-  });
+  );
   win.on("close", (event) => {
     if (quitState !== "idle") return;
     event.preventDefault(); // closing the window hides it; the bot keeps running
@@ -146,6 +168,13 @@ async function main(): Promise<void> {
       },
       restart: () => {
         restartBot(bot).catch(logFailure("Restarting the bot"));
+      },
+      changeToken: () => {
+        void (async () => {
+          await secrets.clear();
+          bot.token = undefined;
+          await restartBot(bot);
+        })().catch(logFailure("Changing the token"));
       },
       quit: () => app.quit(),
     },

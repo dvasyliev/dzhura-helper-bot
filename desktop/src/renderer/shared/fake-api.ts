@@ -7,6 +7,8 @@ export function fakeApi(over: Partial<DzhuraApi> = {}): DzhuraApi {
     select: vi.fn(),
     restart: vi.fn(),
     ready: vi.fn(),
+    tokenStatus: vi.fn(async () => ({ stored: false })),
+    saveToken: vi.fn(async () => ({ ok: true as const })),
     onEvent: vi.fn(() => () => {}),
     ...over,
   };

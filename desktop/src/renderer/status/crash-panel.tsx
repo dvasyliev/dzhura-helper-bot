@@ -12,6 +12,7 @@ export function CrashPanel() {
   // The state Restart was clicked in: the button waits for the next one, so a second click cannot restart twice.
   const [clickedIn, setClickedIn] = useState<typeof process>();
   if (process?.state !== "crashed" && process?.state !== "stopped") return null;
+  if (process.needsToken) return null; // the token form is the way out
 
   const lines = (process.log ?? []).slice(-LOG_LINES);
   const crashed = process.state === "crashed";

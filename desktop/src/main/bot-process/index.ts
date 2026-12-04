@@ -81,6 +81,8 @@ export class BotProcess extends EventEmitter {
   private readonly projectDir: string;
   /** Whether the bot runs on the local Bot API server; takes effect at the next start. */
   local: boolean;
+  /** The bot token the app holds; goes to the bot as `DZHURA_BOT_TOKEN`, which a token in the env file outranks. Takes effect at the next start. */
+  token: string | undefined;
   private readonly spawn: typeof nodeSpawn;
   private child: ChildProcess | undefined;
   /** A start that has not spawned yet (it looks for Node 24 and another bot first). */
@@ -96,11 +98,13 @@ export class BotProcess extends EventEmitter {
   constructor(o: {
     projectDir: string;
     local: boolean;
+    token?: string;
     spawn?: typeof nodeSpawn;
   }) {
     super();
     this.projectDir = o.projectDir;
     this.local = o.local;
+    this.token = o.token;
     this.spawn = o.spawn ?? nodeSpawn;
   }
 
@@ -200,7 +204,13 @@ export class BotProcess extends EventEmitter {
     ];
     const child = this.spawn(node, args, {
       cwd: this.projectDir,
-      env: { ...env, PATH: botPath(dirname(node), home), DZHURA_APP: "1" },
+      env: {
+        ...env,
+        PATH: botPath(dirname(node), home),
+        DZHURA_APP: "1",
+        // Never TELEGRAM_BOT_TOKEN: the bot reads that one first, so a token in the env file keeps winning. Undefined is not passed.
+        DZHURA_BOT_TOKEN: this.token,
+      },
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       detached: true,
     });

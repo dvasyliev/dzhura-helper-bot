@@ -53,7 +53,7 @@ Send a link to a YouTube song and get a karaoke video with the words lighting up
 
 ### 💻 Mac app
 
-A window on your Mac with real Telegram inside, limited to the bot's chats: a sidebar lists the chat with the bot, the YouTube and audio summaries, the karaoke videos and each book's topic, and a click opens it. You log in once with Telegram's QR code. Everything else of Telegram (other chats, profiles, reactions, forwarding) is hidden, and the library topics are read-only. A tray icon keeps the bot running with the window closed. The window shows no notifications: the Telegram app on your Mac or phone already does. The app starts and stops the bot itself. Run it with `npm run app:dev`, or build an installer with `npm run app:dist` ([SETUP.md](SETUP.md#the-mac-app)).
+A window on your Mac with real Telegram inside, limited to the bot's chats: a sidebar lists the chat with the bot, the YouTube and audio summaries, the karaoke videos and each book's topic, and a click opens it. The first time, it asks for the bot's token and shows the code that makes you the bot's owner, so no `.env` is needed. You log in once with Telegram's QR code. Everything else of Telegram (other chats, profiles, reactions, forwarding) is hidden, and the library topics are read-only. A tray icon keeps the bot running with the window closed. The window shows no notifications: the Telegram app on your Mac or phone already does. The app starts and stops the bot itself. Run it with `npm run app:dev`, or build an installer with `npm run app:dist` ([SETUP.md](SETUP.md#the-mac-app)).
 
 ### Where it runs
 

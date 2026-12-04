@@ -99,7 +99,7 @@ Check in Telegram: `/start` shows the menu (a feature marked ⚠️ lacks a prog
 A window with Telegram inside, limited to the bot's chat and the library topics ([how it works](docs/how-it-works.md#the-mac-app)). It starts the bot itself, so do not run `npm start` at the same time.
 
 - `npm run app:dev` runs it; `npm run app:dist` builds a DMG in `desktop/dist/` (not signed by Apple: the first time right-click it and choose Open).
-- On first launch pick the project folder, then log in to Telegram with the QR code (Settings → Devices → Link Desktop Device), with the account that owns the bot.
+- On first launch pick the project folder. If the bot finds no token (none in `.env`), the sidebar asks for it: paste the one from @BotFather. It is stored encrypted in the macOS Keychain through Electron `safeStorage` (the app is unsigned, so macOS may ask to allow Keychain access after an update), and a token in `.env` still wins. Until you are the bot's owner, the sidebar shows the code to send it (`/start <code>`). Then log in to Telegram with the QR code (Settings → Devices → Link Desktop Device), with the account that owns the bot.
 - The tray menu's "Local Bot API server" switch is the same as `npm start -- --local`.
 
 ### Files over 20 MB: the local Bot API server

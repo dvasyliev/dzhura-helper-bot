@@ -91,6 +91,40 @@ describe("start", () => {
     expect(states).toEqual(["starting"]);
   });
 
+  it("passes the token as DZHURA_BOT_TOKEN and never as TELEGRAM_BOT_TOKEN", async () => {
+    vi.stubEnv("DZHURA_BOT_TOKEN", "from-the-app-env");
+    const child = new FakeChild();
+    const spawn = vi.fn((..._args: unknown[]) => child);
+    const bot = new BotProcess({
+      projectDir: "/proj",
+      local: false,
+      token: "1:secret",
+      spawn: spawn as never,
+    });
+    await bot.start();
+    const env = (
+      spawn.mock.calls[0] as unknown as [
+        string,
+        string[],
+        { env: Record<string, string | undefined> },
+      ]
+    )[2].env;
+    vi.unstubAllEnvs();
+    expect(env.DZHURA_BOT_TOKEN).toBe("1:secret");
+    expect(env).not.toHaveProperty("TELEGRAM_BOT_TOKEN");
+  });
+
+  it("passes no token when it has none", async () => {
+    vi.stubEnv("DZHURA_BOT_TOKEN", "from-the-app-env");
+    const { bot, spawn } = setup();
+    await bot.start();
+    const options = spawn.mock.calls[0]?.[2] as {
+      env: Record<string, string | undefined>;
+    };
+    vi.unstubAllEnvs();
+    expect(options.env.DZHURA_BOT_TOKEN).toBeUndefined();
+  });
+
   it("adds --local when set", async () => {
     const { bot, spawn } = setup(true);
     await bot.start();
