@@ -13,7 +13,7 @@ import {
 import { reportAi, spentText } from "../../lib/claude/ai-usage.ts";
 import { leftByPace, leftText } from "../../lib/text/eta.ts";
 import { bold, code, HTML, quote } from "../../lib/text/format.ts";
-import { startJob } from "../../lib/jobs/jobs.ts";
+import { startJob, stopKeyboard } from "../../lib/jobs/jobs.ts";
 import { isHarmless, replaceButton } from "../../lib/telegram/buttons.ts";
 import {
   counter,
@@ -188,66 +188,81 @@ async function run(ctx: Context, chatId: number, folder: string, source: Book) {
     { done, total, ran: 0 },
     translateMinutes(total - done),
   );
-  const status = await ctx.api.sendMessage(chatId, shown, HTML);
-  const { book, epub, report, usage, model } = await translateBook(source, {
-    dir,
-    cover: (await readInfo(folder))?.cover,
-    onProgress: async (progress) => {
-      const rest = progress.total - progress.done;
-      // The first PARALLEL chunks finish together; before that the pace says nothing yet.
-      const pace =
-        progress.ran >= PARALLEL
-          ? leftByPace(Date.now() - started, progress.ran, rest)
-          : undefined;
-      const left = rest ? (pace ?? translateMinutes(rest)) : undefined;
-      const text = progressText(source.title, progress, left);
-      if (text === shown) return; // Telegram refuses an edit that changes nothing
-      shown = text;
-      await ctx.api
-        .editMessageText(chatId, status.message_id, text, HTML)
-        .catch(() => {}); // a missed progress edit is shown by the next one
-    },
-    onLimit: (resetAt) =>
-      notify(
+  const status = await ctx.api.sendMessage(chatId, shown, {
+    ...HTML,
+    reply_markup: stopKeyboard(),
+  });
+  try {
+    const { book, epub, report, usage, model } = await translateBook(source, {
+      dir,
+      cover: (await readInfo(folder))?.cover,
+      onProgress: async (progress) => {
+        const rest = progress.total - progress.done;
+        // The first PARALLEL chunks finish together; before that the pace says nothing yet.
+        const pace =
+          progress.ran >= PARALLEL
+            ? leftByPace(Date.now() - started, progress.ran, rest)
+            : undefined;
+        const left = rest ? (pace ?? translateMinutes(rest)) : undefined;
+        const text = progressText(source.title, progress, left);
+        if (text === shown) return; // Telegram refuses an edit that changes nothing
+        shown = text;
+        await ctx.api
+          .editMessageText(chatId, status.message_id, text, {
+            ...HTML,
+            reply_markup: stopKeyboard(),
+          })
+          .catch(() => {}); // a missed progress edit is shown by the next one
+      },
+      onLimit: (resetAt) =>
+        notify(
+          ctx.api,
+          chatId,
+          `⏳ ${bold("Hit the Claude usage limit")}\nContinuing at ${clock(resetAt)}.`,
+        ),
+    });
+    const name = bookName(book);
+    if (!epub)
+      await notify(
         ctx.api,
         chatId,
-        `⏳ ${bold("Hit the Claude usage limit")}\nContinuing at ${clock(resetAt)}.`,
-      ),
-  });
-  const name = bookName(book);
-  if (!epub)
+        `⚠️ ${bold("The EPUB needs pandoc")} (${code("brew install pandoc")})\nThe book is added to the library anyway.`,
+        replyToOrigin(chatId),
+      );
+    else
+      await sendEpub(
+        ctx.api,
+        chatId,
+        folder,
+        epub,
+        safeFilename(name),
+        "uk-epub",
+        { what: BOOK_TRANSLATION, title: source.title },
+      );
+    console.log(
+      `Translated «${source.title}». ${usageLines(usage).join(", ")}`,
+    );
+    // The whole book's usage, resumed runs included; the time is this run's.
+    const record = {
+      what: `🌐 Translation · ${name}`,
+      ...(model ? { model } : {}),
+      ms: Date.now() - started,
+      usage,
+    };
     await notify(
       ctx.api,
       chatId,
-      `⚠️ ${bold("The EPUB needs pandoc")} (${code("brew install pandoc")})\nThe book is added to the library anyway.`,
-      replyToOrigin(chatId),
+      reportText(report, source.title, spentText(record)),
     );
-  else
-    await sendEpub(
-      ctx.api,
-      chatId,
-      folder,
-      epub,
-      safeFilename(name),
-      "uk-epub",
-      { what: BOOK_TRANSLATION, title: source.title },
-    );
-  console.log(`Translated «${source.title}». ${usageLines(usage).join(", ")}`);
-  // The whole book's usage, resumed runs included; the time is this run's.
-  const record = {
-    what: `🌐 Translation · ${name}`,
-    ...(model ? { model } : {}),
-    ms: Date.now() - started,
-    usage,
-  };
-  await notify(
-    ctx.api,
-    chatId,
-    reportText(report, source.title, spentText(record)),
-  );
-  await reportAi(record, { message: false });
-  const translated = await loadBook(translationFolder(folder));
-  if (translated) await offer(ctx, translated, "uk");
+    await reportAi(record, { message: false });
+    const translated = await loadBook(translationFolder(folder));
+    if (translated) await offer(ctx, translated, "uk");
+  } finally {
+    // The status stays as the last progress; the Stop button goes with the job.
+    await ctx.api
+      .editMessageReplyMarkup(chatId, status.message_id)
+      .catch(() => {});
+  }
 }
 
 const compact = new Intl.NumberFormat("en", {

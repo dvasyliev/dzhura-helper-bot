@@ -8,7 +8,45 @@ import { translate } from "./index.ts";
 vi.mock("../../lib/jobs/jobs.ts", () => ({
   startJob: vi.fn(),
   jobSignal: () => undefined,
-  stopKeyboard: () => undefined,
+  stopKeyboard: () => "STOP",
+}));
+vi.mock("./library.ts", () => ({
+  doneCount: async () => 0,
+  unfinishedTranslations: async () => [],
+}));
+vi.mock("./pipeline/pipeline.ts", () => ({
+  PARALLEL: 3,
+  translateMinutes: () => 1,
+  translateBook: vi.fn(
+    async (
+      source: unknown,
+      options: { onProgress: (p: object) => Promise<void> },
+    ) => {
+      await options.onProgress({ done: 1, total: 2, ran: 1 });
+      return {
+        book: { title: "T", author: "A", chapters: [] },
+        epub: undefined,
+        report: { fixed: 0, problems: 0, unchecked: 0 },
+        usage: {
+          calls: 0,
+          input: 0,
+          output: 0,
+          cacheWrite: 0,
+          cacheRead: 0,
+          costUsd: 0,
+        },
+      };
+    },
+  ),
+}));
+vi.mock("../../lib/book/info.ts", () => ({ readInfo: async () => undefined }));
+vi.mock("../../lib/claude/ai-usage.ts", () => ({
+  reportAi: async () => {},
+  spentText: () => "",
+}));
+vi.mock("../audiobook/index.ts", () => ({
+  offer: async () => {},
+  SEND_AGAIN: "again",
 }));
 vi.mock("../../lib/telegram/notify.ts", () => ({ notify: vi.fn() }));
 vi.mock("../../lib/shelf/shelf.ts", () => ({
@@ -29,6 +67,7 @@ function api() {
   return {
     answerCallbackQuery: vi.fn(async () => true),
     editMessageReplyMarkup: vi.fn(async () => true),
+    editMessageText: vi.fn(async () => true),
     sendMessage: vi.fn(async () => ({ message_id: 5 })),
   };
 }
@@ -98,6 +137,30 @@ describe("translation in the job queue", () => {
     expect(JSON.stringify(other.sendMessage.mock.calls)).not.toContain(
       "Please wait",
     );
+  });
+
+  it("gives the status message a Stop button and drops it when the job ends", async () => {
+    const a = api();
+    await press(a);
+    await startArgs()[2]();
+    expect((a.sendMessage.mock.calls[0] as unknown[])[2]).toMatchObject({
+      reply_markup: "STOP",
+    });
+    const edits = a.editMessageText.mock.calls as unknown as [
+      number,
+      number,
+      string,
+      { reply_markup?: string },
+    ][];
+    expect(edits.map((e) => e[3].reply_markup)).toEqual(["STOP"]);
+    const dropped = (
+      a.editMessageReplyMarkup.mock.calls as unknown as [
+        number,
+        number,
+        unknown?,
+      ][]
+    ).filter(([, id, markup]) => id === 5 && markup === undefined);
+    expect(dropped).toHaveLength(1);
   });
 
   it("on error tells the owner, restores the button and frees the book", async () => {
