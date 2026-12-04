@@ -24,3 +24,14 @@ A personal Telegram bot (grammY, TypeScript on Node via `tsx`) that answers only
 - Specs go to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, plans to `docs/superpowers/plans/YYYY-MM-DD-<feature>.md`. Both are git-ignored: local working notes, not part of the open-source repo.
 - Releases happen on `git push`; never raise the version or edit `CHANGELOG.md` by hand. The `pre-push` git hook runs `scripts/release.mjs`: with commits since the last `vX.Y.Z` tag it raises the version in `package.json`, `package-lock.json`, `pyproject.toml` and `uv.lock` (a breaking commit: major, or minor below 1.0; `feat`: minor; anything else: patch), adds the commits to `CHANGELOG.md`, commits `chore(release): vX.Y.Z`, tags it and stops the push. Push again: the tag goes along, and `.github/workflows/release.yml` publishes a GitHub Release with that version's notes, taken from `CHANGELOG.md` on `main` (fix a wrong entry there by hand, then rerun the workflow for its tag).
 - The promo video's source is `assets/promo-video/index.html` (HyperFrames); how to edit and render it, and where its skills are: `assets/promo-video/README.md`.
+
+## How to work
+
+- Run long commands (checks, all tests, benchmarks, a push) in the background and keep talking. Never chain a commit or push after a check behind `| tail`: the pipe hides a failure.
+- Once the owner agrees to a fix, fix everything the checks find and report once at the end. Ask only about a push, publishing or deleting the owner's data.
+- Fix a broken tool (wrong Node version, a failing hook) where it breaks, without asking.
+- Stop processes no longer needed (left from an earlier run, your own helpers) and say so in one line. Never stop the running bot or a job it waits on.
+- Never play sound or video in the owner's app or browser while checking: read the code, or mute the page first.
+- Install setup tools only with Homebrew, never a `.pkg` or a downloaded binary.
+- A fixed karaoke song replaces its copy on Bunny: `npm run karaoke:remake` does it; a song fixed another way: `npm run karaoke:upload -- --again --to bunny "<folder>"`.
+- `YOUTUBE_PLAYLIST_ID` is left out of `.env` on purpose: nothing goes to YouTube, and `env-sync` failing on it is expected.
