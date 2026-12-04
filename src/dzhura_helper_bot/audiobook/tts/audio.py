@@ -1,6 +1,7 @@
 """A chapter's text into mp3 parts, whichever model speaks it: pauses, loudness over the whole track, a new file every 90 min."""
 
 import json
+import math
 import re
 import subprocess
 from collections.abc import Callable
@@ -23,7 +24,9 @@ Speak = Callable[[str], list[tuple[str, np.ndarray]]]
 
 def pause_after(sentence: str) -> float:
     """The rest after a sentence: set by its last mark, closing quotes and brackets skipped."""
-    stripped = sentence.rstrip(' »"”)')
+    stripped = sentence.rstrip(" »\"”’'›)]}")
+    if stripped.endswith("..."):
+        return PAUSES["…"]
     return PAUSES.get(stripped[-1:], PAUSE_SENTENCES)
 
 
@@ -77,13 +80,19 @@ def master(mp3: bytes, tempo: float) -> bytes:
         timeout=TEMPO_TIMEOUT,
     ).stderr.decode("utf-8", "replace")
     m = json.loads(first[first.rindex("{") : first.rindex("}") + 1])
-    measured = (
-        f"{LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
-        f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true"
-    )
-    filters = f"{measured},atempo={tempo}" if tempo != 1 else measured
+    rate = re.search(r"(\d+) Hz", first)
+    if not math.isfinite(float(m["input_i"])):  # a silent track has nothing to level
+        filters = f"atempo={tempo}" if tempo != 1 else None
+    else:
+        measured = (
+            f"{LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+            f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true"
+        )
+        filters = f"{measured},atempo={tempo}" if tempo != 1 else measured
     return subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-filter:a", filters]
+        ["ffmpeg", "-v", "error", "-i", "pipe:0"]
+        + (["-filter:a", filters] if filters else [])
+        + (["-ar", rate.group(1)] if rate else [])  # loudnorm resamples internally; keep the input's rate
         + ["-c:a", "libmp3lame", "-b:a", "64k", "-ac", "1", "-f", "mp3", "pipe:1"],
         input=mp3,
         capture_output=True,

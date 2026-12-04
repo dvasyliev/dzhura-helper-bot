@@ -27,6 +27,9 @@ def test_pause_follows_the_last_character() -> None:
     assert audio.pause_after("Він сказав: «Так.»") == audio.PAUSES["."], "closing quotes are skipped"
     assert audio.pause_after("Так, ось") == audio.PAUSE_SENTENCES, "no mark: the default"
     assert audio.PAUSES["…"] > audio.PAUSES["."]
+    assert audio.pause_after("Справді?]") == audio.PAUSES["?"]
+    assert audio.pause_after("Він: ‹Так.›’") == audio.PAUSES["."]
+    assert audio.pause_after("Ну...") == audio.PAUSES["…"]
 
 
 def test_pauses() -> None:
@@ -75,8 +78,8 @@ def test_english_text() -> None:
     assert english_text("I said, Chapter I was fine. Louis XIV") == "I said, Chapter 1 was fine. Louis XIV"
 
 
-def mp3_seconds(data: bytes) -> float:
-    """Decoded to 8 kHz 16-bit mono: two bytes per sample."""
+def decode(data: bytes) -> np.ndarray:
+    """Decoded to 8 kHz 16-bit mono."""
     import subprocess
 
     pcm = subprocess.run(
@@ -85,19 +88,23 @@ def mp3_seconds(data: bytes) -> float:
         capture_output=True,
         check=True,
     ).stdout
-    return len(pcm) / 2 / 8000
+    return np.frombuffer(pcm, dtype=np.int16)
+
+
+def mp3_seconds(data: bytes) -> float:
+    return len(decode(data)) / 8000
+
+
+def mp3_rate(data: bytes) -> int:
+    import re
+    import subprocess
+
+    info = subprocess.run(["ffmpeg", "-hide_banner", "-i", "pipe:0"], input=data, capture_output=True).stderr
+    return int(re.search(rb"(\d+) Hz", info).group(1))  # type: ignore[union-attr]
 
 
 def rms_db(data: bytes) -> float:
-    import subprocess
-
-    pcm = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1"],
-        input=data,
-        capture_output=True,
-        check=True,
-    ).stdout
-    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float64) / 32768
+    samples = decode(data).astype(np.float64) / 32768
     return 20 * np.log10(np.sqrt(np.mean(samples**2)))
 
 
@@ -106,6 +113,14 @@ def test_master_levels_two_tracks_of_different_loudness() -> None:
     tone = np.sin(2 * np.pi * 220 * np.arange(3 * rate) / rate).astype(np.float32)
     quiet, loud = (audio.master(audio.encode([tone * amp], rate), 1.0) for amp in (0.01, 0.5))
     assert abs(rms_db(quiet) - rms_db(loud)) < 1.5
+    assert mp3_rate(quiet) == rate, "the output keeps the input's sample rate"
+
+
+def test_master_keeps_a_silent_track_and_still_speeds_it_up() -> None:
+    rate = 24000
+    silence = audio.encode([np.zeros(2 * rate, dtype=np.float32)], rate)
+    assert mp3_seconds(audio.master(silence, 1.0)) == pytest.approx(mp3_seconds(silence), abs=0.15)
+    assert mp3_seconds(audio.master(silence, 1.25)) == pytest.approx(mp3_seconds(silence) / 1.25, abs=0.15)
 
 
 def test_master_speeds_up() -> None:
