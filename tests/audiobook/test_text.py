@@ -216,3 +216,63 @@ def test_prepare_file_refreshes_a_file_with_no_record(tmp_path: Path) -> None:
     prepare.prepare_file("src", str(path), "")
     assert path.read_text(encoding="utf-8") == "NEW"
     assert (tmp_path / "001 A.txt.old").read_text(encoding="utf-8") == "OLD"
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_treats_a_corrupt_record_file_as_empty(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    (tmp_path / "unsure.json").write_text("{not json", encoding="utf-8")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "NEW"
+    assert json.loads((tmp_path / "unsure.json").read_text(encoding="utf-8"))["001 A.txt"]["sha"] == sha("NEW")
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_treats_a_record_that_is_not_a_dict_as_none(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    (tmp_path / "unsure.json").write_text(json.dumps({"001 A.txt": ["word"]}), encoding="utf-8")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "NEW"
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_writes_the_text_before_the_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    record(tmp_path, "001 A.txt", prepare.PREP_VERSION - 1, "OLD")
+
+    def crash(src: str, dst: str) -> None:
+        raise OSError("crash")
+
+    monkeypatch.setattr(prepare.os, "replace", crash)
+    with pytest.raises(OSError):
+        prepare.prepare_file("src", str(path), "")
+    entry = json.loads((tmp_path / "unsure.json").read_text(encoding="utf-8"))["001 A.txt"]
+    assert entry["sha"] == sha("OLD")  # the record was not updated before the text
+
+
+def test_leftover_symbols() -> None:
+    assert prepare.leftover_symbols("Це 5 °C і Hello, світ.") == ["5", "°", "C", "H", "e", "l", "o"]
+    assert prepare.leftover_symbols("Глена́рван сказа́в: «Це п’ять — і ʼвсе́»!") == []
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_records_leftovers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prepare, "prepare_text", lambda text, dictionary: ("Це 5 м.", [], []))
+    path = tmp_path / "001 A.txt"
+    prepare.prepare_file("src", str(path), "")
+    entry = json.loads((tmp_path / "unsure.json").read_text(encoding="utf-8"))["001 A.txt"]
+    assert entry["leftovers"] == ["5"]
+
+
+def test_write_report_lists_leftovers(tmp_path: Path) -> None:
+    entry = {"unsure": [], "homographs": [], "leftovers": ["5"]}
+    (tmp_path / "unsure.json").write_text(json.dumps({"001 A.txt": entry}), encoding="utf-8")
+    report = tmp_path / "report.txt"
+    count = prepare.write_report(str(tmp_path), str(report), str(tmp_path / "stresses.txt"))
+    assert count == 1
+    content = report.read_text(encoding="utf-8")
+    assert "# Symbols the voice skips (digits, Latin letters, signs): fix them in text/<chapter>.txt" in content
+    assert "001 A.txt: 5" in content

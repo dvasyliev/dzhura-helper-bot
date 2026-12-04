@@ -34,8 +34,13 @@ GLUED_DASH = re.compile(r"(?<=[^\W\d_])[–—](?=[^\W\d_])")
 # accentuk statuses for words whose stress was guessed: picked the usual of several variants,
 # derived from the ending (names), placed by default, or not found at all.
 UNSURE = {"dictionary_default", "suffix", "default_position", "not_found"}
-UNSURE_FILE = "unsure.json"  # in the text folder: chapter name → {"unsure", "homographs", "version", "sha"}
+UNSURE_FILE = (
+    "unsure.json"  # in the text folder: chapter name → {"unsure", "homographs", "leftovers", "version", "sha"}
+)
 PREP_VERSION = 2  # raise it whenever the prepared text changes: saved texts of an older version are made again
+# What the voice reads: Cyrillic letters, the stress mark, apostrophes, whitespace, ordinary punctuation.
+# Anything else (digits, Latin letters, °, №...) is silently dropped by HolosTTS.
+READABLE = re.compile(rf"[\u0400-\u04FF{STRESS}'’ʼ\s.,!?…;:–—\-«»„“”\"()]")
 RULES = os.path.join(os.path.dirname(__file__), "stress_rules.txt")  # for every book
 
 _accentor = None  # loaded on first use, not needed when the text is already saved
@@ -138,6 +143,20 @@ def prepare_text(text: str, dictionary: str) -> tuple[str, list[str], list[str]]
     return apply_dictionary("".join(parts), load_stress(dictionary)), unsure, homographs
 
 
+def leftover_symbols(text: str) -> list[str]:
+    """Distinct characters the voice would skip, in order of first appearance."""
+    return list(dict.fromkeys(c for c in text if not READABLE.fullmatch(c)))
+
+
+def read_records(path: str) -> dict[str, object]:
+    """The unsure.json records; a missing, unreadable or malformed file counts as empty."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def sha_of(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -160,20 +179,28 @@ def prepare_file(text: str, path: str, dictionary: str) -> str:
     is always complete. Its unsure words go to unsure.json next to it (one process prepares texts,
     so no races)."""
     unsure_path = os.path.join(os.path.dirname(path), UNSURE_FILE)
-    words = json.loads(Path(unsure_path).read_text(encoding="utf-8")) if os.path.exists(unsure_path) else {}
+    words = read_records(unsure_path)
     name = os.path.basename(path)
     exists = os.path.exists(path)
-    if exists and not is_stale(path, words.get(name)):
+    old = words.get(name)
+    if exists and not is_stale(path, old if isinstance(old, dict) else None):
         return path
     prepared, unsure, homographs = prepare_text(text, dictionary)
     if exists:
         shutil.copyfile(path, f"{path}.old")
-    words[name] = {"unsure": unsure, "homographs": homographs, "version": PREP_VERSION, "sha": sha_of(prepared)}
-    with open(unsure_path, "w", encoding="utf-8") as f:
-        json.dump(words, f, ensure_ascii=False, indent=1)
     with open(f"{path}.part", "w", encoding="utf-8") as f:
         f.write(prepared)
     os.replace(f"{path}.part", path)
+    # The record goes after the text: a crash in between leaves no current record, so it is redone.
+    words[name] = {
+        "unsure": unsure,
+        "homographs": homographs,
+        "leftovers": leftover_symbols(prepared),
+        "version": PREP_VERSION,
+        "sha": sha_of(prepared),
+    }
+    with open(unsure_path, "w", encoding="utf-8") as f:
+        json.dump(words, f, ensure_ascii=False, indent=1)
     return path
 
 
@@ -185,9 +212,9 @@ def write_report(text_dir: str, path: str, dictionary: str) -> int:
             f.write(DICTIONARY_HEADER)
     known = load_stress(dictionary)
     unsure_path = os.path.join(text_dir, UNSURE_FILE)
-    chapters = json.loads(Path(unsure_path).read_text(encoding="utf-8")) if os.path.exists(unsure_path) else {}
+    records = json.loads(Path(unsure_path).read_text(encoding="utf-8")) if os.path.exists(unsure_path) else {}
     # A list is the format before homographs were collected.
-    chapters = [c if isinstance(c, dict) else {"unsure": c} for c in chapters.values()]
+    chapters = [c if isinstance(c, dict) else {"unsure": c} for c in records.values()]
     guessed = Counter(w.lower() for c in chapters for w in c.get("unsure", []) if plain(w) not in known)
     homographs = Counter(w.lower() for c in chapters for w in c.get("homographs", []) if plain(w) not in known)
     variants: dict[str, list[str]] = {}  # plain word → its chosen stresses, most frequent first
@@ -209,4 +236,9 @@ def write_report(text_dir: str, path: str, dictionary: str) -> int:
         # Words read two ways in the book first: one of the ways is likely wrong.
         for words in sorted(variants.values(), key=lambda ws: (len(ws) < 2, -sum(homographs[w] for w in ws))):
             f.write(" · ".join(f"{w} ×{homographs[w]}" for w in words) + "\n")
-    return len(guessed) + len(variants)
+        left = {name: c["leftovers"] for name, c in records.items() if isinstance(c, dict) and c.get("leftovers")}
+        if left:
+            f.write("\n# Symbols the voice skips (digits, Latin letters, signs): fix them in text/<chapter>.txt\n\n")
+            for name, symbols in left.items():
+                f.write(f"{name}: {' '.join(symbols)}\n")
+    return len(guessed) + len(variants) + len(left)
