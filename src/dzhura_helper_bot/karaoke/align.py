@@ -104,6 +104,22 @@ def untangle(lines: list[dict]) -> list[dict]:
     return out
 
 
+def join_unheard_letters(lines: list[dict]) -> list[dict]:
+    """A one-letter word the model did not hear before a word that starts with the same letter («З землі», sung as one
+    «ззе-млі»), lit just before that word, not where the model guessed it. A lone «Я» the model missed keeps its place:
+    it has a voice of its own."""
+    out = []
+    for line in lines:
+        words = [dict(w) for w in line["words"]]
+        for w, nxt in zip(words, words[1:], strict=False):
+            letter, after = re.sub(r"[^\w]", "", w["text"]).lower(), re.sub(r"[^\w]", "", nxt["text"]).lower()
+            heard = w.get("score") is None or w["score"] >= UNHEARD
+            if len(letter) == 1 and after.startswith(letter) and not heard and nxt["start"] - MIN_WORD > w["start"]:
+                w["start"], w["end"] = round(nxt["start"] - MIN_WORD, 3), nxt["start"]
+        out.append({**line, "words": words})
+    return out
+
+
 def hold_lone_words(lines: list[dict], samples: np.ndarray, sr: int) -> list[dict]:
     """A one-word line («Боже») lasts as long as it is sung, up to the next line."""
     out = [dict(l) for l in lines]
@@ -419,4 +435,4 @@ def align(vocals_wav: str, lines: list[Line], language: str) -> list[dict]:
     for i, j in silent_runs(aligned, clip.samples, SAMPLE_RATE):
         _realign_run(clip, aligned, i, j)
     trimmed = [{**a, "words": trim_to_voice(a["words"], clip.samples, SAMPLE_RATE)} for a in aligned]
-    return untangle(hold_lone_words(trimmed, clip.samples, SAMPLE_RATE))
+    return untangle(hold_lone_words(join_unheard_letters(trimmed), clip.samples, SAMPLE_RATE))

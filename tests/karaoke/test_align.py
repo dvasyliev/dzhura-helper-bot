@@ -5,7 +5,16 @@ import numpy as np
 import pytest
 
 from dzhura_helper_bot.karaoke import align as align_module
-from dzhura_helper_bot.karaoke.align import FAST, SAMPLE_RATE, _Clip, _full_pass, lead, spread, spread_crammed
+from dzhura_helper_bot.karaoke.align import (
+    FAST,
+    SAMPLE_RATE,
+    _Clip,
+    _full_pass,
+    join_unheard_letters,
+    lead,
+    spread,
+    spread_crammed,
+)
 from dzhura_helper_bot.karaoke.lyrics import Line
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -165,3 +174,39 @@ def test_spread_crammed_lays_a_line_by_its_own_words_not_its_bracketed_backing()
 
     assert lines[-1]["words"][0]["start"] < 183.18 + 0.5
     assert [w["text"] for w in lines[-1]["words"]] == lines[-1]["text"].split()
+
+
+def test_join_unheard_letters_lights_an_unheard_letter_with_the_word_after_it() -> None:
+    # Комети 1:43: «З землі» is sung as one «ззе-млі»; the model, hearing no «з» of its own (score -7.03), put it at
+    # 103.12, right after «Комети», so it lit 1.7 s before «землі» at 104.86
+    lines = [
+        {
+            "text": "З землі тікаєш в космос",
+            "words": [
+                {"text": "З", "start": 103.12, "end": 103.22, "score": -7.03},
+                {"text": "землі", "start": 104.86, "end": 105.01, "score": -0.03},
+                {"text": "тікаєш", "start": 105.08, "end": 105.43, "score": -0.2},
+                {"text": "в", "start": 105.48, "end": 105.58, "score": -0.1},  # heard: stays
+                {"text": "космос", "start": 105.54, "end": 105.94, "score": -0.04},
+            ],
+        }
+    ]
+
+    words = join_unheard_letters(lines)[0]["words"]
+
+    assert (words[0]["start"], words[0]["end"]) == (104.76, 104.86)
+    assert words[1:] == lines[0]["words"][1:]
+
+
+def test_join_unheard_letters_leaves_a_letter_that_ends_its_line() -> None:
+    lines = [
+        {
+            "text": "Іди з",
+            "words": [
+                {"text": "Іди", "start": 1.0, "end": 1.4, "score": -0.1},
+                {"text": "з", "start": 1.5, "end": 1.6, "score": -5.0},
+            ],
+        }
+    ]
+
+    assert join_unheard_letters(lines) == lines

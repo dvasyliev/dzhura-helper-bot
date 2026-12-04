@@ -271,7 +271,7 @@ def check_entities(ass: str) -> list[Problem]:
 
 def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: float) -> list[Problem]:
     """A shown word that starts or ends more than WORD_TIME off both other marks (the second aligner's and Whisper's,
-    in song time), on the same side. Where the two others disagree with each other (a long «у-у-у», an echo) nothing
+    in song time), on the same side. A word Whisper hears inside ours is a stretched one, heard only in part. Where the two others disagree with each other (a long «у-у-у», an echo) nothing
     is settled, so nothing is reported."""
     problems = []
     for _, _, words in _lyrics(ass):
@@ -281,6 +281,11 @@ def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: flo
             b, h = nearest(second, text, start - pause), nearest(heard, text, start - pause)
             if b is None or h is None:
                 continue
+            if any(
+                plain(m["text"]) == plain(text) and start - pause <= m["start"] and m["end"] <= end - pause
+                for m in heard
+            ):
+                continue  # a stretched word («ко-ме-ти»): Whisper hears only part of it, inside ours
             for edge, ours in (("start", start - pause), ("end", end - pause)):
                 db, dh = ours - b[edge], ours - h[edge]
                 if abs(db) > WORD_TIME and abs(dh) > WORD_TIME and db * dh > 0:

@@ -374,6 +374,19 @@ def test_word_time_reports_nothing_the_other_marks_do_not_both_settle(second: li
     assert check_word_times(ass, second, heard, 0.0) == []
 
 
+def test_word_time_passes_a_stretched_word_the_other_marks_hear_only_part_of() -> None:
+    # Комети 1:27: «ко-ме-ти» is sung over 87.24-93.78; Whisper hears it at 90.88-91.70 and the second aligner ends it
+    # at 91.70, so both put its end 2.1 s earlier, yet the whole stretch is the word
+    ass = ASS + lyric(85.12, 93.98, ("Комети", 87.24, 93.78))
+    second = [{"text": "Комети", "start": 87.26, "end": 91.7}]
+    heard = [  # the line before ends «як комети,»: nearer by its start, it is another «комети»
+        {"text": "комети,", "start": 85.24, "end": 85.98},
+        {"text": "Комети.", "start": 90.88, "end": 91.7},
+    ]
+
+    assert check_word_times(ass, second, heard, 0.0) == []
+
+
 def _voice_until_ten() -> np.ndarray:
     samples = np.zeros(SAMPLE_RATE * 20, dtype=np.float32)
     samples[: SAMPLE_RATE * 10] = 0.5  # the singer is done after 10 s; the song goes on to 20 s
