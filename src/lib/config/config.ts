@@ -16,7 +16,7 @@ export const config = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
   /** The playlist every uploaded karaoke goes into. */
   youtubePlaylistId: process.env.YOUTUBE_PLAYLIST_ID,
-  /** Bunny Stream library for karaoke videos; when set, it is used instead of YouTube. */
+  /** Bunny Stream library for karaoke videos; independent of YouTube: with both set up, videos go to both. */
   bunnyLibraryId: process.env.BUNNY_STREAM_LIBRARY_ID,
   bunnyApiKey: process.env.BUNNY_STREAM_API_KEY,
   /** Bunny account API key: the bot makes and updates the karaoke page with it. */

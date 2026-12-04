@@ -64,7 +64,7 @@ Voicing and karaoke run locally on Apple Silicon; translation and summaries go t
 You need a Mac with Apple Silicon and about 6 GB for models.
 
 ```bash
-brew install node uv
+brew bundle     # Node 24, uv, pandoc, ffmpeg, Claude Code (see Brewfile)
 npm run setup   # Node and Python packages, and .env from .env.example
 # fill in TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env
 npm start
