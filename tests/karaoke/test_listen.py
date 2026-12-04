@@ -21,7 +21,7 @@ def test_voiced_windows_of_a_short_clip_is_its_start() -> None:
 def test_a_loud_english_chorus_does_not_outvote_ukrainian_verses() -> None:
     # Teresa & Maria: Whisper's language per 30 s of the vocal stem; the loudest verse is sung in Ukrainian, but
     # the window Whisper is most sure of is the English chorus «With us Mama Teresa, Diva Maria».
-    windows = json.loads((Path(__file__).parent / "fixtures" / "teresa_language.json").read_text())
+    windows = json.loads((Path(__file__).parent / "fixtures" / "steps" / "008_teresa_language.json").read_text())
     probs = [{k: w[k] for k in ("uk", "ru", "en")} for w in windows]
     assert max(probs[2], key=probs[2].__getitem__) == "en"
     assert choose_language(summed(probs), "Teresa & Maria") == "uk"
