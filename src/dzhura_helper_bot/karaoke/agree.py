@@ -61,6 +61,45 @@ def move_agreed(lines: list[dict], second: list[dict], heard: list[dict]) -> lis
     return [{**ln, "words": [*row, *ln["words"][len(row) :]]} for ln, row in zip(lines, words, strict=True)]
 
 
+def _side(w: dict, b: dict, h: dict | None) -> int | None:
+    """Where both other marks, agreeing with each other, put the word: 1 later than ours (more than WORD_TIME), -1
+    earlier, 0 in place; None when Whisper did not hear it or they disagree."""
+    if h is None or abs(b["start"] - h["start"]) > WORD_TIME:
+        return None
+    away = [m["start"] - w["start"] for m in (b, h)]
+    return 1 if all(a > WORD_TIME for a in away) else -1 if all(a < -WORD_TIME for a in away) else 0
+
+
+def move_agreed_lines(lines: list[dict], second: list[dict], heard: list[dict]) -> list[dict]:
+    """The lines laid in the wrong place as a whole (squeezed in before they are sung) given the second aligner's
+    times: two or more shown words where both other marks agree on a place the same way off ours, and none where they
+    agree it is right. move_agreed moves a word only within its neighbours, so a squeezed line stays. A line with
+    backing is left alone; one moves only when the second aligner has each word in order and the line then does not
+    cross the lines next to it. `lines` itself when none moves."""
+    out = list(lines)
+    for k, line in enumerate(lines):
+        words = line["words"]
+        found = [nearest(second, w["text"], w["start"]) for w in words]
+        marks = [b for b in found if b is not None]
+        if len(lead(line)["words"]) != len(words) or len(marks) != len(words):
+            continue
+        if any(b["start"] < a["end"] - 0.01 for a, b in zip(marks, marks[1:], strict=False)):
+            continue
+        sides = [_side(w, b, nearest(heard, w["text"], w["start"])) for w, b in zip(words, marks, strict=True)]
+        agreed = [s for s in sides if s is not None]
+        if len(agreed) < 2 or len(set(agreed)) != 1 or agreed[0] == 0:
+            continue
+        before = out[k - 1]["words"][-1]["end"] if k and out[k - 1]["words"] else float("-inf")
+        after = lines[k + 1]["words"][0]["start"] if k + 1 < len(lines) and lines[k + 1]["words"] else float("inf")
+        if marks[0]["start"] < before or marks[-1]["end"] > after:
+            continue
+        out[k] = {
+            **line,
+            "words": [{**w, "start": b["start"], "end": b["end"]} for w, b in zip(words, marks, strict=True)],
+        }
+    return lines if out == lines else out
+
+
 SNAP_REACH = 6.0  # Whisper's word this far from ours may still be the same word sung: a whole line placed one slot off
 HUM_MAX = 5.0  # a vocalise laid into a pause takes at most this much of it, ending at the next line
 

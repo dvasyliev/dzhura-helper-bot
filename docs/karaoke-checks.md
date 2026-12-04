@@ -10,6 +10,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 
 | Symptom | Check | Runs on | Fix | First found |
 | --- | --- | --- | --- | --- |
+| A whole line shows 2–3.7 s before it is sung, its words squeezed together | `word-time` | words | a line where both other marks agree that two or more of its words are off the same way, and none in place, takes the second aligner's times, if it then crosses no line next to it ([agree.py](../src/dzhura_helper_bot/karaoke/agree.py), `move_agreed_lines`) | Teresa & Maria |
 | Lines nobody sings: «Дякую за перегляд! грі -о, грі -о», «-рі» | (test) `test_listen.py` | words | Whisper's known made-up phrases («Дякую за перегляд», «Субтитры сделал DimaTorzok», «Продолжение следует») are dropped from its words and lines, and a word it split at a hyphen is joined again ([listen.py](../src/dzhura_helper_bot/karaoke/listen.py), `tidy_words`) | Teresa & Maria |
 | A song in Ukrainian with an English chorus comes out as English nonsense, «no lyrics found» | `test_a_loud_english_chorus_does_not_outvote_ukrainian_verses` ([test_listen.py](../tests/karaoke/test_listen.py)) | words | the language is Whisper's odds added up over every sung 30 s, not the loudest 30 s | Teresa & Maria 1:00 |
 | «кольори плутаються» (colours mix up) | `colours` | storyboard | the clearest split of the voices, up to the credited singers; one-colour re-render, once | Небо нахилю |

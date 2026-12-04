@@ -42,3 +42,4 @@ missing here.
 | `007_tdme_mychords` | «Тихо тихо, стоп марафон» on mychords: chord labels and tabs left in the lyrics |
 | `008_teresa_language` | Teresa & Maria 1:00: a loud English chorus made the Ukrainian song English, so no lyrics were found |
 | `009_teresa_hallucination` | Teresa & Maria 1:27: Whisper's made-up «Дякую за перегляд!» and its hyphen-split «грі -о» became ad-lib lines |
+| `010_teresa_early_line` | Teresa & Maria 0:30: «Але знай: в твоїй руці твоє власне щастя» squeezed in 2–3.7 s before it is sung |

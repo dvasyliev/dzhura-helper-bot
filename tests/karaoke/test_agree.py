@@ -1,4 +1,7 @@
-from dzhura_helper_bot.karaoke.agree import in_doubt, is_vocalise, move_agreed, snap_lines
+import json
+from pathlib import Path
+
+from dzhura_helper_bot.karaoke.agree import in_doubt, is_vocalise, move_agreed, move_agreed_lines, snap_lines
 
 
 def line(*words: tuple[str, float, float]) -> dict:
@@ -62,6 +65,32 @@ def test_a_move_over_two_seconds_is_not_made() -> None:
 def test_bracketed_backing_is_not_moved() -> None:
     row = {"text": "Раз (два)", "words": line(("Раз", 1.0, 1.4), ("(два)", 2.0, 2.4))["words"]}
     assert move_agreed([row], marks(("два", 3.0)), marks(("два", 3.0))) == [row]
+
+
+def test_a_line_squeezed_before_its_singing_takes_the_second_aligners_times() -> None:
+    data = json.loads((Path(__file__).parent / "fixtures" / "steps" / "010_teresa_early_line.json").read_text())
+    moved = move_agreed_lines(data["lines"], data["second"], data["heard"])
+    assert [w["start"] for w in moved[1]["words"]] == [30.02, 30.48, 30.7, 30.76, 31.3, 32.02, 32.52, 33.12]
+    assert moved[1]["words"][-1]["end"] == 33.54
+    assert [moved[k] for k in (0, 2, 3)] == [data["lines"][k] for k in (0, 2, 3)]
+
+
+def test_a_line_with_one_agreed_word_off_is_not_moved() -> None:
+    lines = [line(("Раз", 1.0, 1.4), ("два", 1.5, 1.9))]
+    second, heard = marks(("Раз", 3.0), ("два", 3.5)), marks(("Раз", 3.0), ("Два", 1.5))
+    assert move_agreed_lines(lines, second, heard) is lines
+
+
+def test_a_line_move_that_crosses_the_next_line_is_not_made() -> None:
+    lines = [line(("Раз", 1.0, 1.4), ("два", 1.5, 1.9)), line(("три", 3.6, 4.0))]
+    both = marks(("Раз", 3.0), ("два", 3.5))
+    assert move_agreed_lines(lines, both, both) is lines
+
+
+def test_a_line_with_backing_is_not_moved_as_a_whole() -> None:
+    row = {"text": "Раз два (три)", "words": line(("Раз", 1.0, 1.4), ("два", 1.5, 1.9), ("(три)", 2.0, 2.4))["words"]}
+    both = marks(("Раз", 3.0), ("два", 3.5))
+    assert move_agreed_lines([row], both, both) == [row]
 
 
 def test_snap_leaves_a_line_with_one_word_heard_elsewhere() -> None:
