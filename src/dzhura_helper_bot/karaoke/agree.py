@@ -1,8 +1,9 @@
 """Where Whisper's word times and ours agree: the other marks are read only for a song where they differ."""
 
 import re
+from difflib import SequenceMatcher
 
-from dzhura_helper_bot.karaoke.align import lead
+from dzhura_helper_bot.karaoke.align import lead, spread
 
 WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
 MARK_REACH = 4.0  # the same word in another mark further than this is another repeat of it
@@ -58,3 +59,127 @@ def move_agreed(lines: list[dict], second: list[dict], heard: list[dict]) -> lis
     if not moved:
         return lines
     return [{**ln, "words": [*row, *ln["words"][len(row) :]]} for ln, row in zip(lines, words, strict=True)]
+
+
+SNAP_REACH = 6.0  # Whisper's word this far from ours may still be the same word sung: a whole line placed one slot off
+HUM_MAX = 5.0  # a vocalise laid into a pause takes at most this much of it, ending at the next line
+
+
+def is_vocalise(words: list[dict]) -> bool:
+    """«У-у-у-у», «м-м», «Ооо»: one letter held, no word Whisper writes down."""
+    texts = [plain(w["text"]) for w in words]
+    return bool(texts) and all(len(t) >= 2 and len(set(t)) == 1 for t in texts)
+
+
+def same_word(a: str, b: str) -> bool:
+    """The same word, allowing the ending Whisper hears another way («знайомий», «знайомі»)."""
+    a, b = plain(a), plain(b)
+    return a == b or (min(len(a), len(b)) >= 5 and SequenceMatcher(None, a, b).ratio() >= 0.75)
+
+
+def _pairs(words: list[dict], heard: list[dict]) -> list[tuple[int, int]]:
+    """The longest run of shown words matched in order to Whisper's (each pair the same word, at most SNAP_REACH
+    apart): a phrase sung as often as the lyrics say lands on each of its places in turn, not on the nearest one."""
+    n, m = len(words), len(heard)
+    best = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            best[i][j] = max(best[i + 1][j], best[i][j + 1])
+            if abs(words[i]["start"] - heard[j]["start"]) <= SNAP_REACH and same_word(
+                words[i]["text"], heard[j]["text"]
+            ):
+                best[i][j] = max(best[i][j], best[i + 1][j + 1] + 1)
+    pairs, i, j = [], 0, 0
+    while i < n and j < m:
+        if (
+            abs(words[i]["start"] - heard[j]["start"]) <= SNAP_REACH
+            and same_word(words[i]["text"], heard[j]["text"])
+            and best[i][j] == best[i + 1][j + 1] + 1
+        ):
+            pairs.append((i, j))
+            i, j = i + 1, j + 1
+        elif best[i + 1][j] >= best[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return pairs
+
+
+def _shifted(line: dict, shift: float, start: float | None = None, end: float | None = None) -> dict:
+    """The line moved by `shift`, or, given a span, its shown words and its backing laid over that span."""
+    words = line["words"]
+    if start is not None and end is not None:
+        shown = len(lead(line)["words"])
+        return {
+            **line,
+            "words": [
+                *spread([w["text"] for w in words[:shown]], start, end),
+                *(spread([w["text"] for w in words[shown:]], start, end) if words[shown:] else []),
+            ],
+        }
+    return {
+        **line,
+        "words": [{**w, "start": round(w["start"] + shift, 3), "end": round(w["end"] + shift, 3)} for w in words],
+    }
+
+
+def snap_lines(lines: list[dict], heard: list[dict]) -> list[dict]:
+    """The lines a whole slot off where Whisper hears them sung put there, and a vocalise next to a moved line laid
+    over the pause before the next line («У-у-у-у» the model does not hear lets «Просто знайомі» take its place, and
+    every line after it lands one slot late). A line moves only when two or more of its shown words are matched, all
+    the same way off by more than MAX_MOVE (a nearer one is move_agreed's), and only when it does not cross a line next to it; `lines` itself when
+    none moves."""
+    shown = [lead(ln)["words"] for ln in lines]
+    flat = [(k, w) for k, row in enumerate(shown) for w in row if plain(w["text"])]
+    shifts: dict[int, list[float]] = {}
+    for i, j in _pairs([w for _, w in flat], heard):
+        k, w = flat[i]
+        shifts.setdefault(k, []).append(heard[j]["start"] - w["start"])
+    moves = {
+        k: sum(s) / len(s)
+        for k, s in shifts.items()
+        if len(s) >= 2 and max(s) - min(s) <= WORD_TIME and min(abs(x) for x in s) > MAX_MOVE
+    }
+    while moves:
+        out = _snapped(lines, moves)
+        rows = [lead(ln)["words"] for ln in out]
+        crossed = {
+            side
+            for k, (a, b) in enumerate(zip(rows, rows[1:], strict=False))
+            if a and b and b[0]["start"] < a[-1]["end"] - 0.01
+            for side in (k, k + 1)
+        }
+        if not crossed & moves.keys():
+            return out
+        moves = {k: m for k, m in moves.items() if k not in crossed}
+    return lines
+
+
+def _snapped(lines: list[dict], moves: dict[int, float]) -> list[dict]:
+    out = [_shifted(ln, moves[k]) if k in moves else ln for k, ln in enumerate(lines)]
+    for k, ln in enumerate(out):
+        if (k - 1 in moves or k + 1 in moves) and k not in moves and is_vocalise(lead(ln)["words"]):
+            after = lead(out[k - 1])["words"][-1]["end"] if k else 0.0
+            before = lead(out[k + 1])["words"][0]["start"] if k + 1 < len(out) else after + HUM_MAX
+            if before > after:
+                out[k] = _shifted(ln, 0.0, max(after, before - HUM_MAX), before)
+    return out
+
+
+def hums_on_words(lines: list[dict], heard: list[dict]) -> list[tuple[float, str]]:
+    """(start, note) of each shown vocalise («У-у-у-у») lit where Whisper hears the first word of the next line, which is
+    shown later: the vocalise took that line's place and the lines after it run a slot late. `lines` without backing."""
+    found = []
+    for line, nxt in zip(lines, lines[1:], strict=False):
+        if not line["words"] or not nxt["words"] or not is_vocalise(line["words"]):
+            continue
+        start, end, first = line["words"][0]["start"], line["words"][-1]["end"], nxt["words"][0]
+        if any(
+            same_word(m["text"], first["text"])
+            and m["start"] < end
+            and m["end"] > start
+            and m["start"] < first["start"] - WORD_TIME
+            for m in heard
+        ):
+            found.append((start, f"«{line['text']}» lit where «{nxt['text']}» is sung"))
+    return found

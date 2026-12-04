@@ -26,7 +26,7 @@ warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.karaoke import align as align_module  # noqa: E402
 from dzhura_helper_bot.karaoke.adlibs import add_adlibs  # noqa: E402
-from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed  # noqa: E402
+from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed, snap_lines  # noqa: E402
 from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     ALIGNER_LANGUAGE,
     SAMPLE_RATE,
@@ -299,12 +299,17 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
 def timing_round(
     work: str, aligned: list[dict], problems: list[Problem], write_song: Callable[[list[dict]], None]
 ) -> tuple[list[dict], list[Problem]]:
-    """Moves each word both other models put elsewhere to where they put it; kept only when the song has no more
-    problems than before, else written back as it was. The inputs come back when nothing moved."""
+    """Puts each line a whole slot off where Whisper hears it, then moves each word both other models put elsewhere to
+    where they put it; kept only when the song has no more problems than before, else written back as it was. The
+    inputs come back when nothing moved."""
     heard = heard_marks(work)
-    if heard is None or not in_doubt(split_backing(aligned), heard):
+    if heard is None:
         return aligned, problems
-    moved = move_agreed(aligned, second_marks(work), heard)
+    snapped = snap_lines(aligned, heard)
+    doubt = in_doubt(split_backing(snapped), heard)
+    if snapped is aligned and not doubt:
+        return aligned, problems
+    moved = move_agreed(snapped, second_marks(work), heard) if doubt else snapped
     if moved is aligned:
         return aligned, problems
     write_song(moved)

@@ -26,7 +26,7 @@ from dzhura_helper_bot.karaoke.align import (
     lead,
     voiced_frames,
 )
-from dzhura_helper_bot.karaoke.agree import WORD_TIME, in_doubt, nearest, plain
+from dzhura_helper_bot.karaoke.agree import WORD_TIME, hums_on_words, in_doubt, nearest, plain
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
@@ -49,7 +49,8 @@ AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is l
 @dataclass
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
-    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice
+    # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice,
+    # hum-on-words
     at: float
     text: str
 
@@ -447,10 +448,12 @@ def check_timing(work: str) -> list[Problem]:
     if heard is None:
         return []
     shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
+    pause = _count_in(work)["pause"]
+    hums = [Problem("hum-on-words", at + pause, text) for at, text in hums_on_words(shown, heard)]
     if not in_doubt(shown, heard):
-        return []
+        return hums
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
-    return check_word_times(ass, second_marks(work), heard, _count_in(work)["pause"])
+    return [*hums, *check_word_times(ass, second_marks(work), heard, pause)]
 
 
 def verify(work: str, video: str) -> list[Problem]:
