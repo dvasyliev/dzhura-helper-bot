@@ -94,12 +94,19 @@ def save(parts: list[bytes], audio_dir: str, name: str) -> list[str]:
     return files
 
 
-def tag_parts(parts: list[bytes], chapter: Chapter, job: Job) -> list[bytes]:
+def read_cover(path: str | None) -> bytes | None:
+    """The cover image's bytes, None when there is none or it cannot be read (the files are then tagged without a picture)."""
+    try:
+        return Path(path).read_bytes() if path else None
+    except OSError:
+        return None
+
+
+def tag_parts(parts: list[bytes], chapter: Chapter, job: Job, cover: bytes | None) -> list[bytes]:
     """ID3 tags on each file, titled as Telegram titles it («001. Title», « (2)» on a later file of a long chapter);
     without a book (a summary) the files stay untagged."""
     if not job.book:
         return parts
-    cover = Path(job.cover).read_bytes() if job.cover and os.path.exists(job.cover) else None
     title = f"{chapter.index + 1:03d}. {chapter.title or chapter.name}"
     return [
         tag(
@@ -124,6 +131,7 @@ def voice_one(
     text: Future[str],
     job: Job,
     voice_chapter: Callable[[str, str], tuple[list[bytes], list[float]]],
+    cover: bytes | None = None,
 ) -> tuple[list[str], list[float]]:
     """One chapter's voicing step; tried twice, the dictionary re-read each time (it may be edited meanwhile)."""
     prepared = Path(text.result()).read_text(encoding="utf-8")
@@ -133,7 +141,7 @@ def voice_one(
     if job.one_file and len(parts) > 1:
         # mp3 frames join as they are; the master pass below re-encodes them into one clean file.
         parts = [b"".join(parts)]
-    parts = tag_parts([master(p, job.tempo) for p in parts], chapter, job)
+    parts = tag_parts([master(p, job.tempo) for p in parts], chapter, job, cover)
     return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts]
 
 
@@ -141,6 +149,7 @@ def main() -> None:
     job = Job.model_validate_json(sys.stdin.read())
     os.makedirs(job.text_dir, exist_ok=True)
     os.makedirs(job.audio_dir, exist_ok=True)
+    cover = read_cover(job.cover)
     cache = SentenceCache(job.cache_dir)
     voice_chapter = PROVIDERS[job.provider](cache)
 
@@ -154,7 +163,7 @@ def main() -> None:
         reported = False
         for chapter, text in zip(job.chapters, texts, strict=True):
             try:
-                files, starts = voice_one(chapter, text, job, voice_chapter)
+                files, starts = voice_one(chapter, text, job, voice_chapter, cover)
             except Exception as error:  # noqa: BLE001 -- any voicing step may fail; retried once, then reported to the bot
                 emit(chapter=chapter.index, error=str(error) or type(error).__name__)
                 pool.shutdown(cancel_futures=True)  # do not wait for the texts of later chapters

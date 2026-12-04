@@ -118,3 +118,27 @@ def test_a_job_without_a_book_is_not_tagged(monkeypatch, tmp_path, capsys):
     monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
     monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
     run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), chapters=1)
+
+
+def test_an_unreadable_cover_leaves_the_files_tagged_without_a_picture(monkeypatch, tmp_path, capsys):
+    tagged: list[dict] = []
+    monkeypatch.setattr(voice, "tag", lambda data, **fields: tagged.append(fields) or data)
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    extra = {"book": "Книга", "cover": str(tmp_path)}  # a directory: exists, cannot be read
+    lines = run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), chapters=1, extra=extra)
+    assert lines == [{"chapter": 0, "files": ["000.mp3"], "starts": [0.0]}]
+    assert [t["cover"] for t in tagged] == [None]
+
+
+def test_the_cover_is_read_once_per_job(monkeypatch, tmp_path, capsys):
+    reads: list[str] = []
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(b"jpeg")
+    real = voice.Path.read_bytes
+    monkeypatch.setattr(voice.Path, "read_bytes", lambda self: reads.append(str(self)) or real(self))
+    monkeypatch.setattr(voice, "tag", lambda data, **_: data)
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), extra={"book": "B", "cover": str(cover)})
+    assert reads == [str(cover)]

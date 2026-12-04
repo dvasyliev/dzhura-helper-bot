@@ -27,7 +27,7 @@ def tone() -> bytes:
 
 
 def test_tag_writes_the_fields() -> None:
-    data = tag(tone(), title="007. Риба-молот", track=7, album="Книга", artist="Автор", cover=b"\xff\xd8jpeg")
+    data = tag(tone(), title="007. Риба-молот", track=7, album="Книга", artist="Автор", cover=b"\xff\xd8\xffjpeg")
     tags = ID3(io.BytesIO(data))
     assert tags.version == (2, 3, 0)
     assert tags["TIT2"].text == ["007. Риба-молот"]
@@ -35,7 +35,7 @@ def test_tag_writes_the_fields() -> None:
     assert tags["TALB"].text == ["Книга"]
     assert tags["TPE1"].text == ["Автор"]
     assert tags["TPE2"].text == ["Автор"]
-    assert tags["APIC:"].data == b"\xff\xd8jpeg"
+    assert tags["APIC:"].data == b"\xff\xd8\xffjpeg"
     assert tags["APIC:"].type == 3
 
 
@@ -54,3 +54,19 @@ def test_audio_still_decodes_after_tagging() -> None:
     plain = tone()
     tagged = tag(plain, title="t", track=1, album="a", artist="b", cover=b"x" * 5000)
     assert abs(len(decode(tagged)) - len(decode(plain))) <= 400  # 50 ms at 8 kHz
+
+
+def cover_type(cover: bytes) -> str | None:
+    pictures = ID3(io.BytesIO(tag(tone(), title="t", track=1, album="a", artist=None, cover=cover))).getall("APIC")
+    return pictures[0].mime if pictures else None
+
+
+def test_cover_type_is_found_by_its_first_bytes() -> None:
+    assert cover_type(b"\x89PNG\r\n\x1a\nrest") == "image/png"
+    assert cover_type(b"\xff\xd8\xff\xe0rest") == "image/jpeg"
+    assert cover_type(b"GIF89arest") == "image/gif"
+    assert cover_type(b"RIFF\x00\x00\x00\x00WEBPVP8 ") == "image/webp"
+
+
+def test_an_unknown_cover_writes_no_picture() -> None:
+    assert cover_type(b"<html>not an image</html>") is None
