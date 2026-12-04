@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { syncBook } from "../../lib/library/books.ts";
 import type { Synced } from "../../lib/library/topic/topic.ts";
 import { voiceBook } from "./deliver.ts";
+import { fakeApi } from "./deliver-fixtures.ts";
 import { StoppedError, withJob } from "../../lib/jobs/stop.ts";
 import {
   voiceChapters,
@@ -61,18 +62,6 @@ function many(n: number) {
 }
 const folder = "Author - Book";
 
-function fakeApi() {
-  return {
-    sendAudio: vi.fn(async () => ({})),
-    sendMediaGroup: vi.fn(async () => []),
-    sendMessage: vi.fn(async () => ({})),
-    sendDocument: vi.fn(async () => ({})),
-    editMessageText: vi.fn(async () => ({})),
-    editMessageReplyMarkup: vi.fn(async () => ({})),
-    deleteMessage: vi.fn(async () => true),
-  };
-}
-
 function events(list: VoiceEvent[]) {
   vi.mocked(voiceChapters).mockImplementation(async function* () {
     yield* list;
@@ -125,14 +114,6 @@ const orderApi = () => {
   };
   return { order, api };
 };
-
-const messagesWith = (
-  api: { sendMessage: { mock: { calls: unknown[][] } } },
-  word: string,
-) =>
-  (api.sendMessage.mock.calls as unknown as [number, string][]).filter(
-    ([, text]) => text.includes(word),
-  );
 
 describe("voiceBook", () => {
   it("passes the book's title, author and cover for the ID3 tags", async () => {
@@ -196,62 +177,6 @@ describe("voiceBook", () => {
     ).rejects.toBeInstanceOf(StoppedError);
     expect(api.deleteMessage).toHaveBeenCalledWith(5, 9);
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
-  });
-
-  it("warns once per chapter about its long silences, naming a later file like Telegram does, at most 10 listed", async () => {
-    const api = fakeApi();
-    vi.mocked(syncBook).mockResolvedValue(synced([]));
-    events([
-      {
-        chapter: 0,
-        files: ["/a/001 One (1).mp3", "/a/001 One (2).mp3"],
-        silences: [
-          [0, 754, 4.2],
-          [0, 800, 3],
-          [0, 840, 12.4],
-          [1, 61, 2.6],
-        ],
-      },
-      {
-        chapter: 1,
-        files: ["/a/002 Two.mp3"],
-        silences: Array.from({ length: 13 }, (_, i) => [0, 60 * i, 3]),
-      },
-    ]);
-    await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
-    const warnings = messagesWith(api, "silence");
-    expect(warnings).toHaveLength(2);
-    expect(warnings[1][1].match(/\(3.0 s\)/g)).toHaveLength(10);
-    expect(warnings[1][1]).toMatch(/…and 3 more$/);
-    expect(warnings[0].slice(0, 2)).toEqual([
-      5,
-      "⚠️ <b>Long silence in</b> «One»: 12:34 (4.2 s), 13:20 (3.0 s), 14:00 (12 s); «One (2)»: 1:01 (2.6 s)",
-    ]);
-  });
-
-  it("warns about a sampled line the sound differs on, quotes clipped to 120 characters", async () => {
-    const api = fakeApi();
-    vi.mocked(syncBook).mockResolvedValue(synced([]));
-    events([
-      { chapter: 0, files: ["/a/001 One.mp3"] },
-      {
-        mismatch: 0,
-        line: 3,
-        expected: "e".repeat(130),
-        heard: "a <b>",
-        score: 0.2,
-      },
-    ]);
-    await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
-    const warnings = messagesWith(api, "differ");
-    expect(warnings).toEqual([
-      [
-        5,
-        `⚠️ <b>The sound may differ from the text in</b> «One», line 3: heard «a &lt;b&gt;», expected «${"e".repeat(120)}…»`,
-        { parse_mode: "HTML" },
-      ],
-    ]);
-    expect(vi.mocked(voiceChapters).mock.calls[0]![0].check).toBe(true);
   });
 
   it("sends each chapter once it is voiced; Done once", async () => {

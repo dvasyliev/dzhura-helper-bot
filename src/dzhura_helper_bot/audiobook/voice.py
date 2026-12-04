@@ -204,7 +204,10 @@ def main() -> None:
                 reported = True
         cache.prune()
         if job.check:
-            check_samples(voiced, job)
+            try:
+                check_samples(voiced, job)
+            except Exception as error:  # noqa: BLE001 -- the sample check is a bonus; a failure must not make a voiced book look failed
+                print(f"Checking the voiced audio failed: {error}", file=sys.stderr)
 
 
 if __name__ == "__main__":

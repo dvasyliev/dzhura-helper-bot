@@ -5,6 +5,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import tempfile
 import unicodedata
 from collections.abc import Callable
@@ -64,22 +65,22 @@ def long_silences(mp3: bytes, min_seconds: float = 2.5, noise_db: int = -45) -> 
 
 def duration(path: str) -> float:
     """Length of an audio file in seconds; 0 when ffprobe cannot read it."""
-    run = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
-        capture_output=True,
-        check=False,
-        timeout=TIMEOUT,
-    )
     try:
+        run = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+            capture_output=True,
+            check=False,
+            timeout=TIMEOUT,
+        )
         return float(run.stdout.decode().strip())
-    except ValueError:
+    except (ValueError, OSError, subprocess.SubprocessError):
         return 0.0
 
 
 def words(text: str) -> list[str]:
     """Lowercase words of the text, stress marks dropped; only letters, digits and apostrophes stay in them."""
     plain = unicodedata.normalize("NFC", text.replace("\u0301", "")).lower()
-    return re.findall(r"[\w'’ʼ]+", plain)
+    return re.findall(r"[^\W_]+(?:['’ʼ][^\W_]+)*", plain)
 
 
 def agreement(expected: str, heard: str) -> float:
@@ -156,7 +157,11 @@ def check(
     for chapter, share in zip(single, shares(count, len(single)), strict=True):
         text = "\n".join(chapter.lines)
         for i, start, end in sample_lines(text, chapter.starts, chapter.total, share, chapter.index):
-            heard = transcribe(chapter.files[0], start, end, language)
+            try:
+                heard = transcribe(chapter.files[0], start, end, language)
+            except Exception as error:  # noqa: BLE001 -- one line Whisper cannot hear must not drop the other samples
+                print(f"Listening to line {i + 1} of «{chapter.name}» failed: {error}", file=sys.stderr)
+                continue
             score = agreement(chapter.lines[i], heard)
             if score < THRESHOLD:
                 found.append(

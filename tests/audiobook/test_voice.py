@@ -220,3 +220,14 @@ def test_with_check_nothing_is_listened_to_after_an_error(monkeypatch, tmp_path,
     lines = run_main(monkeypatch, capsys, provider, chapters=1, extra={"check": True})
     assert lines == [{"chapter": 0, "error": "boom"}]
     assert asked == []
+
+
+def test_a_failing_check_leaves_the_voicing_output_unchanged(monkeypatch, tmp_path, capsys):
+    checked(monkeypatch, tmp_path, [])
+
+    def boom(*_a):
+        raise RuntimeError("no model")
+
+    monkeypatch.setattr(voice, "check", boom)
+    lines = run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), extra={"check": True})
+    assert [line["chapter"] for line in lines] == [0, 1]

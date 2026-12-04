@@ -101,3 +101,65 @@ def test_check_spreads_the_samples_over_the_chapters():
     chapters = [voiced([f"{k}.mp3"]) for k in range(10)]
     qa.check(chapters, 3, "uk", lambda p, *_: asked.append(p) or LONG)
     assert asked == ["0.mp3", "3.mp3", "6.mp3"]
+
+
+def test_words_do_not_keep_underscores():
+    assert qa.words("a_b c") == ["a", "b", "c"]
+
+
+def test_transcribe_cuts_a_16khz_mono_wav_before_hearing_it(monkeypatch):
+    import sys
+    import types
+
+    ran: list[list[str]] = []
+    heard: list[dict] = []
+    monkeypatch.setattr(qa.subprocess, "run", lambda cmd, **_: ran.append(cmd))
+    fake = types.SimpleNamespace(transcribe=lambda wav, **kw: heard.append({"wav": wav, **kw}) or {"text": " Привіт. "})
+    monkeypatch.setitem(sys.modules, "mlx_whisper", fake)
+    assert qa.transcribe("a.mp3", 2.5, 9.0, "uk") == "Привіт."
+    [cmd] = ran
+    assert cmd[cmd.index("-ss") : cmd.index("-ss") + 4] == ["-ss", "2.5", "-to", "9.0"]
+    assert cmd.index("-to") < cmd.index("-i") and cmd[cmd.index("-i") + 1] == "a.mp3"
+    assert cmd[cmd.index("-ar") : cmd.index("-ar") + 4] == ["-ar", "16000", "-ac", "1"]
+    assert cmd[-1].endswith(".wav") and heard[0]["wav"] == cmd[-1]
+    assert (heard[0]["language"], heard[0]["condition_on_previous_text"]) == ("uk", False)
+
+
+def test_duration_reads_ffprobe_and_is_zero_when_it_fails(monkeypatch):
+    def run(out: bytes):
+        return lambda *_a, **_k: qa.subprocess.CompletedProcess([], 0, stdout=out)
+
+    monkeypatch.setattr(qa.subprocess, "run", run(b"12.5\n"))
+    assert qa.duration("a.mp3") == 12.5
+    monkeypatch.setattr(qa.subprocess, "run", run(b""))
+    assert qa.duration("a.mp3") == 0.0
+
+    def hang(*_a, **_k):
+        raise qa.subprocess.TimeoutExpired("ffprobe", 1)
+
+    monkeypatch.setattr(qa.subprocess, "run", hang)
+    assert qa.duration("a.mp3") == 0.0
+
+
+def test_one_line_failing_to_transcribe_does_not_drop_the_others():
+    calls: list[float] = []
+
+    def transcribe(_p: str, start: float, _e: float, _l: str) -> str:
+        calls.append(start)
+        if len(calls) == 1:
+            raise RuntimeError("whisper")
+        return "Зовсім інший текст тут"
+
+    found = qa.check([voiced()], 5, "uk", transcribe)
+    assert len(calls) == 2
+    assert len(found) == 1
+
+
+def test_starts_line_up_with_the_lines_of_the_text():
+    from dzhura_helper_bot.audiobook.tts.audio import timeline
+
+    text = "Розділ\n\nПерше речення. Друге речення.\nКінець."
+    parts, starts = timeline(text, lambda line: [(s, tone(1)) for s in line.split(". ")] if line else [], RATE)
+    assert len(starts) == len(text.split("\n")) == 4
+    assert starts[1] == starts[2]  # a blank line takes no time
+    assert starts[3] > starts[2] > starts[0]
