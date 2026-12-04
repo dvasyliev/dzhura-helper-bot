@@ -2,9 +2,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-import pytest
 
-from dzhura_helper_bot.karaoke import align as align_module
 from dzhura_helper_bot.karaoke.align import (
     FAST,
     SAMPLE_RATE,
@@ -17,7 +15,7 @@ from dzhura_helper_bot.karaoke.align import (
 )
 from dzhura_helper_bot.karaoke.lyrics import Line
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parent / "fixtures" / "steps"
 HOP = SAMPLE_RATE // 20
 
 
@@ -46,7 +44,7 @@ class _Aligner(_Clip):
 
 
 def test_full_pass_leaves_no_word_in_the_silence_after_the_song() -> None:
-    data, voiced = song_end("smarahdove_ending.json")
+    data, voiced = song_end("004_smarahdove_ending.json")
     samples = np.repeat(np.where(voiced, 0.5, 0.0), HOP).astype(np.float32)
     clip = _Aligner(np.zeros((round(data["song_end"] / 0.02), 1)), None, 20, "ukr", samples)
 
@@ -67,75 +65,12 @@ def test_full_pass_falls_back_to_the_whole_clip_when_the_voice_heard_ends_too_ea
     assert [len(line["words"]) for line in aligned] == [5, 5]
 
 
-class _Replay(_Clip):
-    """The real aligner's answers on a song, recorded: the words it gave for each text it was asked to place; None for
-    a text it was not asked about."""
-
-    replies: dict[str, list[dict]]
-
-    def words_in(self, text: str, first: int, last: int, star: str) -> list[dict] | None:
-        return self.replies.get(text)
-
-
-def replayed(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, list[dict]]:
-    """A stretch of a song as saved from its vocal stem (dB per 1/20 s) with the aligner's recorded answers, aligned
-    by `align`."""
-    data = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    loud = np.concatenate([np.zeros(round(data["db_from"] * 20)), 10 ** (np.array(data["db"]) / 20)])
-    samples = np.repeat(loud, HOP).astype(np.float32)
-    clip = _Replay(np.zeros((len(loud) * 50 // 20, 1)), None, 20, "ukr", samples)
-    clip.replies = data["replies"]
-    monkeypatch.setattr(align_module, "_load_clip", lambda _wav, _language: clip)
-    return data, align_module.align("vocals.wav", data["lines"], "uk")
-
-
-def late_or_early(data: dict, lines: list[dict]) -> dict[str, float]:
-    """Each line the fixture knows the singing of, with how far its first word is from it, when over 0.3 s."""
-    starts = {line["text"]: line["words"][0]["start"] for line in lines}
-    return {
-        text: round(starts[text] - sung, 2) for text, sung in data["sung"].items() if abs(starts[text] - sung) > 0.3
-    }
-
-
-def test_align_puts_a_line_the_model_did_not_hear_on_its_voice(monkeypatch: pytest.MonkeyPatch) -> None:
-    # ТЕХНО 0:33: «Зі сльозами змішав» is sung at 28.35-29.95 under a loud beat the model hears nothing in; the aligner
-    # puts it at 30.18, on the quiet before «Окей», 1.8 s after its LRC time
-    data, lines = replayed("tekhno_0033.json", monkeypatch)
-
-    assert late_or_early(data, lines) == {}
-
-
-def test_align_lays_an_echo_after_the_words_it_repeats(monkeypatch: pytest.MonkeyPatch) -> None:
-    # ІКОНА 2:00-2:15: «Яблуко (Яблуко)», the echo in brackets sung too softly for the model; aligned as written, the
-    # lines slid early, up to «Заблукав» on the voice of «Яблуко»
-    data, lines = replayed("ikona_echo.json", monkeypatch)
-
-    assert late_or_early(data, lines) == {}
-
-
-def test_align_keeps_the_echo_words_on_screen_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    _, lines = replayed("ikona_echo.json", monkeypatch)
-
-    for line in lines:
-        assert [w["text"] for w in line["words"]] == line["text"].split()
-    words = [w for line in lines for w in line["words"]]
-    assert all(a["start"] < b["start"] for a, b in zip(words, words[1:], strict=False))
-
-
-def test_align_leaves_out_bracketed_backing_the_model_does_not_hear(monkeypatch: pytest.MonkeyPatch) -> None:
-    # ІКОНА 2:15-2:36: «Просто знай (Її голою. В голову)», backing in brackets too soft for the model; aligned as
-    # written, «Просто знай» came 1.1 s late and «Вона ікона» too
-    data, lines = replayed("ikona_backing.json", monkeypatch)
-
-    assert late_or_early(data, lines) == {}
-
-
 def pace(line: dict) -> float:
     return len(line["words"]) / (line["words"][-1]["end"] - line["words"][0]["start"])
 
 
 def test_spread_crammed_lays_a_crammed_run_over_the_voice_between_its_neighbours() -> None:
-    data, voiced = song_end("ikona_outro.json")  # backing parts sung over the lead: 5 lines in 0.7-0.9 s each
+    data, voiced = song_end("001_ikona_crammed_end.json")  # backing parts sung over the lead: 5 lines in 0.7-0.9 s each
 
     lines = [lead(line) for line in spread_crammed(data["lines"], voiced)]
 
@@ -167,7 +102,7 @@ def test_spread_crammed_gives_each_short_word_its_own_frame() -> None:
 
 
 def test_spread_crammed_lays_a_line_by_its_own_words_not_its_bracketed_backing() -> None:
-    data, voiced = song_end("ikona_outro_backing.json")  # «Просто знайомі (Що ми просто знайомі)»: Whisper hears
+    data, voiced = song_end("002_ikona_crammed_backing.json")  # «Просто знайомі (Що ми просто знайомі)»: Whisper hears
     # «просто» at 183.18; laid in turn with its backing, the lead went to 184.25
 
     lines = spread_crammed(data["lines"], voiced)

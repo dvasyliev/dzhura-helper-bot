@@ -5,7 +5,7 @@ import pytest
 from dzhura_helper_bot.karaoke.lyrics import parse_plain
 from dzhura_helper_bot.karaoke.repeats import is_label, variants
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parent / "fixtures" / "steps"
 
 
 def fixture(name: str) -> str:
@@ -75,7 +75,7 @@ def test_is_not_label(row: str) -> None:
 
 
 def test_parse_plain_tdme_has_no_labels_or_tabs() -> None:
-    texts = [ln["text"] for ln in parse_plain(fixture("mychords_tdme.txt"))]
+    texts = [ln["text"] for ln in parse_plain(fixture("007_tdme_mychords.txt"))]
     assert texts == [
         "Тихо тихо, стоп марафон.",
         "Ти прокидаєшся, це був лиш сон.",
@@ -135,7 +135,7 @@ def test_marker_mid_line_is_text() -> None:
 
 
 def test_no_markers_gives_one_variant() -> None:
-    text = fixture("mychords_obiimy.txt").replace("x4", "")
+    text = fixture("006_obiimy_mychords.txt").replace("x4", "")
     assert variants(text) == [text]
 
 
@@ -148,14 +148,14 @@ def test_marker_means_sung_that_many_times_in_all(row: str, times: int) -> None:
 
 
 def test_variants_are_at_most_three_and_distinct() -> None:
-    out = variants(fixture("mychords_obiimy.txt"))
+    out = variants(fixture("006_obiimy_mychords.txt"))
     assert len(out) == 3
     assert len(set(out)) == 3
-    assert out[0] == fixture("mychords_obiimy.txt")
+    assert out[0] == fixture("006_obiimy_mychords.txt")
 
 
 def test_bare_marker_by_block_and_by_line_in_the_song() -> None:
-    block, line = (lines(v) for v in variants(fixture("mychords_obiimy.txt"))[1:])
+    block, line = (lines(v) for v in variants(fixture("006_obiimy_mychords.txt"))[1:])
     assert len(block) - len(line) == 3 * 3  # x4 repeats a 4-line paragraph or one line
     assert line.count("Твоя весна прийде нехай.") == 3 + 3  # three in the text, the x4 line three more times
 

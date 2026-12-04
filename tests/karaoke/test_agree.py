@@ -1,9 +1,4 @@
-import json
-from pathlib import Path
-
-from dzhura_helper_bot.karaoke.align import lead
-from dzhura_helper_bot.karaoke.agree import hums_on_words, in_doubt, is_vocalise, move_agreed, snap_lines
-from dzhura_helper_bot.karaoke.backing import split_backing
+from dzhura_helper_bot.karaoke.agree import in_doubt, is_vocalise, move_agreed, snap_lines
 
 
 def line(*words: tuple[str, float, float]) -> dict:
@@ -69,22 +64,6 @@ def test_bracketed_backing_is_not_moved() -> None:
     assert move_agreed([row], marks(("два", 3.0)), marks(("два", 3.0))) == [row]
 
 
-def test_snap_puts_lines_a_slot_late_where_whisper_hears_them() -> None:
-    """ІКОНА 2:45–3:05: «У-у-у-у» unheard took the place of «Просто знайомі», each line after it one slot late."""
-    song = json.loads((Path(__file__).parent / "fixtures" / "ikona_hum.json").read_text(encoding="utf-8"))
-    out = snap_lines(song["lines"], song["heard"])
-    starts = [ln["words"][0]["start"] for ln in out]
-    assert out[0] == song["lines"][0]  # «Що ми просто знайомі» was right
-    assert abs(starts[2] - 168.8) < 0.2  # «Просто знайомі»
-    assert abs(starts[4] - 173.34) < 0.2
-    assert abs(starts[5] - 177.5) < 0.2  # «Для неї я просто знайомий»
-    assert out[7] == song["lines"][7]  # the last «Просто знайомі» was right
-    for k in (1, 3, 6):  # each «У-у-у-у» fills the pause up to the next line
-        hum, nxt = out[k]["words"][0], out[k + 1]["words"][0]
-        assert hum["end"] == nxt["start"]
-        assert hum["start"] == lead(out[k - 1])["words"][-1]["end"]
-
-
 def test_snap_leaves_a_line_with_one_word_heard_elsewhere() -> None:
     lines = [line(("Раз", 1.0, 1.5), ("два", 2.0, 2.5))]
     heard = [{"text": "раз", "start": 5.0, "end": 5.5}, {"text": "три", "start": 6.0, "end": 6.5}]
@@ -123,11 +102,3 @@ def test_vocalise_is_one_letter_held() -> None:
             ("У", 0, 1),
         )["words"]
     )  # a word of one letter, not a held one
-
-
-def test_hums_flags_a_vocalise_lit_where_the_next_line_is_sung() -> None:
-    # ІКОНА, 2:48–3:03: the unheard «У-у-у-у» took «Просто знайомі»'s place and every line after it ran a slot late.
-    song = json.loads(Path(__file__).parent.joinpath("fixtures", "ikona_hum.json").read_text(encoding="utf-8"))
-    flagged = hums_on_words(split_backing(song["lines"]), song["heard"])
-    assert [round(at) for at, _ in flagged] == [169]
-    assert hums_on_words(split_backing(snap_lines(song["lines"], song["heard"])), song["heard"]) == []

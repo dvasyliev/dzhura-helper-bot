@@ -141,7 +141,9 @@ def test_match_score() -> None:
 
 def test_drop_unheard_edges() -> None:
     """Комети: mychords opens with a taxi dialogue and ends with two more spoken lines the recording does not have."""
-    data = json.loads((Path(__file__).parent / "fixtures" / "komety_dialogue.json").read_text(encoding="utf-8"))
+    data = json.loads(
+        (Path(__file__).parent / "fixtures" / "steps" / "005_komety_dialogue.json").read_text(encoding="utf-8")
+    )
     lines: list[Line] = [{"text": t, "lrc_start": None} for t in data["lines"]]
     kept = [ln["text"] for ln in drop_unheard_edges(lines, data["heard"])]
     assert kept == data["lines"][7:42]

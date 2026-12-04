@@ -25,9 +25,8 @@ def moved(lines: list[dict], by: float) -> list[dict]:
     ]
 
 
-def placed(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, list[dict]]:
-    """The snapshot and its lines as `align` and the timing round place them, in seconds of the song. The checks that
-    keep or drop a round's result (they need the sound) are left out."""
+def aligned(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, list[dict]]:
+    """The snapshot and its lines as `align` places them, in seconds of the song."""
     data, clip = load(SONGS / name)
     start = data["from"]
     monkeypatch.setattr(align_module, "_load_clip", lambda _wav, _language: clip)
@@ -35,11 +34,23 @@ def placed(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, list[dict]
         {"text": ln["text"], "lrc_start": None if ln["lrc_start"] is None else ln["lrc_start"] - start}
         for ln in data["lines"]
     ]
-    aligned = moved(align_module.align("vocals.wav", lines, data["language"]), start)
-    snapped = snap_lines(aligned, data["heard"])
+    return data, moved(align_module.align("vocals.wav", lines, data["language"]), start)
+
+
+def placed(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, list[dict]]:
+    """The snapshot's lines as `align` and then the timing round place them. The checks that keep or drop a round's
+    result (they need the sound) are left out."""
+    data, first = aligned(name, monkeypatch)
+    snapped = snap_lines(first, data["heard"])
     if in_doubt(split_backing(snapped), data["heard"]):
         return data, move_agreed(snapped, data["second"], data["heard"])
     return data, snapped
+
+
+def late_or_early(lines: list[dict], sung: dict[str, float]) -> dict[str, float]:
+    """Each line whose singing start is known, with how far its first word is from it, when over 0.3 s."""
+    at = {ln["text"]: ln["words"][0]["start"] for ln in lines}
+    return {text: round(at[text] - start, 2) for text, start in sung.items() if abs(at[text] - start) > 0.3}
 
 
 def starts(lines: list[dict], text: str) -> list[float]:
@@ -53,6 +64,13 @@ def test_ikona_outro_lights_each_line_where_it_is_sung(monkeypatch: pytest.Monke
 
     assert starts(lines, "Просто знайомі") == pytest.approx([168.71, 173.35, 183.28], abs=0.3)
     assert hums_on_words(split_backing(lines), data["heard"]) == []
+
+
+def test_ikona_outro_check_flags_a_hum_lit_over_the_next_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The same stretch as the aligner alone places it: `hum-on-words` reports the «У» lit where «Просто знайомі» is sung
+    data, lines = aligned("001_ikona_outro", monkeypatch)
+
+    assert [round(at) for at, _ in hums_on_words(split_backing(lines), data["heard"])] == [169]
 
 
 def test_komety_lights_a_merged_letter_with_its_word(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,13 +93,49 @@ def test_komety_fills_a_word_sung_in_parts_until_its_last_part(monkeypatch: pyte
     assert word["end"] == pytest.approx(91.7, abs=0.5)
 
 
-def test_ikona_shows_a_line_without_its_bracketed_echo(monkeypatch: pytest.MonkeyPatch) -> None:
-    # ІКОНА 1:58: «Я Адам (Я Адам)»: the echo in brackets is the backing, not shown as the lead's words
-    _, lines = placed("004_ikona_ya_adam", monkeypatch)
-    shown = {ln["text"]: ln["words"][0]["start"] for ln in split_backing(lines)}
+def test_ikona_lays_an_echo_after_the_words_it_repeats(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ІКОНА 1:58-2:15: «Яблуко (Яблуко)», the echo in brackets sung too softly for the model; aligned as written, the
+    # lines slid early, up to «Заблукав» on the voice of «Яблуко». The echo is backing: not shown
+    _, lines = aligned("004_ikona_echo", monkeypatch)
+    sung = {
+        "Я Адам (Я Адам)": 118.85,
+        "Ти — моє (Ти моє)": 121.25,
+        "Яблуко (Яблуко)": 123.6,
+        "Заблукав (Заблукав)": 126.05,
+        "В темряві (В темряві)": 128.4,
+        "Відпусти (Відпусти)": 130.85,
+        "На губах (На губах)": 133.2,
+    }
 
-    assert shown["Я Адам"] == pytest.approx(118.9, abs=0.3)
-    assert [t for t in shown if "(" in t] == []
+    assert late_or_early(lines, sung) == {}
+    assert all([w["text"] for w in ln["words"]] == ln["text"].split() for ln in lines)
+    words = [w for ln in lines for w in ln["words"]]
+    assert all(a["start"] < b["start"] for a, b in zip(words, words[1:], strict=False))
+    assert [ln["text"] for ln in split_backing(lines) if "(" in ln["text"]] == []
+
+
+def test_ikona_leaves_out_bracketed_backing_the_model_does_not_hear(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ІКОНА 2:15-2:36: «Просто знай (Її голою. В голову)», backing in brackets too soft for the model; aligned as
+    # written, «Просто знай» came 1.1 s late and «Вона ікона» too
+    _, lines = aligned("006_ikona_backing", monkeypatch)
+    sung = {
+        "Ти мій кайф (Вона ікона, я ніколи не зможу бачити знову)": 135.62,
+        "Просто знай (Її голою. В голову)": 140.38,
+        "Вона ікона. Я ніколи": 145.52,
+        "Не зможу бачити знову": 148.28,
+        "Її голою. В голову": 150.7,
+    }
+
+    assert late_or_early(lines, sung) == {}
+
+
+def test_tekhno_puts_a_line_the_model_did_not_hear_on_its_voice(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ТЕХНО 0:33: «Зі сльозами змішав» is sung at 28.35-29.95 under a loud beat the model hears nothing in; the aligner
+    # put it at 30.18, on the quiet before «Окей», 1.8 s after its LRC time
+    # (the timing round would also move it, so `align` alone is checked: its own fix must hold)
+    _, lines = aligned("007_tekhno_zi_slozamy", monkeypatch)
+
+    assert late_or_early(lines, {"Зі сльозами змішав": 28.35}) == {}
 
 
 def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green() -> None:

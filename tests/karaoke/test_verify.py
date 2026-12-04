@@ -345,7 +345,9 @@ def test_verify_checks_the_mix_only_for_the_music_version(
     assert heard == [sound]
 
 
-LATE = json.loads((Path(__file__).parent / "fixtures" / "ikona_late.json").read_text(encoding="utf-8"))
+LATE = json.loads(
+    (Path(__file__).parent / "fixtures" / "steps" / "003_ikona_word_time_late.json").read_text(encoding="utf-8")
+)
 
 
 def test_word_time_flags_the_words_both_other_marks_put_earlier() -> None:
