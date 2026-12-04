@@ -125,7 +125,7 @@ Check in Telegram:
 
 1. `/start` shows the feature menu. A feature marked ⚠️ lacks a program: open it to see which.
 2. Audiobook: send a Ukrainian or English EPUB; the bot shows an estimate and the voice buttons of its language.
-3. Karaoke: send a YouTube music clip link; the bot asks which version to make.
+3. Karaoke: send a YouTube music clip link; the bot makes both versions (karaoke and vocals).
 4. YouTube summary: send a link to any other YouTube video; the bot describes it.
 
 ## Optional
