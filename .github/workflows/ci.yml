@@ -21,7 +21,7 @@ jobs:
         with:
           enable-cache: true
       - run: npm ci
-      - run: uv sync --frozen
+      - run: uv sync --frozen --all-extras
       # What the tests need outside the packages, as SETUP.md installs it: ffmpeg with libass for
       # karaoke, the stress model and the Wiktionary stress index for audiobook (cached, ~700 MB).
       - run: brew tap homebrew-ffmpeg/ffmpeg && brew install homebrew-ffmpeg/ffmpeg/ffmpeg
