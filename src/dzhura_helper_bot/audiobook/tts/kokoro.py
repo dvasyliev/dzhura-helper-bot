@@ -7,10 +7,11 @@ from typing import Any, cast
 import numpy as np
 
 from dzhura_helper_bot.audiobook.tts.audio import assemble
-from dzhura_helper_bot.audiobook.tts.cache import SentenceCache, cached
+from dzhura_helper_bot.audiobook.tts.cache import SentenceCache, cached, model_id
 from dzhura_helper_bot.audiobook.sentences import split_sentences
 
 MODEL = "mlx-community/Kokoro-82M-bf16"
+CACHE_MODEL = f"{MODEL} {model_id('mlx-audio')}"
 ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
 
 
@@ -43,7 +44,7 @@ def make(cache: SentenceCache):
                     sentence,
                     cached(
                         cache,
-                        "kokoro",
+                        CACHE_MODEL,
                         voice,
                         sentence,
                         model.sample_rate,

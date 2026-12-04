@@ -3,12 +3,15 @@
 import numpy as np
 
 from dzhura_helper_bot.audiobook.tts.audio import assemble
-from dzhura_helper_bot.audiobook.tts.cache import SentenceCache, cached
+from dzhura_helper_bot.audiobook.tts.cache import SentenceCache, cached, model_id
 from dzhura_helper_bot.audiobook.sentences import pack, split_sentences
 
 # MLX keeps freed GPU buffers for reuse, one set per sentence length; unbounded, a book's voicing grew to 24 GB.
 CACHE_BYTES = 512 * 2**20
 CHUNK_CHARS = 0  # >0 packs sentences into one model call up to this size: smoother intonation, but ~3× slower at 250
+
+
+MODEL = model_id("holos-tts-mlx")
 
 
 def make(cache: SentenceCache):
@@ -27,7 +30,7 @@ def make(cache: SentenceCache):
                     chunk,
                     cached(
                         cache,
-                        "holos",
+                        MODEL,
                         voice,
                         p,
                         model.sample_rate,
