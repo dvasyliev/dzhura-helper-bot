@@ -35,6 +35,7 @@ missing here.
 | `012_tekhno_word_over_silence` | ТЕХНО 0:17: «Вона» lit over the silence before it is sung |
 | `013_tekhno_late_end` | ТЕХНО 1:20: «танцював» held 1 s past where both other models end it |
 | `014_shovkovytsia_late_hum` | ШОВКОВИЦЯ 0:08: the second «Ой, йо-йо-йой», which Whisper does not hear, lit 2 s after its voice begins |
+| `015_shovkovytsia_unsung_tail` | ШОВКОВИЦЯ 2:20: sung «Ой, зацвіла шовковиця» and at once «не заспокоїться», the lyrics' «…на околицях» lit in 0.8 s |
 
 ### steps/
 

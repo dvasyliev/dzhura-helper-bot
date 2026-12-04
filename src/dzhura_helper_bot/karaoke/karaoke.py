@@ -37,13 +37,7 @@ from dzhura_helper_bot.karaoke.agree import (
     split_at,
     start_at_voice,
 )  # noqa: E402
-from dzhura_helper_bot.karaoke.align import (  # noqa: E402
-    ALIGNER_LANGUAGE,
-    SAMPLE_RATE,
-    align,
-    spread_crammed,
-    voiced_frames,
-)
+from dzhura_helper_bot.karaoke.align import ALIGNER_LANGUAGE, SAMPLE_RATE, align, spread_crammed, voiced_frames  # noqa: E402
 from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, backing_spans, mix_backing, split_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.choose import FAILED, ask_claude  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
@@ -76,6 +70,7 @@ from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, s
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks  # noqa: E402
+from dzhura_helper_bot.karaoke.unsung import cut_unsung  # noqa: E402
 from dzhura_helper_bot.karaoke.verify import (  # noqa: E402
     Problem,
     check_fill,
@@ -319,7 +314,7 @@ def timing_round(
     voiced = voiced_frames(vocals(work), SAMPLE_RATE)
     silent = voiced if "silent-word" in checks else None
     joined = start_at_voice(join_split(aligned, second), second, silent) if second else aligned
-    snapped = place_hums(snap_lines(joined, heard), heard, voiced)
+    snapped = cut_unsung(place_hums(snap_lines(joined, heard), heard, voiced), heard)
     doubt = in_doubt(split_backing(snapped), heard)
     if snapped is aligned and not doubt:
         return aligned, problems

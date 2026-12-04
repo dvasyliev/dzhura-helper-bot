@@ -23,6 +23,7 @@ from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
 from dzhura_helper_bot.karaoke.singers import TOGETHER, assign
 from dzhura_helper_bot.karaoke.snapshot import load
+from dzhura_helper_bot.karaoke.unsung import cut_unsung
 
 SONGS = Path(__file__).parent / "fixtures" / "songs"
 
@@ -248,3 +249,12 @@ def test_shovkovytsia_lights_an_unheard_hum_where_its_voice_begins(monkeypatch: 
     started = start_hums_at_voice(lines, data["heard"], voiced)
 
     assert starts(started, "Ой, йо-йо-йой") == [pytest.approx(0.22, abs=0.2), pytest.approx(5.45, abs=0.2)]
+
+
+def test_shovkovytsia_shows_the_chorus_line_without_the_words_not_sung(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 2:20: sung «Ой, зацвіла шовковиця» and at once «не заспокоїться»; the lyrics' «на околицях» was lit
+    data, lines = placed("015_shovkovytsia_unsung_tail", monkeypatch)
+
+    texts = [ln["text"] for ln in cut_unsung(lines, data["heard"])]
+
+    assert "Ой, зацвіла шовковиця" in texts and "Ой, зацвіла шовковиця на околицях" not in texts
