@@ -148,6 +148,7 @@ composer.callbackQuery(/^book:(.+)$/, async (ctx) =>
 );
 
 export const audiobook: Feature = {
+  needs: ["py-audiobook"],
   open: openMenu,
   commands: [
     {

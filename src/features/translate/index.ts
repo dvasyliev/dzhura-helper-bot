@@ -70,7 +70,7 @@ composer.callbackQuery(/^continue:([0-9a-f]+)$/, async (ctx) =>
 );
 
 export const translate: Feature = {
-  needs: ["claude", "pandoc"],
+  needs: ["claude", "pandoc", "py-translate"],
   open: openMenu,
   composer,
   actions: async (input) => {

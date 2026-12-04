@@ -1,18 +1,19 @@
 # Setting up Dzhura from scratch
 
-What to install and configure so the bot runs on a new Mac. Voicing and karaoke run locally: you need a Mac with Apple Silicon (M1 or newer), a Telegram account and about 10 GB free (~1 GB of Python libraries, up to ~6 GB of models, room for books and videos in `data/`).
+What to install and configure so the bot runs on a new Mac. Voicing and karaoke run locally: you need a Mac with Apple Silicon (M1 or newer), a Telegram account and about 10 GB free (~1 GB of core Python libraries plus each feature's own, up to ~6 GB of models, room for books and videos in `data/`).
 
 ## Requirements
 
-Install only the rows for the features you want. The models download by themselves on first use, so each feature's first job takes longer. The bot checks the programs at start, marks a feature that lacks one with ⚠️ in its menu and says what to install when you open it.
+Install only the rows for the features you want. The models download by themselves on first use, so each feature's first job takes longer. The bot checks the programs at start, marks a feature that lacks one with ⚠️ in its menu and says what to install when you open it. `uv sync` is exact: it removes every extra you leave out, so list all the extras you use in one command (`uv sync --extra audiobook --extra karaoke`). The audio summary needs `summary` and `audiobook`.
 
-| Feature | Programs | Accounts | Models |
-|---|---|---|---|
-| Every feature | Homebrew, Node 24, uv | a Telegram bot ([step 3](#3-telegram-bot)) | none |
-| 🎧 Audiobook | Claude Code (optional, spells numbers in the right case) | none | stress ~450 MB, voices ~700 MB |
-| 🌐 Book translation, 📘 PDF → EPUB | pandoc, Claude Code (translation only) | a Claude subscription (translation only) | none |
-| 🎤 Karaoke | ffmpeg with libass | Google Cloud, only for the [YouTube upload](docs/youtube-upload.md) | ~3.6 GB |
-| 📝 YouTube summary | ffmpeg (any build), Claude Code | a Claude subscription | Whisper ~1.5 GB, voices ~700 MB |
+| Feature | Python libraries | Programs | Accounts | Models |
+|---|---|---|---|---|
+| Every feature | core (`npm run setup`) | Homebrew, Node 24, uv | a Telegram bot ([step 3](#3-telegram-bot)) | none |
+| 🎧 Audiobook | `uv sync --extra audiobook` | Claude Code (optional, spells numbers in the right case) | none | stress ~450 MB, voices ~700 MB |
+| 🌐 Book translation | `uv sync --extra translate` | pandoc, Claude Code | a Claude subscription | none |
+| 📘 PDF → EPUB | `uv sync --extra pdf` | pandoc | none | none |
+| 🎤 Karaoke | `uv sync --extra karaoke` | ffmpeg with libass | Google Cloud, only for the [YouTube upload](docs/youtube-upload.md) | ~3.6 GB |
+| 📝 YouTube summary | `uv sync --extra summary` | ffmpeg (any build), Claude Code | a Claude subscription | Whisper ~1.5 GB, voices ~700 MB |
 
 ## Auto install with an AI agent
 
@@ -57,9 +58,10 @@ Do step 1 now, then:
 
 ```bash
 npm run setup
+uv sync --extra audiobook   # every extra you want, in this one command
 ```
 
-`npm run setup` installs the Node packages (`npm install`, which also turns on the git hooks), Python 3.12 with its libraries in `.venv` (`uv sync`, about 1 GB) and creates `.env` from `.env.example`. Run it again any time; it keeps your `.env`. `.env` holds your secrets: it is not in git; don't share it.
+`npm run setup` installs the Node packages (`npm install`, which also turns on the git hooks), Python 3.12 with the core libraries in `.venv` (`uv sync --inexact`, about 1 GB; it never removes extras you installed) and creates `.env` from `.env.example`. Run it again any time; it keeps your `.env`. `.env` holds your secrets: it is not in git; don't share it. The second command adds the extras from the Requirements table.
 
 ### 3. Telegram bot
 
@@ -116,7 +118,7 @@ The buttons come from [voices.json](src/lib/tts/voices.json), grouped by languag
 
 ### When YouTube downloads stop working
 
-`yt-dlp` breaks when YouTube changes something. Update it: `uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs && uv sync`
+`yt-dlp` breaks when YouTube changes something. Update it: `uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs && uv sync --inexact`
 
 ### Full `.env`
 
@@ -144,4 +146,4 @@ GENIUS_CLIENT_ACCESS_TOKEN=
 
 ### Where things live
 
-`data/` in the project holds books, audio, karaoke, summaries and the state files; `.venv/` the Python libraries; `~/.cache/huggingface/hub`, `~/.cache/accentuk` and `~/.cache/audiobook-bot/` the voice, Whisper, stress and Wiktionary data. For developers: `uv sync --all-extras` installs every feature's Python libraries (needed for the tests and type checks).
+`data/` in the project holds books, audio, karaoke, summaries and the state files; `.venv/` the Python libraries; `~/.cache/huggingface/hub`, `~/.cache/accentuk` and `~/.cache/audiobook-bot/` the voice, Whisper, stress and Wiktionary data. Developers: `uv sync --all-extras` (needed for the tests and type checks).

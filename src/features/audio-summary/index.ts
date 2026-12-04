@@ -68,6 +68,6 @@ composer.on("message", async (ctx, next) => {
 });
 
 export const audioSummary: Feature = {
-  needs: ["claude", "ffmpeg"],
+  needs: ["claude", "ffmpeg", "py-summary", "py-audiobook"],
   composer,
 };

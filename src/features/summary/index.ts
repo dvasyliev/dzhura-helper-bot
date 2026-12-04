@@ -151,7 +151,7 @@ composer.callbackQuery(/^summary:/, (ctx) =>
 );
 
 export const summary: Feature = {
-  needs: ["claude", "ffmpeg"],
+  needs: ["claude", "ffmpeg", "py-summary"],
   composer,
   actions: async (input) => {
     if (input.kind !== "youtube") return;

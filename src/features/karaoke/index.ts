@@ -219,7 +219,7 @@ async function markMaking(
 }
 
 export const karaoke: Feature = {
-  needs: ["libass"],
+  needs: ["libass", "py-karaoke"],
   composer,
   actions: async (input) => {
     if (input.kind !== "youtube") return;

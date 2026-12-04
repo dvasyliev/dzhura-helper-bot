@@ -90,7 +90,7 @@ composer.callbackQuery(/^epub:([0-9a-f]+)$/, async (ctx) => {
 });
 
 export const epub: Feature = {
-  needs: ["pandoc"],
+  needs: ["pandoc", "py-pdf"],
   composer,
   actions: (input) => epubActions(input),
 };

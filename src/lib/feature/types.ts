@@ -6,7 +6,7 @@ import type { Tool } from "../tools/tools.ts";
 export type Feature = {
   /** Sent after the menu item's hint when the reply needs more than text, e.g. buttons. */
   open?: (ctx: Context) => Promise<unknown>;
-  /** Programs it runs that may not be installed; the menu marks the feature and says how to install them. */
+  /** Programs and Python extras it needs that may not be installed; the menu marks the feature and says how to install them. */
   needs?: Tool[];
   /** Extra commands for the Telegram «Menu» list; their handlers live in `composer`. */
   commands?: { command: string; description: string }[];
