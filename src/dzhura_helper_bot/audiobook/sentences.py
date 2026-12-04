@@ -3,12 +3,20 @@
 import re
 
 MAX_SENTENCE_CHARS = 300
+ABBREVIATIONS = frozenset("п м с вул ім проф акад св рис стор табл ген кап лейт тел пор".split())
+_ENDS_WITH_ABBREVIATION = re.compile(r"(?<!\w)[A-ZА-ЯІЇЄҐ]\.$|(?<!\w)(?i:" + "|".join(sorted(ABBREVIATIONS)) + r")\.$")
 
 
 def split_sentences(text: str) -> list[str]:
     """Sentences; a sentence longer than MAX_SENTENCE_CHARS is cut after commas (or spaces)."""
     pieces = []
-    for sentence in re.split(r"(?<=[.!?…;])\s+", re.sub(r"\s+", " ", text).strip()):
+    raw: list[str] = []
+    for part in re.split(r"(?<=[.!?…;])\s+", re.sub(r"\s+", " ", text).strip()):
+        if raw and _ENDS_WITH_ABBREVIATION.search(raw[-1]):
+            raw[-1] += " " + part
+        else:
+            raw.append(part)
+    for sentence in raw:
         while len(sentence) > MAX_SENTENCE_CHARS:
             cut = sentence.rfind(", ", 0, MAX_SENTENCE_CHARS)
             if cut <= 0:

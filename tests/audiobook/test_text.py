@@ -16,6 +16,15 @@ from dzhura_helper_bot.audiobook.voice import keep_text, save
 def test_split_sentences() -> None:
     assert split_sentences("Перше речення. Друге!  Третє?") == ["Перше речення.", "Друге!", "Третє?"]
     assert split_sentences(" – … ") == [], "pieces with no letters are dropped"
+    assert split_sentences("Д. Г. Ґленарван сказав. Ну… гаразд! А що, п. Іванов?") == [
+        "Д. Г. Ґленарван сказав.",
+        "Ну…",
+        "гаразд!",
+        "А що, п. Іванов?",
+    ]
+    assert split_sentences("Прийшов п. Іванов. Він сів.") == ["Прийшов п. Іванов.", "Він сів."]
+    assert split_sentences("Це був я. Ти ні.") == ["Це був я.", "Ти ні."], "a lowercase letter is a word"
+    assert split_sentences("J. R. R. Tolkien wrote it. Fine.") == ["J. R. R. Tolkien wrote it.", "Fine."]
 
     long = ", ".join(["слово " * 10] * 10)
     pieces = split_sentences(long)
