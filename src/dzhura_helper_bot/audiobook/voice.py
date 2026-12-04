@@ -31,6 +31,7 @@ warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.audiobook.tts import holos, kokoro  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.audio import master  # noqa: E402
+from dzhura_helper_bot.audiobook.tts.cache import SentenceCache  # noqa: E402
 from dzhura_helper_bot.audiobook.uk.prepare import apply_dictionary, load_stress, prepare_file, write_report  # noqa: E402
 
 
@@ -51,6 +52,7 @@ class Job(BaseModel):
     chapters: list[Chapter]
     tempo: float = 1.0
     one_file: bool = False
+    cache_dir: str | None = None
 
 
 PREPARE_THREADS = "2"
@@ -113,7 +115,8 @@ def main() -> None:
     job = Job.model_validate_json(sys.stdin.read())
     os.makedirs(job.text_dir, exist_ok=True)
     os.makedirs(job.audio_dir, exist_ok=True)
-    voice_chapter = PROVIDERS[job.provider]()
+    cache = SentenceCache(job.cache_dir)
+    voice_chapter = PROVIDERS[job.provider](cache)
 
     # The stress model in the text process would take every core; two keep it ahead of the voice and the Mac usable.
     os.environ["OMP_NUM_THREADS"] = PREPARE_THREADS
@@ -134,6 +137,7 @@ def main() -> None:
             if job.report and not reported and all(t.done() for t in texts):
                 emit(report=job.report, words=write_report(job.text_dir, job.report, job.dictionary))
                 reported = True
+        cache.prune()
 
 
 if __name__ == "__main__":

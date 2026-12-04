@@ -36,7 +36,7 @@ def run_main(monkeypatch, capsys, provider, chapters: int = 2, tempo: float = 1.
         "chapters": [{"index": i, "name": f"00{i}", "text": "Привіт."} for i in range(chapters)],
     }
     monkeypatch.setattr(voice.sys, "stdin", io.StringIO(json.dumps(job)))
-    monkeypatch.setitem(voice.PROVIDERS, "holos", lambda: provider)
+    monkeypatch.setitem(voice.PROVIDERS, "holos", lambda _cache: provider)
     monkeypatch.setitem(voice.PREPARE, "uk", lambda *_: "text.txt")
     monkeypatch.setattr(voice, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(voice.Path, "read_text", lambda *_, **__: "Привіт.")

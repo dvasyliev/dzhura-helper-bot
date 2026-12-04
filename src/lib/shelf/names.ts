@@ -47,12 +47,13 @@ export function bookDir(name: string): string {
   return `${BOOKS_DIR}/${safeFilename(name)}`;
 }
 
-/** Where the texts, a voice's audio and the stress files of the book in `folder` are. */
+/** Where the texts, a voice's audio, its voiced-sentence cache and the stress files of the book in `folder` are. */
 export function bookPaths(folder: string, voiceName: string) {
   const dir = `${BOOKS_DIR}/${folder}`;
   return {
     textDir: `${dir}/text`,
     audioDir: `${dir}/audio/${safeFilename(voiceName)}`,
+    cacheDir: `${dir}/cache/${safeFilename(voiceName)}`,
     dictionary: `${dir}/stresses.txt`,
     report: `${dir}/stress-check.txt`,
   };

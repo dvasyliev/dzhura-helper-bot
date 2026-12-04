@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bookName,
+  bookPaths,
   chapterName,
   findBooks,
   parseNumbers,
@@ -52,5 +53,14 @@ describe("parseNumbers", () => {
   it("reads numbers and ranges", () => {
     expect(parseNumbers("5 7-9, 5")).toEqual([5, 7, 8, 9]);
     expect(parseNumbers("")).toEqual([]);
+  });
+});
+
+describe("bookPaths", () => {
+  it("keeps a voice's cache next to its audio, under the book", () => {
+    expect(bookPaths("Автор - Книга", "Oksana")).toMatchObject({
+      audioDir: "data/books/Автор - Книга/audio/Oksana",
+      cacheDir: "data/books/Автор - Книга/cache/Oksana",
+    });
   });
 });

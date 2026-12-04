@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { summaryVoices, voiceLabel, voicesFor } from "./voice.ts";
+import { describe, expect, it, vi } from "vitest";
+import { runPython } from "../python/python.ts";
+import {
+  summaryVoices,
+  voiceChapters,
+  voiceLabel,
+  voicesFor,
+} from "./voice.ts";
+
+vi.mock("../python/python.ts", () => ({
+  runPython: vi.fn(async function* () {}),
+}));
 
 describe("summaryVoices", () => {
   it("offers two voices a language: Ukrainian sped up, English as is", () => {
@@ -28,5 +38,24 @@ describe("voiceLabel", () => {
 
   it("keeps the folder name of a voice no longer offered", () => {
     expect(voiceLabel("Bella")).toBe("Bella");
+  });
+});
+
+describe("voiceChapters", () => {
+  const job = {
+    voice: voicesFor("uk")[0]!,
+    textDir: "t",
+    audioDir: "a",
+    dictionary: "d",
+    chapters: [],
+  };
+  const sent = async (extra: object) => {
+    for await (const _ of voiceChapters({ ...job, ...extra }));
+    return vi.mocked(runPython).mock.lastCall![1] as { cache_dir: unknown };
+  };
+
+  it("sends the cache folder, or null when there is none", async () => {
+    expect((await sent({ cacheDir: "c" })).cache_dir).toBe("c");
+    expect((await sent({})).cache_dir).toBeNull();
   });
 });

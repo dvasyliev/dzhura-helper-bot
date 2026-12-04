@@ -21,6 +21,8 @@ An English chapter is saved to `text/` as written (only "Chapter XII" becomes "C
 
 Both models go through the same assembly ([audio.py](../src/dzhura_helper_bot/audiobook/tts/audio.py)): the loudness of the whole track levelled with ffmpeg `loudnorm` (also done for audio summaries); the pause after a sentence follows its last mark (`.` 0.35 s, `!` `?` 0.4 s, `…` 0.55 s), 0.7 s between paragraphs, 1.2 s after a heading.
 
+Voiced sentences are cached ([cache.py](../src/dzhura_helper_bot/audiobook/tts/cache.py)) in `cache/<voice>/<hash>.flac` in the book's folder (16-bit mono FLAC, about 0.8 GB for 20 hours of audio), by a hash of the provider, the voice and what the model reads (HolosTTS: the phonemes, so a stress edit re-voices only its sentence; Kokoro: the sentence). The tempo is applied after the cache. So `/regen` and a retry voice only the sentences that changed. At the end of a successful job, files not used for 7 days are removed; deleting `cache/` by hand is safe (the sentences are voiced again), and deleting the book deletes its cache. Audio summaries use no cache.
+
 Time: HolosTTS ~40 s per 10,000-character chapter (≈13 min of audio), "Діти капітана Гранта" (22 h) takes ≈1 h 5 min; Kokoro ~70 s per 10,000 characters (≈12 min of audio). Before voicing, the bot sends an estimate: duration, size, when the first chapter will arrive and how long the whole book will take.
 
 ```
@@ -28,6 +30,7 @@ data/books/<author> - <title>/
   <file>.epub
   text/001 Розділ I. Риба-молот.txt        ← prepared text, editable
   audio/<voice>/001 Розділ I. Риба-молот.mp3
+  cache/<voice>/…flac                 ← sentences already voiced, safe to delete
   stress-check.txt                    ← words where the stress was guessed
   stresses.txt                    ← your fixes, one word per line, Глена́рван
   translation/                    ← its Ukrainian translation, laid out the same way (see below)

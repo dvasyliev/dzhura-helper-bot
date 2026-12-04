@@ -7,6 +7,7 @@ from typing import Any, cast
 import numpy as np
 
 from dzhura_helper_bot.audiobook.tts.audio import assemble
+from dzhura_helper_bot.audiobook.tts.cache import SentenceCache, cached
 from dzhura_helper_bot.audiobook.sentences import split_sentences
 
 MODEL = "mlx-community/Kokoro-82M-bf16"
@@ -28,7 +29,7 @@ def english_text(text: str) -> str:
     )
 
 
-def make():
+def make(cache: SentenceCache):
     from mlx_audio.tts.utils import load_model
 
     # Its hints say a Path and a plain nn.Module; the docs pass a Hugging Face id and use Kokoro's own methods.
@@ -40,11 +41,18 @@ def make():
             return [
                 (
                     sentence,
-                    np.concatenate(
-                        [
-                            np.asarray(r.audio, dtype=np.float32)
-                            for r in model.generate(text=sentence, voice=voice, speed=1.0, lang_code=voice[0])
-                        ]
+                    cached(
+                        cache,
+                        "kokoro",
+                        voice,
+                        sentence,
+                        model.sample_rate,
+                        lambda sentence=sentence: np.concatenate(
+                            [
+                                np.asarray(r.audio, dtype=np.float32)
+                                for r in model.generate(text=sentence, voice=voice, speed=1.0, lang_code=voice[0])
+                            ]
+                        ),
                     ),
                 )
                 for sentence in split_sentences(english_text(line))

@@ -61,6 +61,8 @@ export type VoiceJob = {
   voice: Voice;
   textDir: string;
   audioDir: string;
+  /** Where voiced sentences are kept, so a re-voiced chapter voices only what changed; no cache when omitted. */
+  cacheDir?: string;
   /** The book's stress dictionary; it wins over automatic stress marks. */
   dictionary: string;
   /** Where to write the list of words with guessed stress (Ukrainian only); omitted when re-voicing single chapters. */
@@ -103,6 +105,7 @@ export async function* voiceChapters(
     chapters: job.chapters,
     tempo: job.tempo ?? 1,
     one_file: job.oneFile ?? false,
+    cache_dir: job.cacheDir ?? null,
   };
   for await (const event of runPython(
     "dzhura_helper_bot.audiobook.voice",
