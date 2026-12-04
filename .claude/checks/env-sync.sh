@@ -14,7 +14,7 @@ for f in .env.local .env; do
 done
 
 # Variables the tools set themselves; the code may read them without listing them.
-builtin='^(NODE_ENV|CI|PORT|HOME|PATH|TZ|NEXT_RUNTIME|NEXT_PHASE|MODE|DEV|PROD|SSR|BASE_URL|ELECTRON_RENDERER_URL|VERCEL_.*|npm_.*)$'
+builtin='^(NODE_ENV|CI|PORT|HOME|PATH|TZ|NEXT_RUNTIME|NEXT_PHASE|MODE|DEV|PROD|SSR|BASE_URL|VITEST|ELECTRON_RENDERER_URL|VERCEL_.*|npm_.*)$'
 
 names() { perl -ne 'print "$1\n" if /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/' "$1"; }
 
