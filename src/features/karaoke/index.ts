@@ -1,5 +1,9 @@
 import { Composer, InputFile, type Context } from "grammy";
-import { answerPress, clearButtons } from "../../lib/telegram/buttons.ts";
+import {
+  answerPress,
+  clearButtons,
+  replaceButton,
+} from "../../lib/telegram/buttons.ts";
 import path from "node:path";
 import { ownerId } from "../../lib/telegram/owner.ts";
 import {
@@ -119,27 +123,36 @@ composer.on("message:text", async (ctx, next) => {
 });
 
 /** Makes both versions of the video `id` at once; each press carries its own id, so every song keeps its own job. */
-async function makeBoth(
-  ctx: Context,
-  id: string,
-  chatId = ctx.chat!.id,
-): Promise<void> {
-  await start(
-    ctx,
-    {
-      url: `https://www.youtube.com/watch?v=${id}`,
-      id,
-      versions: ["music", "vocals"],
-    },
-    chatId,
-  );
+async function makeBoth(ctx: Context, id: string): Promise<void> {
+  await start(ctx, {
+    url: `https://www.youtube.com/watch?v=${id}`,
+    id,
+    versions: ["music", "vocals"],
+  });
 }
 
-// The card's «Karaoke» button.
+/** True while either version of the video `id` is made: a second press must not start the jobs again. */
+function makingAny(id: string): boolean {
+  return isMaking(id, "music") || isMaking(id, "vocals");
+}
+
+// The card's «Karaoke» button: it turns into «⏳ Karaoke» while the jobs run.
 composer.callbackQuery(/^karaoke:open:([\w-]{11})$/, async (ctx) => {
+  const id = ctx.match[1]!;
+  if (makingAny(id)) return ctx.answerCallbackQuery("Being made");
+  await answerPress(ctx);
+  await replaceButton(ctx, `karaoke:open:${id}`, {
+    text: "⏳ Karaoke",
+    callback_data: `karaoke:busy:${id}`,
+  });
+  await makeBoth(ctx, id);
+});
+
+// The «⏳ Karaoke» button: still working, or finished and the button goes.
+composer.callbackQuery(/^karaoke:busy:([\w-]{11})$/, async (ctx) => {
+  if (makingAny(ctx.match[1]!)) return ctx.answerCallbackQuery("Being made");
   await answerPress(ctx);
   await clearButtons(ctx);
-  await makeBoth(ctx, ctx.match[1]!);
 });
 
 /** Tells the owner the video is made from the recognised lyrics, and shows them to fix and send back. */
@@ -213,7 +226,10 @@ export const karaoke: Feature = {
     if (info && !isMusic(info)) return;
     return {
       buttons: [{ text: "🎤 Karaoke", data: `karaoke:open:${input.id}` }],
-      ask: (ctx) => makeBoth(ctx, input.id),
+      ask: async (ctx) => {
+        if (makingAny(input.id)) return;
+        await makeBoth(ctx, input.id);
+      },
     };
   },
 };

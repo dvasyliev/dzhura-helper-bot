@@ -1,12 +1,34 @@
 import { GrammyError, type Context } from "grammy";
+import type { InlineKeyboardButton } from "grammy/types";
 
 /** Telegram's answers that mean «nothing left to remove»: the buttons are already gone or the message is. */
 const HARMLESS = ["message is not modified", "message to edit not found"];
 
 /** Removes the buttons under the message `ctx` came from. A failure is logged, never thrown. */
 export async function clearButtons(ctx: Context): Promise<void> {
+  await editButtons(() => ctx.editMessageReplyMarkup());
+}
+
+/** Swaps the button with callback data `data` under the message `ctx` came from for `button`, the others stay. */
+export async function replaceButton(
+  ctx: Context,
+  data: string,
+  button: InlineKeyboardButton.CallbackButton,
+): Promise<void> {
+  const rows = ctx.callbackQuery?.message?.reply_markup?.inline_keyboard ?? [];
+  const inline_keyboard = rows.map((row) =>
+    row.map((b) =>
+      "callback_data" in b && b.callback_data === data ? button : b,
+    ),
+  );
+  await editButtons(() =>
+    ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard } }),
+  );
+}
+
+async function editButtons(edit: () => Promise<unknown>): Promise<void> {
   try {
-    await ctx.editMessageReplyMarkup();
+    await edit();
   } catch (error) {
     if (
       error instanceof GrammyError &&
