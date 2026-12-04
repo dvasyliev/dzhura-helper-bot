@@ -33,7 +33,7 @@ def test_miss_then_hit_returns_the_same_sound(tmp_path: Path) -> None:
     assert first.dtype == np.float32
 
 
-def test_key_depends_on_voice_and_provider(tmp_path: Path) -> None:
+def test_key_depends_on_model_and_voice(tmp_path: Path) -> None:
     cache = SentenceCache(str(tmp_path))
     generate = Counter()
     cached(cache, "holos", "Speaker_0", "abc", RATE, generate)

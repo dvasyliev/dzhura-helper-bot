@@ -6,8 +6,8 @@ model, the voice and the model's input. Each hit touches the file; `prune` remov
 import hashlib
 import os
 import time
-from importlib.metadata import PackageNotFoundError, version
 from collections.abc import Callable
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import numpy as np
