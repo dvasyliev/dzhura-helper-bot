@@ -17,6 +17,7 @@ import os
 import sys
 import warnings
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ from pydantic import BaseModel
 warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.karaoke import align as align_module  # noqa: E402
+from dzhura_helper_bot.karaoke.adlibs import add_adlibs  # noqa: E402
 from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed  # noqa: E402
 from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     ALIGNER_LANGUAGE,
@@ -32,7 +34,7 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     spread_crammed,
     voiced_frames,
 )
-from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, mix_backing, split_backing  # noqa: E402
+from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, backing_spans, mix_backing, split_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -70,6 +72,7 @@ from dzhura_helper_bot.karaoke.verify import (  # noqa: E402
     check_song,
     check_timing,
     check_video,
+    no_text_spans,
     vocals,
 )  # noqa: E402
 from dzhura_helper_bot.shared import genius, mychords, pisni  # noqa: E402
@@ -222,6 +225,7 @@ def place_words(
     if remembered(work, "align", align_key) and os.path.exists(aligned_file):
         with open(aligned_file, encoding="utf-8") as f:
             aligned = json.load(f)  # written before the singers are marked
+        aligned = [l for l in aligned if not l.get("adlib")]  # shown from the transcript; singers.json has no row
     else:
         emit({"step": "align"})
         aligned = align(vocals_wav, lines, language)
@@ -268,6 +272,19 @@ def timing_round(
         return moved, after
     write_song(aligned)
     return aligned, problems
+
+
+def adlib_round(
+    work: str, aligned: list[dict], pause: float, heard: list[dict], write_song: Callable[[list[dict]], None]
+) -> list[dict]:
+    """The lines with a line of Whisper's words for each stretch of singing with no line; `aligned` itself when
+    there is none."""
+    ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
+    spans = no_text_spans(ass, vocals(work), pause, backing_spans(split_backing(aligned)))
+    out = add_adlibs(aligned, spans, heard)
+    if out is not aligned:
+        write_song(out)
+    return out
 
 
 def emit_storyboard(work: str, video: str, aligned: list[dict], pause: float, problems: list[Problem]) -> None:
@@ -353,6 +370,9 @@ def run(job: Job) -> None:
         write_song(aligned)
         problems = check_song(work)
     aligned, problems = timing_round(work, aligned, problems, write_song)
+    with_adlibs = adlib_round(work, aligned, pause, heard["words"], write_song)
+    if with_adlibs is not aligned:
+        aligned, problems = with_adlibs, check_song(work)
     problems = sorted(
         [*problems, *check_timing(work)], key=lambda p: p.at
     )  # the second model is cached, loaded only in doubt

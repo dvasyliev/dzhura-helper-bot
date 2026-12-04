@@ -890,7 +890,9 @@ class Stubbed:
         monkeypatch.setattr(karaoke_module, "fetch", lambda *_: (self.work, meta))
         monkeypatch.setattr(karaoke_module, "save_poster", lambda *_: None)
         monkeypatch.setattr(separate_module, "separate", lambda _: ("vocals.wav", "music.wav"))
-        monkeypatch.setattr(karaoke_module, "listen", lambda *_: {"lines": [], "text": "раз", "language": "uk"})
+        monkeypatch.setattr(
+            karaoke_module, "listen", lambda *_: {"lines": [], "text": "раз", "language": "uk", "words": []}
+        )
         monkeypatch.setattr(karaoke_module, "place_words", self.place_words)
         monkeypatch.setattr(karaoke_module, "count_in", lambda _: (0.0, None))
         monkeypatch.setattr(karaoke_module, "build_ass", self.build_ass)
@@ -905,6 +907,7 @@ class Stubbed:
         monkeypatch.setattr(
             karaoke_module, "timing_round", lambda _work, aligned, problems, _write: (aligned, problems)
         )
+        monkeypatch.setattr(karaoke_module, "adlib_round", lambda _w, aligned, *_: aligned)
         monkeypatch.setattr(karaoke_module, "check_fill", lambda _video, _ass: [])
         monkeypatch.setattr(karaoke_module, "storyboard", self.storyboard)
         monkeypatch.setattr(karaoke_module, "emit", self.events.append)
@@ -1177,3 +1180,47 @@ def test_timing_round_undoes_a_move_that_adds_a_problem(monkeypatch: pytest.Monk
 def test_timing_round_writes_nothing_without_whisper_marks(monkeypatch: pytest.MonkeyPatch) -> None:
     written, (original, _), (lines, problems, before) = _round(monkeypatch, None, [])
     assert written == [] and lines is original and problems is before
+
+
+def test_adlib_round_writes_and_returns_the_lines_with_an_ad_lib(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "karaoke.ass").write_text("", encoding="utf-8")
+    aligned = [{"text": "Раз", "words": [{"text": "Раз", "start": 1.0, "end": 1.4}]}]
+    out = [*aligned, {"text": "а", "adlib": True, "words": []}]
+    monkeypatch.setattr(karaoke_module, "no_text_spans", lambda *_: [(8.0, 14.0)])
+    monkeypatch.setattr(karaoke_module, "vocals", lambda _work: np.zeros(1))
+    monkeypatch.setattr(karaoke_module, "add_adlibs", lambda *_: out)
+    written: list = []
+    assert karaoke_module.adlib_round(str(tmp_path), aligned, 0.0, [], written.append) is out
+    assert written == [out]
+
+
+def test_adlib_round_writes_nothing_when_no_ad_lib_is_added(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "karaoke.ass").write_text("", encoding="utf-8")
+    aligned = [{"text": "Раз", "words": [{"text": "Раз", "start": 1.0, "end": 1.4}]}]
+    monkeypatch.setattr(karaoke_module, "no_text_spans", lambda *_: [])
+    monkeypatch.setattr(karaoke_module, "vocals", lambda _work: np.zeros(1))
+    written: list = []
+    assert karaoke_module.adlib_round(str(tmp_path), aligned, 0.0, [], written.append) is aligned
+    assert written == []
+
+
+def test_place_words_pairs_singers_with_the_real_lines_only(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    work = str(tmp_path)
+    vocals_wav = os.path.join(work, "vocals.wav")
+    with open(vocals_wav, "wb") as f:
+        f.write(b"voice")
+    lines: list[Line] = [{"text": "Раз", "lrc_start": None}]
+    real = {"text": "Раз", "words": [w("Раз", 1.0, 2.0)]}
+    ad_lib = {"text": "а", "adlib": True, "words": [w("а", 8.0, 9.0)]}
+    monkeypatch.setattr(karaoke_module, "align", lambda *_: [dict(real)])
+    monkeypatch.setattr(
+        singers_module,
+        "mark_singers",
+        lambda work, *_: Path(work, "singers.json").write_text(json.dumps({"count": 1, "lines": [2]})) or True,
+    )
+    meta = {"artist": "A", "track": "T", "title": "A - T"}
+    place_words(work, vocals_wav, lines, "uk", meta, None)
+    with open(os.path.join(work, "aligned.json"), "w", encoding="utf-8") as f:
+        json.dump([real, ad_lib], f)  # the song written back with its ad-lib
+    out = place_words(work, vocals_wav, lines, "uk", meta, None)
+    assert [ln["text"] for ln in out] == ["Раз"] and out[0]["singer"] == 2

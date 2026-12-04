@@ -424,3 +424,15 @@ def test_check_timing_runs_the_second_model_when_whisper_puts_a_word_off(
     monkeypatch.setattr(verify_module, "heard_marks", lambda _work: heard)
     monkeypatch.setattr(verify_module, "second_marks", lambda _work: heard)
     assert [p.check for p in check_timing(work)] == ["word-time"]
+
+
+def test_no_text_spans_are_in_the_song_time_without_the_pause() -> None:
+    shown = ASS + lyric(3.0, 12.5, ("Раз", 3.0, 12.0))
+    [(start, end)] = verify_module.no_text_spans(shown, vocals((1.0, 10.0), (15.0, 18.0)), 2.0)
+    assert abs(start - 15.0) < 0.15 and abs(end - 18.0) < 0.15
+
+
+def test_check_lines_ignores_an_ad_lib_when_pairing_with_the_lrc() -> None:
+    lines = [line("a", 1.0, 3.0), {**line("а-а", 4.0, 5.0), "adlib": True}, line("b", 6.0, 8.0)]
+    lrc = [{"text": "a", "lrc_start": 1.0}, {"text": "b", "lrc_start": 6.0}]
+    assert check_lines(lines, lrc) == []

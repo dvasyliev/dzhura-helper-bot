@@ -11,7 +11,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | «кольори плутаються» (colours mix up) | `colours` | storyboard | the clearest split of the voices, up to the credited singers; one-colour re-render, once | Небо нахилю |
 | «текст довго зависає» | `hang` | words | none; listed under the video | Небо нахилю 0:05 |
 | «фраза починається не в той момент» | `early` | words | none; listed under the video | Небо нахилю 0:11 |
-| Singing with no line on screen | `no-text` | words | none; listed under the video; the spans of bracketed backing (hidden on purpose) are not counted | ІКОНА 0:00 |
+| Singing with no line on screen | `no-text` | words | a line from what Whisper heard there is added (marked `adlib` in `aligned.json`); listed under the video only when Whisper heard no words; the spans of bracketed backing (hidden on purpose) are not counted | ІКОНА 0:00, Смарагдове небо 0:08 |
 | A word held over silence, past the singing | `silent-word` | words | none; listed under the video. Only a line's own words: its bracketed backing is hidden | ІКОНА 3:00 |
 | A word placed where no one sings | `misplaced-word` | words | the crammed lines are spread over the voice | Смарагдове небо 2:52 |
 | «рядок показано, коли голос уже скінчився» (a line shown after the voice has ended) | `after-voice` | words | none; listed under the video (one row per line; `misplaced-word` lists each of its words) | Måneskin Beggin' 3:30 |
@@ -44,4 +44,4 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | The fill lags behind the voice | `fill-behind` | storyboard | none; listed under the video | — |
 | Anything else that looks broken | `other` | storyboard | none; listed under the video | — |
 
-Known: wordless singing that is not in the lyrics (ІКОНА's «у…» at 0:00 and 0:04, an ad-lib in Генгста at 0:40) shows as `no-text`; it is real but there is no text to show, so it stays listed under the video.
+Known: wordless singing that is not in the lyrics (ІКОНА's «у…» at 0:00 and 0:04, an ad-lib in Генгста at 0:40) is shown from the transcript when Whisper heard words there (a line with `adlib` in `aligned.json`, Whisper's own times); when it heard none there is no text to show, so it stays listed under the video as `no-text`.

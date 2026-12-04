@@ -102,6 +102,7 @@ def check_after_voice(lines: list[dict], samples: np.ndarray) -> list[Problem]:
 
 def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
     """Overlapping lines, lines squeezed into too little time, lines far from their LRC timing."""
+    lines = [l for l in lines if not l.get("adlib")]  # shown from the transcript, not in the LRC
     problems = []
     for a, b in zip(lines, lines[1:], strict=False):
         if b["words"][0]["start"] < lead(a)["words"][-1]["end"] - 0.05:  # a's backing may go on under b
@@ -192,11 +193,11 @@ def check_ass(ass: str, lines: list[dict]) -> list[Problem]:
     return problems
 
 
-def check_no_text(
+def no_text_spans(
     ass: str, samples: np.ndarray, pause: float = 0.0, backing: Sequence[tuple[float, float]] = ()
-) -> list[Problem]:
-    """Stretches where the vocal stem is loud but no line is on screen; `samples` start at the song, after `pause`.
-    `backing`: (start, end) song-time spans of bracketed backing, hidden on purpose, so no line is due there."""
+) -> list[tuple[float, float]]:
+    """(start, end) in song time of the stretches where the vocal stem is loud but no line is on screen; `samples`
+    start at the song, after `pause`. `backing`: song-time spans of bracketed backing, hidden on purpose."""
     hop = SAMPLE_RATE // 10  # 0.1 s frames
     n = len(samples) // hop
     db = 20 * np.log10(np.sqrt((samples[: n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-9)
@@ -206,7 +207,7 @@ def check_no_text(
         shown[max(0, int(np.floor((show - pause) * 10))) : max(0, int(np.ceil((hide - pause) * 10)))] = True
     for start, end in backing:
         shown[max(0, int(np.floor(start * 10))) : max(0, int(np.ceil(end * 10)))] = True
-    problems = []
+    spans = []
     i = 0
     while i < n:
         if loud[i] and not shown[i]:
@@ -214,12 +215,20 @@ def check_no_text(
             while j < n and not shown[j] and (loud[j] or (j + 1 < n and loud[j + 1])):  # a 0.1 s dip does not end it
                 j += 1
             if (j - i) / 10 >= NO_TEXT:
-                problems.append(
-                    Problem("no-text", i / 10 + pause, f"singing for {(j - i) / 10:.1f} s with no line on screen")
-                )
+                spans.append((i / 10, j / 10))
             i = j
         i += 1
-    return problems
+    return spans
+
+
+def check_no_text(
+    ass: str, samples: np.ndarray, pause: float = 0.0, backing: Sequence[tuple[float, float]] = ()
+) -> list[Problem]:
+    """Stretches where the vocal stem is loud but no line is on screen (see no_text_spans)."""
+    return [
+        Problem("no-text", s + pause, f"singing for {e - s:.1f} s with no line on screen")
+        for s, e in no_text_spans(ass, samples, pause, backing)
+    ]
 
 
 def check_voice_in_line(
