@@ -25,6 +25,9 @@ DICTIONARY_HEADER = """# This book's stress dictionary: one word per line, with 
 VOWELS = set("аеєиіїоуюяАЕЄИІЇОУЮЯ")
 # Letters, each maybe with a stress mark after it; apostrophes and hyphens only between letters.
 WORD = re.compile(rf"(?:[^\W\d_]{STRESS}?)+(?:[-'’ʼ](?:[^\W\d_]{STRESS}?)+)*")
+# A dash with no spaces between words (a range, «50–60» in words): accentuk reads both as one word and
+# stresses only the second, wrongly, so the dash gets spaces.
+GLUED_DASH = re.compile(r"(?<=[^\W\d_])[–—](?=[^\W\d_])")
 
 # accentuk statuses for words whose stress was guessed: picked the usual of several variants,
 # derived from the ending (names), placed by default, or not found at all.
@@ -112,7 +115,7 @@ def prepare_text(text: str, dictionary: str) -> tuple[str, list[str], list[str]]
 
         ensure_stress_model()
         _accentor = Accentor(mode="light")
-    source = numbers_to_words(expand_abbreviations(text))
+    source = GLUED_DASH.sub(r" \g<0> ", numbers_to_words(expand_abbreviations(text)))
     forms, listed = stress_index()
     parts, unsure, homographs, end = [], [], [], 0
     for token in _accentor.stress(source).tokens:

@@ -104,6 +104,13 @@ def test_prepare_text_numbers_in_words(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("stress_index")
+def test_prepare_text_stresses_both_words_of_a_range(tmp_path: Path) -> None:
+    # The model reads «п'ятдесят–шістдесят» as one word: the first got no stress, the second a wrong one.
+    text, _, _ = prepared(tmp_path, "50–60% людей")
+    assert text.startswith("п'ятдеся́т – шістдеся́т")
+
+
+@pytest.mark.usefixtures("stress_index")
 def test_prepare_text_index_fixes_a_guessed_stress(tmp_path: Path) -> None:
     text, _, _ = prepared(tmp_path, "Йому дали книжку.")
     assert "Йому́" in text
