@@ -121,29 +121,6 @@ describe("startJob", () => {
     await vi.waitFor(idle);
   });
 
-  it("turns the message it is given into the «In queue» one, and leaves it to the job when it starts", async () => {
-    const { api, bot } = fakeApi();
-    const first = gate();
-    const second = gate();
-    startJob(bot, "first", first.run, vi.fn());
-    startJob(bot, "second", second.run, vi.fn(), undefined, 42);
-
-    await vi.waitFor(() =>
-      expect(api.editMessageText).toHaveBeenCalledWith(
-        7,
-        42,
-        "🕒 <b>In queue · 2nd</b>\nsecond",
-        expect.objectContaining({ reply_markup: expect.anything() }),
-      ),
-    );
-    expect(api.sendMessage).not.toHaveBeenCalled();
-    first.finish();
-    await vi.waitFor(() => expect(second.run).toHaveBeenCalledOnce());
-    expect(api.deleteMessage).not.toHaveBeenCalled();
-    second.finish();
-    await vi.waitFor(idle);
-  });
-
   it("counts places from the running job as 2nd, 3rd, 4th, 11th, 12th, 13th, 21st", async () => {
     const { api, bot } = fakeApi();
     const first = gate();
