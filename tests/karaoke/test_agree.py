@@ -1,7 +1,14 @@
 import json
 from pathlib import Path
 
-from dzhura_helper_bot.karaoke.agree import hums_off, in_doubt, move_agreed, move_agreed_lines, snap_lines
+from dzhura_helper_bot.karaoke.agree import (
+    hums_off,
+    in_doubt,
+    join_split,
+    move_agreed,
+    move_agreed_lines,
+    snap_lines,
+)
 from dzhura_helper_bot.karaoke.align import is_vocalise
 
 
@@ -140,3 +147,27 @@ def test_hums_off_flags_a_vocalise_lit_away_from_where_its_letter_is_heard() -> 
 
     assert [at for at, _ in hums_off(lines, heard)] == [36.9]
     assert hums_off(lines, [{**heard[0], "start": 36.6}]) == []
+
+
+def test_a_line_split_over_two_repeats_joins_the_part_the_other_model_agrees_with() -> None:
+    # ШОВКОВИЦЯ 2:26: «Ой, що» at 146 s, «це коїться» at 168 s; the second aligner has the whole line at 168
+    lines = [
+        line(("Рана", 143.9, 145.6)),
+        line(("Ой,", 145.96, 146.06), ("що", 146.06, 147.46), ("це", 167.92, 168.02), ("коїться", 168.12, 168.72)),
+        line(("Ой,", 169.0, 169.1)),
+    ]
+    marks = [
+        m for ln in [line(("що", 167.68, 167.8), ("це", 167.96, 168.0), ("коїться", 168.1, 168.6))] for m in ln["words"]
+    ]
+    joined = join_split(lines, marks)
+    assert [(w["start"], w["end"]) for w in joined[1]["words"]] == [
+        (166.42, 166.52),
+        (166.52, 167.92),
+        (167.92, 168.02),
+        (168.12, 168.72),
+    ]
+
+
+def test_a_split_line_stays_when_the_other_model_agrees_with_neither_part() -> None:
+    lines = [line(("Раз", 1.0, 1.5), ("два", 10.0, 10.5))]
+    assert join_split(lines, []) is lines

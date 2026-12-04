@@ -10,6 +10,7 @@ import numpy as np
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.metrics import silhouette_score
 
+from dzhura_helper_bot.karaoke.align import is_vocalization as vocalization
 from dzhura_helper_bot.karaoke.lyrics import split_title
 from dzhura_helper_bot.karaoke.voice import line_embedder
 from dzhura_helper_bot.shared.genius import find_artists
@@ -31,8 +32,6 @@ CLEAR = 0.7
 # Then a line this close (cosine) to a second voice's mean is sung by both. З якого ти поверху неба: its 2:14 line and
 # the last chorus 0.52-0.74, its solo lines at most 0.45; Онліфанс's solo lines at most 0.46, Сексуальна's 0.40.
 BOTH = 0.5
-# Sung sounds with no words («ла-ла», «у-у», «oh»): any voice sings them alike, so they take a neighbour's singer.
-_VOCALIZATION = re.compile(r"(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na)(?:-(?:ой|у|а|ла|на|е|о|oh|o|a|e|u|la|na))*")
 
 _CREDIT = re.compile(r"^\s*([^:]+?)\s*:\s*(.+)$")
 _NOT_LEAD = re.compile(r"backing|background|additional", re.I)
@@ -95,9 +94,9 @@ def singer_count(meta: dict, token: str | None, find: Callable[..., list[str] | 
 
 
 def is_vocalization(line: dict) -> bool:
-    """Whether every word of the line is a sung sound with no meaning."""
-    words = [re.sub(r"[^\w-]", "", w["text"].lower()).strip("-") for w in line["words"]]
-    return all(_VOCALIZATION.fullmatch(w) for w in words if w)
+    """Whether every word of the line is a sung sound with no meaning: any voice sings them alike, so they take a
+    neighbour's singer."""
+    return vocalization(line["words"])
 
 
 def clusterable(line: dict) -> bool:

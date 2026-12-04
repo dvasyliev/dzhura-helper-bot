@@ -141,3 +141,17 @@ def test_marks_take_whispers_words_from_listen_json_without_a_second_run(tmp_pat
 
 def test_heard_marks_of_a_song_that_is_not_ukrainian_is_none(tmp_path: Path, calls: list[str]) -> None:
     assert timing.heard_marks(str(folder(tmp_path, "en"))) is None
+
+
+def test_heard_marks_kept_from_an_older_run_drop_whispers_made_up_phrases(tmp_path: Path, calls: list[str]) -> None:
+    # Сексуальна 0:57: an older listen.json has no words, and the kept run's «Дякую за перегляд!» became an ad-lib
+    work = folder(tmp_path)
+    heard = [
+        {"text": "Дякую", "start": 54.82, "end": 56.22},
+        {"text": "за", "start": 56.22, "end": 57.62},
+        {"text": "перегляд!", "start": 57.62, "end": 57.68},
+        {"text": "Раз", "start": 60.0, "end": 60.4},
+    ]
+    (work / "marks.json").write_text(json.dumps({"heard": heard}), encoding="utf-8")
+    assert timing.heard_marks(str(work)) == heard[3:]
+    assert calls == []

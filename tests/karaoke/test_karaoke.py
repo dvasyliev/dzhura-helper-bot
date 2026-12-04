@@ -1336,3 +1336,12 @@ def test_place_words_pairs_singers_with_the_real_lines_only(tmp_path, monkeypatc
         json.dump([real, ad_lib], f)  # the song written back with its ad-lib
     out = place_words(work, vocals_wav, lines, "uk", meta, None)
     assert [ln["text"] for ln in out] == ["Раз"] and out[0]["singer"] == 2
+
+
+def test_a_line_split_by_a_long_gap_is_reported() -> None:
+    from dzhura_helper_bot.karaoke.verify import check_lines
+
+    split = [
+        {"text": "Ой, що це", "words": [w("Ой,", 145.96, 146.06), w("що", 146.06, 147.46), w("це", 167.92, 168.0)]}
+    ]
+    assert [p.check for p in check_lines(split, [])] == ["split-line"]

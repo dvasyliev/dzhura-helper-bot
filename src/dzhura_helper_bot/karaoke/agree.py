@@ -2,9 +2,10 @@
 
 import re
 from difflib import SequenceMatcher
+from itertools import combinations
 from statistics import median
 
-from dzhura_helper_bot.karaoke.align import is_vocalise, lead, spread
+from dzhura_helper_bot.karaoke.align import is_heard_hum, is_hum, is_vocalise, lead, spread
 
 WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
 MARK_REACH = 4.0  # the same word in another mark further than this is another repeat of it
@@ -260,41 +261,125 @@ def repeats_off(lines: list[dict], second: list[dict], heard: list[dict]) -> lis
     ]
 
 
+SPLIT_GAP = 4.0  # a pause this long between two words of one line: the aligner laid its parts on two repeats
+
+
+def split_at(line: dict) -> int | None:
+    """The index of the first word after the longest pause over SPLIT_GAP inside the line, else None. A line with
+    backing is left alone: its brackets may sit far from its words."""
+    words = line["words"]
+    if len(lead(line)["words"]) != len(words):
+        return None
+    gaps = [(b["start"] - a["end"], i + 1) for i, (a, b) in enumerate(zip(words, words[1:], strict=False))]
+    gap, at = max(gaps, default=(0.0, 0))
+    return at if gap > SPLIT_GAP else None
+
+
+def _agreed(words: list[dict], marks: list[dict]) -> int:
+    """How many of the words another model has within WORD_TIME of where we put them."""
+    return sum(
+        1 for w in words if (m := nearest(marks, w["text"], w["start"])) and abs(m["start"] - w["start"]) <= WORD_TIME
+    )
+
+
+def join_split(lines: list[dict], marks: list[dict]) -> list[dict]:
+    """Each line split over two repeats (split_at) joined: the part fewer of its words another model (`marks`) agrees
+    with is moved next to the other, its gaps kept, when it then stays clear of the lines next to it. `lines` itself
+    when none moves."""
+    out = list(lines)
+    for k, line in enumerate(lines):
+        at = split_at(line)
+        if at is None:
+            continue
+        first, rest = line["words"][:at], line["words"][at:]
+        kept_first, kept_rest = _agreed(first, marks), _agreed(rest, marks)
+        if kept_first == kept_rest:
+            continue
+        if kept_rest > kept_first:
+            first = _moved(first, rest[0]["start"] - first[-1]["end"])
+            if k and first[0]["start"] < out[k - 1]["words"][-1]["end"]:
+                continue
+        else:
+            rest = _moved(rest, first[-1]["end"] - rest[0]["start"])
+            if k + 1 < len(lines) and rest[-1]["end"] > lines[k + 1]["words"][0]["start"]:
+                continue
+        out[k] = {**line, "words": [*first, *rest]}
+    return lines if out == lines else out
+
+
+def _moved(words: list[dict], shift: float) -> list[dict]:
+    return [{**w, "start": round(w["start"] + shift, 3), "end": round(w["end"] + shift, 3)} for w in words]
+
+
 MIN_HUM = 0.3  # a vocalise is laid into a span this long at least
 
 
-def heard_hums(lines: list[dict], heard: list[dict]) -> dict[int, dict]:
-    """Each shown vocalise line («У-у-у-у-у») with the vocalise of its letter Whisper hears nearest it (within
-    SNAP_REACH), each heard one given to one line. The aligner cannot place a held letter, Whisper often hears it."""
-    hums = [h for h in heard if is_vocalise([h])]
-    found: dict[int, dict] = {}
+def _runs(lines: list[dict]) -> list[list[int]]:
+    """The indexes of each run of hum lines next to each other (is_hum), in order."""
+    runs: list[list[int]] = []
     for k, line in enumerate(lines):
-        words = lead(line)["words"]
-        if not words or not is_vocalise(words):
+        if not is_hum(lead(line)["words"]):
             continue
-        start, letter = words[0]["start"], plain(words[0]["text"])[:1]
+        if runs and runs[-1][-1] == k - 1:
+            runs[-1].append(k)
+        else:
+            runs.append([k])
+    return runs
+
+
+def heard_hums(lines: list[dict], heard: list[dict]) -> dict[int, dict]:
+    """Each shown hum line («У-у-у-у-у», «Ой, йо-йо-йой») with the hum of its letter Whisper hears for it. The
+    aligner cannot place a held sound, Whisper often hears it. A run of hum lines takes, in order, the heard hums
+    within SNAP_REACH of it that lie nearest its lines: Whisper may hear a hum the lyrics lack (ШОВКОВИЦЯ 1:32)."""
+    hums = [h for h in heard if is_heard_hum(h)]
+    found: dict[int, dict] = {}
+    for run in _runs(lines):
+        starts = [lead(lines[k])["words"][0]["start"] for k in run]
+        letters = {plain(lead(lines[k])["words"][0]["text"])[:1] for k in run}
         near = [
             h
             for h in hums
-            if plain(h["text"])[:1] == letter and abs(h["start"] - start) <= SNAP_REACH and h not in found.values()
+            if plain(h["text"])[:1] in letters and starts[0] - SNAP_REACH <= h["start"] <= starts[-1] + SNAP_REACH
         ]
-        if near:
-            found[k] = min(near, key=lambda h: abs(h["start"] - start))
-    return found
+        if len(near) <= len(run):  # fewer heard than shown: each heard hum goes to the line nearest it, in order
+            picks = [min(range(len(run)), key=lambda i, h=h: abs(starts[i] - h["start"])) for h in near]
+            if picks == sorted(set(picks)):
+                found.update({run[i]: h for i, h in zip(picks, near, strict=True)})
+            continue
+        best = min(
+            combinations(near, len(run)), key=lambda c: sum(abs(h["start"] - t) for h, t in zip(c, starts, strict=True))
+        )
+        found.update(dict(zip(run, best, strict=True)))
+    return {k: h for k, h in found.items() if plain(h["text"])[:1] == plain(lead(lines[k])["words"][0]["text"])[:1]}
 
 
 def place_hums(lines: list[dict], heard: list[dict]) -> list[dict]:
-    """Each vocalise line laid over the vocalise Whisper hears for it (heard_hums), when its start is over WORD_TIME
-    off, within the lines next to it; `lines` itself when none moves."""
+    """Each hum line laid over the hum Whisper hears for it (heard_hums), when its start is over WORD_TIME off, between
+    the lines next to it as they are laid; a word line's last word held into the hum ends where the hum starts.
+    `lines` itself when none moves."""
+    found = heard_hums(lines, heard)
     out = list(lines)
-    for k, hum in heard_hums(lines, heard).items():
+    for k, hum in found.items():
         if abs(lead(lines[k])["words"][0]["start"] - hum["start"]) <= WORD_TIME:
             continue
+        if k and k - 1 not in found:
+            out[k - 1] = _cut(out[k - 1], hum["start"])
         start = max(hum["start"], out[k - 1]["words"][-1]["end"] if k else 0.0)
-        end = min(hum["end"], out[k + 1]["words"][0]["start"] if k + 1 < len(out) else hum["end"])
+        nxt = (
+            found[k + 1]["start"] if k + 1 in found else lines[k + 1]["words"][0]["start"] if k + 1 < len(out) else None
+        )
+        end = min(hum["end"], nxt) if nxt is not None else hum["end"]
         if end - start >= MIN_HUM:
             out[k] = _shifted(lines[k], 0.0, start, end)
     return lines if out == lines else out
+
+
+def _cut(line: dict, at: float) -> dict:
+    """The line with its last word ending by `at`, when that word starts before it; else the line itself."""
+    last = line["words"][-1]
+    if not last["start"] + MIN_HUM <= at < last["end"]:
+        return line
+    return {**line, "words": [*line["words"][:-1], {**last, "end": at}]}
 
 
 def hums_off(lines: list[dict], heard: list[dict]) -> list[tuple[float, str]]:

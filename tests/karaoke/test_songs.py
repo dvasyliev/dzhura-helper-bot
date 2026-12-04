@@ -7,7 +7,15 @@ import pytest
 
 from dzhura_helper_bot.karaoke import align as align_module
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
-from dzhura_helper_bot.karaoke.agree import follow_repeats, hums_on_words, in_doubt, move_agreed, place_hums, snap_lines
+from dzhura_helper_bot.karaoke.agree import (
+    follow_repeats,
+    hums_on_words,
+    in_doubt,
+    move_agreed,
+    move_agreed_lines,
+    place_hums,
+    snap_lines,
+)
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
@@ -177,6 +185,18 @@ def test_teresa_lays_an_unheard_chorus_as_its_heard_repeat(monkeypatch: pytest.M
         pytest.approx(50.92, abs=0.1),
         pytest.approx(67.8, abs=0.3),
     ]
+
+
+def test_shovkovytsia_lays_a_line_stretched_after_its_first_word(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 1:32: «Рана» was held 4 s and the rest of the line lit 3.8 s after both other models hear it; the
+    # move was undone, as it left a hum the lyrics lack with no line, and «Ой, йо-йо-йой» was not taken for a hum
+    data, first = aligned("011_shovkovytsia_stretched_line", monkeypatch)
+    heard = tidy_words(data["heard"])
+    laid = place_hums(move_agreed_lines(snap_lines(first, heard), data["second"], heard), heard)
+    [line] = [ln for ln in laid if ln["text"] == "Рана ніяк не загоїться" and ln["words"][0]["start"] > 85]
+    assert [w["start"] for w in line["words"]] == pytest.approx([89.96, 90.3, 90.82, 90.98], abs=0.15)
+    hums = [ln["words"][0]["start"] for ln in laid if ln["text"] == "Ой, йо-йо-йой"]
+    assert hums == pytest.approx([97.06, 100.38], abs=0.15)
 
 
 def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green() -> None:

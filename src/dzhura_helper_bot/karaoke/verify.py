@@ -26,6 +26,7 @@ from dzhura_helper_bot.karaoke.align import (
     lead,
     voiced_frames,
 )
+from dzhura_helper_bot.karaoke import agree
 from dzhura_helper_bot.karaoke.agree import WORD_TIME, hums_off, hums_on_words, in_doubt, nearest, plain, repeats_off
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
@@ -116,6 +117,11 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
             problems.append(
                 Problem("squeezed", line["words"][0]["start"], f"«{line['text']}» squeezed into {span:.1f} s")
             )
+    for line in lines:
+        if (at := agree.split_at(line)) is not None:
+            a, b = line["words"][at - 1 : at + 1]
+            note = f"«{line['text']}» split: «{a['text']}» {a['end']:.2f}, «{b['text']}» {b['start']:.2f}"
+            problems.append(Problem("split-line", a["end"], note))
     if lrc and all(l["lrc_start"] is not None for l in lrc):
         drifts = [a["words"][0]["start"] - l["lrc_start"] for a, l in zip(lines, lrc, strict=True)]
         offset = sorted(drifts)[len(drifts) // 2]

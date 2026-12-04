@@ -29,10 +29,12 @@ from dzhura_helper_bot.karaoke.adlibs import add_adlibs  # noqa: E402
 from dzhura_helper_bot.karaoke.agree import (
     follow_repeats,
     in_doubt,
+    join_split,
     move_agreed,
     move_agreed_lines,
     place_hums,
     snap_lines,
+    split_at,
 )  # noqa: E402
 from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     ALIGNER_LANGUAGE,
@@ -306,18 +308,20 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
 def timing_round(
     work: str, aligned: list[dict], problems: list[Problem], write_song: Callable[[list[dict]], None]
 ) -> tuple[list[dict], list[Problem]]:
-    """Puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held, then each line squeezed in before its singing and each
+    """Joins each line the aligner split over two repeats where the second aligner has it, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held, then each line squeezed in before its singing and each
     word both other models put elsewhere where they put it; kept only when the song has no more problems than before, else written back as it was. The
     inputs come back when nothing moved."""
     heard = heard_marks(work)
     if heard is None:
         return aligned, problems
-    snapped = place_hums(snap_lines(aligned, heard), heard)
+    second = second_marks(work) if any(split_at(ln) is not None for ln in aligned) else None
+    joined = join_split(aligned, second) if second else aligned
+    snapped = place_hums(snap_lines(joined, heard), heard)
     doubt = in_doubt(split_backing(snapped), heard)
     if snapped is aligned and not doubt:
         return aligned, problems
     if doubt:
-        second = second_marks(work)
+        second = second or second_marks(work)
         moved = move_agreed(move_agreed_lines(follow_repeats(snapped, second, heard), second, heard), second, heard)
     else:
         moved = snapped
@@ -325,7 +329,8 @@ def timing_round(
         return aligned, problems
     write_song(moved)
     after = check_song(work)
-    if len(after) <= len(problems):
+    # Singing with no line is not counted: the ad-lib round lays Whisper's words there (ШОВКОВИЦЯ 1:32).
+    if sum(p.check != "no-text" for p in after) <= sum(p.check != "no-text" for p in problems):
         return moved, after
     write_song(aligned)
     return aligned, problems

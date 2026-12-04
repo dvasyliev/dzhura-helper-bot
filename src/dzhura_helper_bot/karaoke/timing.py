@@ -78,10 +78,10 @@ def heard_marks(work: str) -> list[dict] | None:
     cache = Path(work, "marks.json")
     old = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
     if old.get("heard"):
-        return old["heard"]
+        return tidy_words(old["heard"])
     heard = _heard(os.path.join(work, "stems", "vocals.wav"), "uk")
     cache.write_text(json.dumps({**old, "heard": heard}, ensure_ascii=False), "utf-8")
-    return heard
+    return tidy_words(heard)
 
 
 def second_marks(work: str) -> list[dict]:

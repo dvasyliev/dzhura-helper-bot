@@ -150,6 +150,30 @@ def is_vocalise(words: list[dict]) -> bool:
     return bool(texts) and all(len(t) >= 2 and len(set(t)) == 1 for t in texts)
 
 
+# Sung sounds with no words («ла-ла», «ой, йо-йо-йой», «oh»).
+_SOUND = r"(?:ой|йой|йо|у|а|ла|на|е|о|oh|o|a|e|u|la|na)"
+_VOCALIZATION = re.compile(rf"{_SOUND}(?:-{_SOUND})*")
+
+
+def _sound(text: str) -> str:
+    return re.sub(r"[^\w-]", "", text.lower()).strip("-")
+
+
+def is_vocalization(words: list[dict]) -> bool:
+    """Whether every word is a sung sound with no meaning."""
+    return all(_VOCALIZATION.fullmatch(t) for t in map(_sound, (w["text"] for w in words)) if t)
+
+
+def is_hum(words: list[dict]) -> bool:
+    """A held letter (is_vocalise) or sung sounds («Ой, йо-йо-йой»): a line Whisper hears as one sound, not words."""
+    return bool(words) and (is_vocalise(words) or is_vocalization(words))
+
+
+def is_heard_hum(word: dict) -> bool:
+    """A Whisper word that is a hum: a held letter, or sung sounds in parts («Ой-йой-йой»); a lone «Ой» may begin a line."""
+    return is_vocalise([word]) or ("-" in _sound(word["text"]) and is_vocalization([word]))
+
+
 def _sung(word: dict) -> int:
     """How many words' time a word takes: a held vocalise «у-у-у-у-у» one per part, like «у у у у у»."""
     return len([p for p in word["text"].split("-") if p.strip(",.!?;:")]) if is_vocalise([word]) else 1
