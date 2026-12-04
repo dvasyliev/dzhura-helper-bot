@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.1 (2026-12-04)
+
+### Other
+
+- add how to update an installed bot (735cf51)
+
 ## 0.26.0 (2026-12-04)
 
 ### Features
