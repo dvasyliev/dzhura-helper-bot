@@ -172,6 +172,18 @@ def test_long_silences_are_reported_with_their_file_index(monkeypatch, tmp_path,
     assert lines[0]["silences"] == [[1, 754.0, 4.2]]
 
 
+def test_a_failing_silence_check_does_not_stop_the_voicing(monkeypatch, tmp_path, capsys):
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+
+    def broken(_data):
+        raise FileNotFoundError("ffmpeg")
+
+    lines = run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), chapters=1, silences=broken)
+    assert lines[0]["files"] == ["000.mp3"]
+    assert "silences" not in lines[0] and "error" not in lines[0]
+
+
 def checked(monkeypatch, tmp_path, found):
     monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
     monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))

@@ -1,10 +1,15 @@
+import base64
+
 import numpy as np
 import pytest
 
 from dzhura_helper_bot.audiobook import qa
-from dzhura_helper_bot.audiobook.tts import audio
+from dzhura_helper_bot.audiobook.tts import audio, tags
 
 RATE = 24000
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+)  # 1x1 red
 
 
 def tone(seconds: float) -> np.ndarray:
@@ -28,6 +33,14 @@ def test_heading_pauses_are_not_long_silences():
 
 def test_a_silence_open_at_the_end_counts_to_the_end():
     [(start, length)] = qa.long_silences(audio.encode([tone(2), silence(4)], RATE))
+    assert start == pytest.approx(2, abs=0.3)
+    assert length == pytest.approx(4, abs=0.5)
+
+
+def test_a_tagged_mp3_with_a_cover_picture_is_checked_too():
+    mp3 = audio.encode([tone(2), silence(4), tone(2)], RATE)
+    tagged = tags.tag(mp3, title="T", track=1, album="A", artist=None, cover=PNG)
+    [(start, length)] = qa.long_silences(tagged)
     assert start == pytest.approx(2, abs=0.3)
     assert length == pytest.approx(4, abs=0.5)
 

@@ -151,25 +151,29 @@ function mismatchWarning(
   return `⚠️ ${bold("The sound may differ from the text in")} «${escape(chapter.title)}», line ${line}: heard «${escape(clip(heard))}», expected «${escape(clip(expected))}»`;
 }
 
+const MAX_SILENCES = 10;
+
 /**
  * «⚠️ Long silence in «Title»: 12:34 (4 s)»: where the voiced chapter has silences too long for a pause. A later file of a long
- * chapter is named as Telegram titles it («Title (2)»); each file's silences are listed after its name.
+ * chapter is named as Telegram titles it («Title (2)»); each file's silences are listed after its name, at most MAX_SILENCES.
  */
 function silenceWarning(
   chapter: Chapter,
   silences: [number, number, number][],
 ): string {
-  const files = Map.groupBy(silences, ([file]) => file);
+  const files = Map.groupBy(silences.slice(0, MAX_SILENCES), ([file]) => file);
   const parts = [...files].map(([file, list]) => {
     const name = `${chapter.title}${file > 0 ? ` (${file + 1})` : ""}`;
     const spots = list.map(([, start, length]) => {
       const total = Math.round(start);
       const seconds = String(total % 60).padStart(2, "0");
-      return `${Math.floor(total / 60)}:${seconds} (${Math.round(length)} s)`;
+      const long = length < 10 ? length.toFixed(1) : Math.round(length);
+      return `${Math.floor(total / 60)}:${seconds} (${long} s)`;
     });
     return `«${escape(name)}»: ${spots.join(", ")}`;
   });
-  return `⚠️ ${bold("Long silence in")} ${parts.join("; ")}`;
+  const more = silences.length - MAX_SILENCES;
+  return `⚠️ ${bold("Long silence in")} ${parts.join("; ")}${more > 0 ? ` …and ${more} more` : ""}`;
 }
 
 /**

@@ -198,7 +198,7 @@ describe("voiceBook", () => {
     expect(api.editMessageReplyMarkup).not.toHaveBeenCalled();
   });
 
-  it("warns once per chapter about its long silences, naming a later file like Telegram does", async () => {
+  it("warns once per chapter about its long silences, naming a later file like Telegram does, at most 10 listed", async () => {
     const api = fakeApi();
     vi.mocked(syncBook).mockResolvedValue(synced([]));
     events([
@@ -208,19 +208,24 @@ describe("voiceBook", () => {
         silences: [
           [0, 754, 4.2],
           [0, 800, 3],
+          [0, 840, 12.4],
           [1, 61, 2.6],
         ],
       },
-      { chapter: 1, files: ["/a/002 Two.mp3"] },
+      {
+        chapter: 1,
+        files: ["/a/002 Two.mp3"],
+        silences: Array.from({ length: 13 }, (_, i) => [0, 60 * i, 3]),
+      },
     ]);
     await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
     const warnings = messagesWith(api, "silence");
-    expect(warnings).toEqual([
-      [
-        5,
-        "⚠️ <b>Long silence in</b> «One»: 12:34 (4 s), 13:20 (3 s); «One (2)»: 1:01 (3 s)",
-        { parse_mode: "HTML" },
-      ],
+    expect(warnings).toHaveLength(2);
+    expect(warnings[1][1].match(/\(3.0 s\)/g)).toHaveLength(10);
+    expect(warnings[1][1]).toMatch(/…and 3 more$/);
+    expect(warnings[0].slice(0, 2)).toEqual([
+      5,
+      "⚠️ <b>Long silence in</b> «One»: 12:34 (4.2 s), 13:20 (3.0 s), 14:00 (12 s); «One (2)»: 1:01 (2.6 s)",
     ]);
   });
 

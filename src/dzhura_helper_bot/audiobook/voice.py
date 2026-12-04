@@ -21,6 +21,7 @@ Usage: echo '{"provider": "holos", "language": "uk", "voice": "Speaker_0", "text
 
 import json
 import os
+import subprocess
 import sys
 import warnings
 from collections.abc import Callable
@@ -126,6 +127,14 @@ def tag_parts(parts: list[bytes], chapter: Chapter, job: Job, cover: bytes | Non
     ]
 
 
+def silences_of(mp3: bytes) -> list[tuple[float, float]]:
+    """The mp3's long silences; a failing check (no ffmpeg, a timeout) finds none: it must not stop the voicing."""
+    try:
+        return long_silences(mp3)
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
 def emit(**fields) -> None:
     print(json.dumps(fields, ensure_ascii=False), flush=True)
 
@@ -147,9 +156,7 @@ def voice_one(
         # mp3 frames join as they are; the master pass below re-encodes them into one clean file.
         parts = [b"".join(parts)]
     parts = tag_parts([master(p, job.tempo) for p in parts], chapter, job, cover)
-    silences = [
-        [k, round(start, 1), round(length, 1)] for k, p in enumerate(parts) for start, length in long_silences(p)
-    ]
+    silences = [[k, round(start, 1), round(length, 1)] for k, p in enumerate(parts) for start, length in silences_of(p)]
     files = save(parts, job.audio_dir, chapter.name)
     starts = [round(s / job.tempo, 2) for s in starts]
     total = duration(files[0]) if len(files) == 1 and job.check else 0.0
