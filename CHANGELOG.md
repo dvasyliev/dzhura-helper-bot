@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.27.0 (2026-12-04)
+
+### Features
+
+- fill lines two singers sing together in green (4cdcf51)
+- upload remade videos to Bunny (2181a67)
+
+### Fixes
+
+- drop a lyric line's last words where they are not sung (7ef4f43)
+- show only lyric lines, name unsung-in-lyrics words in no-text (1bbbe7c)
+- light an unheard sung-sound line where its voice begins (2093631)
+- start a word where its voice begins, end it where both models do (def4704)
+- place sung sounds, join split lines, show chorus repeats as lyrics (b9e450c)
+- shrink a long line until it really fits the frame (ed76295)
+- lay an unheard repeated line like its heard twin (3e519ba)
+- light a vocalise where whisper hears its letter held (04e951b)
+- share unheard intro hums between their lines (eaf5268)
+- move a line squeezed in before its singing as a whole (f010a35)
+- drop whisper's made-up phrases and join hyphen-split words (01fa593)
+- detect the song's language over every sung half-minute (32ad7e1)
+- move lines a slot late to where Whisper hears them (fcd1a69)
+- fit the title card and long lines in the frame (150baa1)
+- light an unheard merged letter with its word (77f1ebe)
+
+### Other
+
+- await the watcher start in the missing-folder test (e274892)
+- keep agent working rules in CLAUDE.md (5625a2a)
+- index the fixtures by what each one broke (024484a)
+- explain the two kinds of test data and number the last fixture (04f527b)
+- move song-data fixtures to snapshots and number the rest (9a94cbd)
+- check reported mistakes on song snapshots (20dacc9)
+- install every Python extra so the tests can run (3ae6def)
+
 ## 0.26.1 (2026-12-04)
 
 ### Other
