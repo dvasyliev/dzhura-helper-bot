@@ -76,7 +76,9 @@ const stop = async () => {
   killPython();
   server?.stop();
 };
-process.on("exit", killPython); // whatever way the bot ends, no script outlives it
+// Whatever way the bot ends, no script outlives it. SIGTERM, because uv forwards it to python; a SIGKILL would stop
+// only uv and leave python running. The SIGKILL timer cannot fire in a synchronous exit handler, and that is fine.
+process.on("exit", killPython);
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 link?.onDisconnect(() => void stop()); // the app quit

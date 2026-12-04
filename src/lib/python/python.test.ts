@@ -5,6 +5,21 @@ import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { killPython, runPython } from "./python.ts";
 
+/** Waits up to 5 s for the process to end, then checks it is gone. */
+async function expectGone(pid: number) {
+  const alive = () => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 50 && alive(); i++)
+    await new Promise((r) => setTimeout(r, 100));
+  expect(alive()).toBe(false);
+}
+
 describe("runPython", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -96,38 +111,33 @@ describe("runPython", () => {
     ).rejects.toThrow(/bad output line/);
     expect(Date.now() - started).toBeLessThan(15_000);
     const pid = Number(await readFile(pidFile, "utf8"));
-    const alive = () => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    for (let i = 0; i < 50 && alive(); i++)
-      await new Promise((r) => setTimeout(r, 100));
-    expect(alive()).toBe(false);
+    await expectGone(pid);
   }, 30_000);
 
   it("ends a running script when killPython is called", async () => {
     const dir = await mkdtemp(join(tmpdir(), "python-"));
     await writeFile(
       join(dir, "long.py"),
-      "import time\nprint('{\"step\": 1}', flush=True)\ntime.sleep(60)\n",
+      "import os, time\nprint('{\"pid\": %d}' % os.getpid(), flush=True)\ntime.sleep(60)\n",
     );
     vi.stubEnv("PYTHONPATH", dir);
     const started = Date.now();
+    let pid = 0;
     await expect(
       (async () => {
-        for await (const _line of runPython(
+        for await (const line of runPython(
           "long",
           {},
-          { schema: z.object({ step: z.number() }) },
-        ))
+          { schema: z.object({ pid: z.number() }) },
+        )) {
+          pid = line.pid;
           killPython(); // the bot is stopping: the script must not outlive it
+        }
       })(),
     ).rejects.toThrow(/^long exited with code/);
     expect(Date.now() - started).toBeLessThan(10_000);
+    // uv ended; the python it started must be gone too
+    await expectGone(pid);
   }, 20_000);
 
   it("yields the lines that fit the schema", async () => {
