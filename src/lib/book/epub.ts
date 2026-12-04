@@ -18,7 +18,7 @@ const MIN_CHAPTER_CHARS = 200;
 const MAX_TITLE_CHARS = 80;
 
 const BLOCK_END =
-  /<\/(p|div|h[1-6]|li|blockquote|section|article|tr)>|<br\s*\/?>/gi;
+  /<\/(p|div|h[1-6]|li|blockquote|section|article|tr|td|th)>|<br\s*\/?>/gi;
 
 /** `fileName` names the book when the EPUB has no title. */
 export async function parseEpub(
@@ -72,6 +72,7 @@ export async function parseEpub(
     meta("title") || fileName.replace(/\.epub$/i, "").replace(/_/g, " ");
 
   const chapters: Book["chapters"] = [];
+  let carriedTitle = "";
   let carried: string[] = []; // a short titled section («Частина друга») is read at the start of the next chapter
   const dropped: number[] = []; // levels of the short titled sections above; their sections move up a level
   for (const href of spine) {
@@ -83,12 +84,14 @@ export async function parseEpub(
       const lines = [...carried, ...section.lines];
       if (lines.join("\n").length < MIN_CHAPTER_CHARS) {
         if (section.title) {
+          if (!carried.length) carriedTitle = section.title;
           carried = lines;
           if (section.level) dropped.push(section.level);
         }
         continue;
       }
       carried = [];
+      carriedTitle = "";
       const firstLine =
         section.lines[0].length <= MAX_TITLE_CHARS
           ? section.lines[0]
@@ -105,6 +108,13 @@ export async function parseEpub(
       });
     }
   }
+  // A short titled section at the very end has no next chapter to join: keep it as its own.
+  if (carried.join("\n").trim())
+    chapters.push({
+      title: clean(carriedTitle),
+      text: carried.join("\n"),
+      level: chapters.at(-1)?.level ?? 1,
+    });
   // A flat table of contents leaves the levels out, so the chapters are told apart by their titles later.
   if (chapters.every((c) => c.level === 1))
     for (const c of chapters) delete c.level;
@@ -220,9 +230,22 @@ function sections(
   return result;
 }
 
+/** `<sup>` with a link or `epub:type="noteref"`: a footnote reference. */
+const NOTE_SUP = /<sup\b([^>]*)>((?:(?!<\/sup>)[\s\S])*)<\/sup>/gi;
+/** A digits-only `<sup>` after three letters or closing punctuation is a footnote number; `км<sup>2</sup>` is not. */
+const NUMBER_SUP = /(?<=\p{L}{3}|[.,;:!?»”)])<sup\b[^>]*>\s*\d+\s*<\/sup>/giu;
+
+function dropFootnotes(html: string): string {
+  return html
+    .replace(NOTE_SUP, (m, attrs: string, inner: string) =>
+      /<a\b/i.test(inner) || /noteref/i.test(attrs) ? "" : m,
+    )
+    .replace(NUMBER_SUP, "");
+}
+
 function htmlToText(html: string): string {
   const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html;
-  return parse(body.replace(BLOCK_END, (m) => `${m}\n`))
+  return parse(dropFootnotes(body).replace(BLOCK_END, (m) => `${m}\n`))
     .text.replace(/\u00a0/g, " ")
     .replace(/\[\d+\]/g, "") // footnote markers
     .split("\n")

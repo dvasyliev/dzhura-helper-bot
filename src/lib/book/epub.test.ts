@@ -259,6 +259,71 @@ describe("parseEpub", () => {
     );
     expect(book.chapters[0].text.startsWith("Протока і миля.\n")).toBe(true);
   });
+
+  it("keeps a last short titled section as the last chapter", async () => {
+    const book = await parseEpub(
+      await buildEpub({
+        items: [
+          { id: "a", href: "a.xhtml", body: `<p>${LONG}</p>` },
+          {
+            id: "b",
+            href: "b.xhtml",
+            body: `<p>Це коротка остання частина книжки, у ній зовсім мало тексту, але вона має назву.</p>`,
+          },
+        ],
+        nav: { "a.xhtml": "Перший", "b.xhtml": "Післямова" },
+      }),
+    );
+    expect(book.chapters.map((c) => c.title)).toEqual(["Перший", "Післямова"]);
+    expect(book.chapters[1].text).toContain("коротка остання частина");
+  });
+
+  it("adds no chapter for an empty last titled section", async () => {
+    const book = await parseEpub(
+      await buildEpub({
+        items: [
+          { id: "a", href: "a.xhtml", body: `<p>${LONG}</p>` },
+          { id: "b", href: "b.xhtml", body: `<p></p>` },
+        ],
+        nav: { "a.xhtml": "Перший", "b.xhtml": "Порожній" },
+      }),
+    );
+    expect(book.chapters.map((c) => c.title)).toEqual(["Перший"]);
+  });
+
+  it("drops footnote numbers but keeps a digit after a short unit", async () => {
+    const book = await parseEpub(
+      await buildEpub({
+        items: [
+          {
+            id: "a",
+            href: "a.xhtml",
+            body: `<p>Слово<sup><a href="#n1">1</a></sup> далі.</p><p>Це коментар.<sup>12</sup> Далі.</p><p>площа 5 км<sup>2</sup></p><p>${LONG}</p>`,
+          },
+        ],
+      }),
+    );
+    expect(
+      book.chapters[0].text.startsWith(
+        "Слово далі.\nЦе коментар. Далі.\nплоща 5 км2\n",
+      ),
+    ).toBe(true);
+  });
+
+  it("puts table cells on separate lines", async () => {
+    const book = await parseEpub(
+      await buildEpub({
+        items: [
+          {
+            id: "a",
+            href: "a.xhtml",
+            body: `<table><tr><td>Один</td><td>Два</td></tr></table><p>${LONG}</p>`,
+          },
+        ],
+      }),
+    );
+    expect(book.chapters[0].text.startsWith("Один\nДва\n")).toBe(true);
+  });
 });
 
 describe("parseEpub skips pages that are not chapters", () => {
