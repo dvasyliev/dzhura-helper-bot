@@ -63,7 +63,10 @@ composer.use(card);
 composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
   const book = await pickedBook();
   const voice = VOICES.find((v) => v.id === ctx.match[1]);
-  if (!book || !voice) return ctx.answerCallbackQuery("Send the book again.");
+  if (!book || !voice) {
+    await ctx.answerCallbackQuery();
+    return ctx.reply(SEND_AGAIN, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
+  }
   const todo = await remaining(book, voice);
   if (todo.length) return start(ctx, book, voice, todo);
   await ctx.answerCallbackQuery();

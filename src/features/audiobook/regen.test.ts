@@ -9,7 +9,7 @@ import { VOICES } from "../../lib/tts/voice.ts";
 import { api } from "./api.testing.ts";
 import { audiobook } from "./index.ts";
 import { voiceBook } from "./deliver.ts";
-import { remaining } from "./offer.ts";
+import { remaining, SEND_AGAIN } from "./offer.ts";
 import { resetPendingForTests, setPending } from "../../lib/state/pending.ts";
 
 const FOLDER = "Nobody - Not a real book";
@@ -118,8 +118,11 @@ describe("audiobook after a restart", () => {
     vi.mocked(shelf.tryLoadBook).mockResolvedValueOnce(undefined);
     const bot = api();
     await pressButton(audiobook.composer!, bot, `voice:${UK.id}`);
-    expect(bot.answerCallbackQuery.mock.calls[0]).toContainEqual({
-      text: "Send the book again.",
-    });
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      SEND_AGAIN,
+      expect.anything(),
+      undefined,
+    );
   });
 });
