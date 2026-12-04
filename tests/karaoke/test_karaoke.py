@@ -1265,6 +1265,7 @@ def _round(monkeypatch: pytest.MonkeyPatch, heard: list | None, after: list) -> 
     before = [Problem("word-time", 1.0, "a")]
     monkeypatch.setattr(karaoke_module, "heard_marks", lambda _work: heard)
     monkeypatch.setattr(karaoke_module, "second_marks", lambda _work: [])
+    monkeypatch.setattr(karaoke_module, "vocals", lambda _work: np.zeros(16000))
     monkeypatch.setattr(karaoke_module, "in_doubt", lambda *_: True)
     monkeypatch.setattr(karaoke_module, "move_agreed", lambda *_: moved)
     monkeypatch.setattr(karaoke_module, "check_song", lambda _work: after)

@@ -16,6 +16,7 @@ from dzhura_helper_bot.karaoke.agree import (
     place_hums,
     snap_lines,
     start_at_voice,
+    start_hums_at_voice,
 )
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.listen import tidy_words
@@ -236,3 +237,14 @@ def test_tekhno_ends_a_word_where_both_other_models_end_it(monkeypatch: pytest.M
     ends = [w["end"] for ln in lines for w in ln["words"] if w["text"] == "танцював"]
 
     assert ends == [pytest.approx(78.3, abs=0.2)]
+
+
+def test_shovkovytsia_lights_an_unheard_hum_where_its_voice_begins(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 0:08: the second «Ой, йо-йо-йой» sung from 5.45 was lit at 7.64 (Whisper hears no hum there)
+    data, lines = placed("014_shovkovytsia_late_hum", monkeypatch)
+    _, clip = load(SONGS / "014_shovkovytsia_late_hum")
+    voiced = align_module.voiced_frames(clip.samples, SAMPLE_RATE)  # the snapshot starts at the song's start
+
+    started = start_hums_at_voice(lines, data["heard"], voiced)
+
+    assert starts(started, "Ой, йо-йо-йой") == [pytest.approx(0.22, abs=0.2), pytest.approx(5.45, abs=0.2)]

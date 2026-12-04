@@ -34,6 +34,7 @@ missing here.
 | `011_shovkovytsia_stretched_line` | ШОВКОВИЦЯ 1:18–1:46: «Рана» held 4 s, then «ніяк не загоїться» lit 3.8 s after both other models hear it; «Ой, йо-йо-йой» at 1:37 and 1:40 lit late |
 | `012_tekhno_word_over_silence` | ТЕХНО 0:17: «Вона» lit over the silence before it is sung |
 | `013_tekhno_late_end` | ТЕХНО 1:20: «танцював» held 1 s past where both other models end it |
+| `014_shovkovytsia_late_hum` | ШОВКОВИЦЯ 0:08: the second «Ой, йо-йо-йой», which Whisper does not hear, lit 2 s after its voice begins |
 
 ### steps/
 

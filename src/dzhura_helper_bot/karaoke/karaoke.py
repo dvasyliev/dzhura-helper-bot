@@ -309,17 +309,17 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
 def timing_round(
     work: str, aligned: list[dict], problems: list[Problem], write_song: Callable[[list[dict]], None]
 ) -> tuple[list[dict], list[Problem]]:
-    """Joins each line the aligner split over two repeats where the second aligner has it, starts each word begun over silence where it does, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held, then each line squeezed in before its singing and each
-    word both other models put elsewhere where they put it; kept only when the song has no more problems than before, else written back as it was. The
-    inputs come back when nothing moved."""
+    """Joins each line the aligner split over two repeats where the second aligner has it, starts each word begun over silence where it does, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held (else where its voice begins), then each line squeezed in before its singing and each
+    word both other models put elsewhere where they put it; kept only when the song has no more problems than before, else written back as it was. The inputs come back when nothing moved."""
     heard = heard_marks(work)
     if heard is None:
         return aligned, problems
     checks = {p.check for p in problems}
     second = second_marks(work) if "silent-word" in checks or any(split_at(ln) is not None for ln in aligned) else None
-    voiced = voiced_frames(vocals(work), SAMPLE_RATE) if "silent-word" in checks else None
-    joined = start_at_voice(join_split(aligned, second), second, voiced) if second else aligned
-    snapped = place_hums(snap_lines(joined, heard), heard)
+    voiced = voiced_frames(vocals(work), SAMPLE_RATE)
+    silent = voiced if "silent-word" in checks else None
+    joined = start_at_voice(join_split(aligned, second), second, silent) if second else aligned
+    snapped = place_hums(snap_lines(joined, heard), heard, voiced)
     doubt = in_doubt(split_backing(snapped), heard)
     if snapped is aligned and not doubt:
         return aligned, problems

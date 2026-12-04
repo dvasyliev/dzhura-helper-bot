@@ -430,6 +430,7 @@ def test_check_timing_loads_no_second_model_for_a_clean_song(tmp_path: Path, mon
         raise AssertionError("the second aligner must not load")
 
     monkeypatch.setattr(verify_module, "heard_marks", lambda _work: heard)
+    monkeypatch.setattr(verify_module, "vocals", lambda _work: np.zeros(SAMPLE_RATE))
     monkeypatch.setattr(verify_module, "second_marks", no_second)
     assert check_timing(work) == []
 
@@ -439,6 +440,7 @@ def test_check_timing_runs_the_second_model_when_whisper_puts_a_word_off(
 ) -> None:
     work, heard = _timing_work(tmp_path, 2.0)
     monkeypatch.setattr(verify_module, "heard_marks", lambda _work: heard)
+    monkeypatch.setattr(verify_module, "vocals", lambda _work: np.zeros(SAMPLE_RATE))
     monkeypatch.setattr(verify_module, "second_marks", lambda _work: heard)
     assert [p.check for p in check_timing(work)] == ["word-time"]
 

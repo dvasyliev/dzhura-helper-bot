@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from dzhura_helper_bot.karaoke.agree import (
+    hums_late,
     hums_off,
     in_doubt,
     join_split,
@@ -11,6 +12,7 @@ from dzhura_helper_bot.karaoke.agree import (
     move_agreed_lines,
     snap_lines,
     start_at_voice,
+    start_hums_at_voice,
 )
 from dzhura_helper_bot.karaoke.align import is_vocalise
 
@@ -210,3 +212,27 @@ def test_a_word_begun_in_the_voice_keeps_its_start() -> None:
     lines = [line(("Вона", 14.88, 16.23))]
     second = [{"text": "Вона", "start": 15.98, "end": 16.22}]
     assert start_at_voice(lines, second, voice((14.8, 16.3))) is lines
+
+
+def test_a_hum_lit_inside_its_voice_starts_where_that_voice_begins() -> None:
+    # ШОВКОВИЦЯ 0:08: the second «Ой, йо-йо-йой» sung from 5.45, lit at 7.64; Whisper hears no hum there
+    lines = [line(("Ой,", 0.22, 2.17), ("йо-йо-йой", 2.42, 3.47)), line(("Ой,", 7.64, 7.79), ("йо-йо-йой", 7.84, 8.64))]
+    voiced = voice((0.15, 3.8), (5.45, 9.2))
+
+    assert hums_late(lines, [], voiced) == {1: 5.45}
+    started = start_hums_at_voice(lines, [], voiced)
+    assert (started[1]["words"][0]["start"], started[1]["words"][-1]["end"]) == (5.45, 8.64)
+
+
+def test_a_hum_whose_voice_began_in_the_line_before_keeps_its_start() -> None:
+    lines = [line(("Рана", 0.5, 3.0)), line(("Ой,", 4.0, 4.5), ("йо-йо-йой", 4.5, 6.0))]
+    voiced = voice((0.4, 6.2))
+
+    assert start_hums_at_voice(lines, [], voiced) is lines
+
+
+def test_a_hum_whisper_hears_is_left_to_its_heard_place() -> None:
+    lines = [line(("Рана", 0.5, 3.0)), line(("Ой,", 7.64, 7.79), ("йо-йо-йой", 7.84, 8.64))]
+    heard = [{"text": "Ой-ой-ой", "start": 7.6, "end": 8.6}]
+
+    assert start_hums_at_voice(lines, heard, voice((0.4, 3.0), (5.45, 9.2))) is lines

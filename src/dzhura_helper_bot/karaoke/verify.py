@@ -457,6 +457,9 @@ def check_timing(work: str) -> list[Problem]:
     pause = _count_in(work)["pause"]
     hums = [Problem("hum-on-words", at + pause, text) for at, text in hums_on_words(shown, heard)]
     hums += [Problem("hum-time", at + pause, text) for at, text in hums_off(shown, heard)]
+    for k, begin in agree.hums_late(shown, heard, voiced_frames(vocals(work), SAMPLE_RATE)).items():
+        note = f"«{shown[k]['text']}» lit at {shown[k]['words'][0]['start']:.2f}, its voice begins at {begin:.2f}"
+        hums.append(Problem("hum-time", shown[k]["words"][0]["start"] + pause, note))
     if not in_doubt(shown, heard):
         return hums
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")

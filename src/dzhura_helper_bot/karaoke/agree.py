@@ -386,9 +386,10 @@ def heard_hums(lines: list[dict], heard: list[dict]) -> dict[int, dict]:
     return {k: h for k, h in found.items() if plain(h["text"])[:1] == plain(lead(lines[k])["words"][0]["text"])[:1]}
 
 
-def place_hums(lines: list[dict], heard: list[dict]) -> list[dict]:
+def place_hums(lines: list[dict], heard: list[dict], voiced: np.ndarray | None = None) -> list[dict]:
     """Each hum line laid over the hum Whisper hears for it (heard_hums), when its start is over WORD_TIME off, between
-    the lines next to it as they are laid; a word line's last word held into the hum ends where the hum starts.
+    the lines next to it as they are laid; a word line's last word held into the hum ends where the hum starts. Given
+    `voiced`, then each hum Whisper does not hear started where its voice begins (start_hums_at_voice).
     `lines` itself when none moves."""
     found = heard_hums(lines, heard)
     out = list(lines)
@@ -404,6 +405,48 @@ def place_hums(lines: list[dict], heard: list[dict]) -> list[dict]:
         end = min(hum["end"], nxt) if nxt is not None else hum["end"]
         if end - start >= MIN_HUM:
             out[k] = _shifted(lines[k], 0.0, start, end)
+    placed = lines if out == lines else out
+    return placed if voiced is None else start_hums_at_voice(placed, heard, voiced)
+
+
+HUM_GAP = 0.3  # seconds of silence before a stretch of voice: a new sound starts there
+
+
+def _voice_start(voiced: np.ndarray, at: float, after: float) -> float | None:
+    """Where the stretch of voice (1/20 s frames) sounding at `at` began, when that is after `after` and past a
+    silence of HUM_GAP; else None."""
+    i = int(at * 20)
+    if i >= len(voiced) or not voiced[i]:
+        return None
+    while i and voiced[i - 1]:
+        i -= 1
+    gap = round(HUM_GAP * 20)
+    if i < gap or voiced[i - gap : i].any() or i / 20 < after:
+        return None
+    return i / 20
+
+
+def hums_late(lines: list[dict], heard: list[dict], voiced: np.ndarray) -> dict[int, float]:
+    """Each hum line Whisper hears no hum for (heard_hums), lit over WORD_TIME after the stretch of voice it is in
+    began, after the line before: index → where that voice begins (ШОВКОВИЦЯ 0:08, the second «Ой, йо-йо-йой»)."""
+    found = heard_hums(lines, heard)
+    late = {}
+    for k, ln in enumerate(lines):
+        words = lead(ln)["words"]
+        if k in found or not is_hum(words):
+            continue
+        after = lead(lines[k - 1])["words"][-1]["end"] if k else 0.0
+        begin = _voice_start(voiced, words[0]["start"], after)
+        if begin is not None and words[0]["start"] - begin > WORD_TIME:
+            late[k] = begin
+    return late
+
+
+def start_hums_at_voice(lines: list[dict], heard: list[dict], voiced: np.ndarray) -> list[dict]:
+    """Each late hum line (hums_late) laid from where its voice begins to where it ends now. `lines` itself when none."""
+    out = list(lines)
+    for k, begin in hums_late(lines, heard, voiced).items():
+        out[k] = _shifted(lines[k], 0.0, begin, lead(lines[k])["words"][-1]["end"])
     return lines if out == lines else out
 
 
