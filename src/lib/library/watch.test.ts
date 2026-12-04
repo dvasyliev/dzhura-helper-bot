@@ -18,10 +18,16 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-/** Starts a watcher that afterEach stops, so a failed assertion leaves none running. */
-function watch(...args: Parameters<typeof watchDir>): () => void {
+/**
+ * Starts a watcher that afterEach stops, so a failed assertion leaves none running. Waits until macOS has
+ * started it: a write right after the start can be lost when the machine is busy.
+ */
+async function watch(
+  ...args: Parameters<typeof watchDir>
+): Promise<() => void> {
   const stop = watchDir(...args);
   stops.push(stop);
+  await wait(100);
   return stop;
 }
 
@@ -36,7 +42,7 @@ describe("watchDir", () => {
   it("calls back once with the changed files after a burst", async () => {
     const dir = await tempDir();
     const onChange = vi.fn();
-    const stop = watch(dir, SHOWN, onChange, 300);
+    const stop = await watch(dir, SHOWN, onChange, 300);
     await writeFile(join(dir, "S/a.txt"), "x");
     await wait(50);
     await writeFile(join(dir, "S/b.txt"), "x");
@@ -51,7 +57,7 @@ describe("watchDir", () => {
   it("ignores files not matching the filter", async () => {
     const dir = await tempDir();
     const onChange = vi.fn();
-    const stop = watch(dir, SHOWN, onChange, 100);
+    const stop = await watch(dir, SHOWN, onChange, 100);
     await writeFile(join(dir, "S/a.json"), "[]");
     await wait(400);
     stop();
@@ -72,7 +78,7 @@ describe("watchDir", () => {
   it("does not call after stop", async () => {
     const dir = await tempDir();
     const onChange = vi.fn();
-    const stop = watch(dir, SHOWN, onChange, 200);
+    const stop = await watch(dir, SHOWN, onChange, 200);
     await writeFile(join(dir, "S/a.txt"), "x");
     await wait(50);
     stop();
