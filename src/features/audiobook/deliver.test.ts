@@ -157,6 +157,50 @@ describe("voiceBook", () => {
     expect(api.editMessageReplyMarkup).toHaveBeenCalledWith(5, 9);
   });
 
+  it("once the last chapter has arrived, the status drops «⏹ Stop» and says the sound is being checked", async () => {
+    const api = fakeApi();
+    events(chapterEvents);
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    api.sendMessage.mockResolvedValueOnce({ message_id: 9 });
+    await withJob({ id: 4, signal: new AbortController().signal }, () =>
+      voiceBook(api as unknown as Api, 5, book, voice, todo, "new", {
+        done: 0,
+        total: 2,
+      }),
+    );
+    const edits = api.editMessageText.mock.calls as unknown as [
+      number,
+      number,
+      string,
+      { reply_markup?: { inline_keyboard: unknown[] } },
+    ][];
+    expect(edits).toHaveLength(2);
+    expect(edits[0]![2]).not.toContain("Checking");
+    expect(edits[0]![3].reply_markup!.inline_keyboard).toHaveLength(1);
+    expect(edits[1]![2]).toContain("🔎 Checking the sound…");
+    expect(edits[1]![3].reply_markup?.inline_keyboard ?? []).toHaveLength(0);
+  });
+
+  it("a stop during the sound check, after every chapter arrived, counts as done", async () => {
+    const api = fakeApi();
+    const stop = new AbortController();
+    vi.mocked(voiceChapters).mockImplementation(async function* () {
+      yield* chapterEvents;
+      stop.abort(new StoppedError());
+      throw new StoppedError();
+    });
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    api.sendMessage.mockResolvedValueOnce({ message_id: 9 });
+    await expect(
+      withJob({ id: 4, signal: stop.signal }, () =>
+        voiceBook(api as unknown as Api, 5, book, voice, todo, "new", {
+          done: 0,
+          total: 2,
+        }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
   it("in a stopped job, deletes the status message", async () => {
     const api = fakeApi();
     const stop = new AbortController();
@@ -322,8 +366,8 @@ describe("voiceBook", () => {
       [
         5,
         9,
-        "<b>⏳ Processing: Audiobook (UA)</b> - Book\n5/25 chapters",
-        { parse_mode: "HTML" },
+        "<b>⏳ Processing: Audiobook (UA)</b> - Book\n5/25 chapters\n🔎 Checking the sound…",
+        expect.objectContaining({ parse_mode: "HTML" }),
       ],
     ]);
   });
@@ -345,8 +389,8 @@ describe("voiceBook", () => {
     expect(api.editMessageText).toHaveBeenLastCalledWith(
       5,
       9,
-      "<b>⏳ Processing: Audiobook (UA)</b> - Book\n2/2 chapters",
-      { parse_mode: "HTML" },
+      "<b>⏳ Processing: Audiobook (UA)</b> - Book\n2/2 chapters\n🔎 Checking the sound…",
+      expect.objectContaining({ parse_mode: "HTML" }),
     );
   });
 });

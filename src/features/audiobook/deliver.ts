@@ -1,4 +1,4 @@
-import { InputFile, type Api } from "grammy";
+import { InlineKeyboard, InputFile, type Api } from "grammy";
 import path from "node:path";
 import type { Book } from "../../lib/book/epub.ts";
 import { syncBook } from "../../lib/library/books.ts";
@@ -26,6 +26,7 @@ import { voiceChapters, type Voice } from "../../lib/tts/voice.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 import { jobSignal, stopKeyboard } from "../../lib/jobs/jobs.ts";
+import { StoppedError } from "../../lib/jobs/stop.ts";
 
 /**
  * Voices `todo` in reading order; each chapter goes out once it is voiced, so listening can start. With a library group "going out" syncs the
@@ -64,6 +65,8 @@ export async function voiceBook(
   let shownPart: string | undefined;
   /** Whether the «Done» message is sent. */
   let done = false;
+  /** Chapters of `todo` that have arrived. */
+  let arrived = 0;
   const status =
     progress &&
     (await statusMessage(api, chatId, book, voice, todo, mode, progress));
@@ -117,6 +120,7 @@ export async function voiceBook(
         const chapter = todo.find((c) => c.index === event.chapter)!;
         if (event.error)
           throw new Error(`chapter «${chapter.name}»: ${event.error}`);
+        arrived++;
         await status?.next(chapter.text.length);
         if (event.silences?.length)
           await notify(api, chatId, silenceWarning(chapter, event.silences));
@@ -131,6 +135,8 @@ export async function voiceBook(
       await send().catch((sendError) =>
         console.error("Sending the chapters before a failed one:", sendError),
       );
+      // Stopped while the sound is checked: every chapter is voiced and sent, so the book is done.
+      if (error instanceof StoppedError && arrived === todo.length) return;
       throw error;
     }
     await send();
@@ -202,6 +208,12 @@ async function statusMessage(
     return `${statusText("processing", audiobookName(voice), book.title)}\n${counter(done, total, "chapters")}${left}`;
   };
   const extra = () => ({ ...HTML, reply_markup: stopKeyboard() });
+  /** The last chapter has arrived: only the sound check is left, and it is not stopped from here. */
+  const checking = () => ({
+    ...HTML,
+    reply_markup: InlineKeyboard.from([]),
+  });
+  let arrived = 0;
   const stoppable = stopKeyboard() !== undefined;
   const sent = await api.sendMessage(chatId, text(), extra()).catch((error) => {
     console.error("sendMessage failed:", error);
@@ -213,8 +225,16 @@ async function statusMessage(
       done++;
       charsDone += chars;
       charsLeft -= chars;
+      arrived++;
       await api
-        .editMessageText(chatId, sent.message_id, text(), extra())
+        .editMessageText(
+          chatId,
+          sent.message_id,
+          arrived === todo.length
+            ? `${text()}\n🔎 Checking the sound…`
+            : text(),
+          arrived === todo.length ? checking() : extra(),
+        )
         .catch((error) => console.error("editMessageText failed:", error));
     },
     done: async () => {
