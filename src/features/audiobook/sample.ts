@@ -42,7 +42,7 @@ for (const voice of voicesFor(language)) {
     dictionary,
     chapters,
   })) {
-    if ("report" in event) continue;
+    if ("report" in event || "mismatch" in event) continue;
     if (event.error) throw new Error(event.error);
     console.log(`Saved ${event.files!.join(", ")}`);
   }

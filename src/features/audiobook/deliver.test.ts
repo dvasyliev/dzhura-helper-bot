@@ -126,6 +126,14 @@ const orderApi = () => {
   return { order, api };
 };
 
+const messagesWith = (
+  api: { sendMessage: { mock: { calls: unknown[][] } } },
+  word: string,
+) =>
+  (api.sendMessage.mock.calls as unknown as [number, string][]).filter(
+    ([, text]) => text.includes(word),
+  );
+
 describe("voiceBook", () => {
   it("passes the book's title, author and cover for the ID3 tags", async () => {
     events(chapterEvents);
@@ -206,9 +214,7 @@ describe("voiceBook", () => {
       { chapter: 1, files: ["/a/002 Two.mp3"] },
     ]);
     await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
-    const warnings = (
-      api.sendMessage.mock.calls as unknown as [number, string][]
-    ).filter(([, text]) => text.includes("silence"));
+    const warnings = messagesWith(api, "silence");
     expect(warnings).toEqual([
       [
         5,
@@ -216,6 +222,31 @@ describe("voiceBook", () => {
         { parse_mode: "HTML" },
       ],
     ]);
+  });
+
+  it("warns about a sampled line the sound differs on, quotes clipped to 120 characters", async () => {
+    const api = fakeApi();
+    vi.mocked(syncBook).mockResolvedValue(synced([]));
+    events([
+      { chapter: 0, files: ["/a/001 One.mp3"] },
+      {
+        mismatch: 0,
+        line: 3,
+        expected: "e".repeat(130),
+        heard: "a <b>",
+        score: 0.2,
+      },
+    ]);
+    await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
+    const warnings = messagesWith(api, "differ");
+    expect(warnings).toEqual([
+      [
+        5,
+        `⚠️ <b>The sound may differ from the text in</b> «One», line 3: heard «a &lt;b&gt;», expected «${"e".repeat(120)}…»`,
+        { parse_mode: "HTML" },
+      ],
+    ]);
+    expect(vi.mocked(voiceChapters).mock.calls[0]![0].check).toBe(true);
   });
 
   it("sends each chapter once it is voiced; Done once", async () => {

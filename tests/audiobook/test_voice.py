@@ -170,3 +170,41 @@ def test_long_silences_are_reported_with_their_file_index(monkeypatch, tmp_path,
         silences=lambda d: found.get(d, []),
     )
     assert lines[0]["silences"] == [[1, 754.0, 4.2]]
+
+
+def checked(monkeypatch, tmp_path, found):
+    monkeypatch.setitem(JOB, "text_dir", str(tmp_path / "t"))
+    monkeypatch.setitem(JOB, "audio_dir", str(tmp_path / "a"))
+    asked: list[tuple] = []
+    monkeypatch.setattr(voice, "duration", lambda _path: 12.5)
+    monkeypatch.setattr(voice, "check", lambda *a: asked.append(a) or found)
+    return asked
+
+
+def test_without_check_nothing_is_listened_to(monkeypatch, tmp_path, capsys):
+    asked = checked(monkeypatch, tmp_path, [{"chapter": 0, "line": 1, "expected": "a", "heard": "b", "score": 0.1}])
+    lines = run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), chapters=1)
+    assert asked == []
+    assert all("mismatch" not in line for line in lines)
+
+
+def test_with_check_a_mismatch_is_printed_after_the_last_chapter(monkeypatch, tmp_path, capsys):
+    found = {"chapter": 1, "line": 3, "expected": "a", "heard": "b", "score": 0.1}
+    asked = checked(monkeypatch, tmp_path, [found])
+    lines = run_main(monkeypatch, capsys, lambda _text, _voice: ([b"a"], [0.0]), extra={"check": True})
+    assert [("mismatch" in line) for line in lines] == [False, False, True]
+    assert lines[-1] == {"mismatch": 1, "line": 3, "expected": "a", "heard": "b", "score": 0.1}
+    [(voiced, count, language)] = asked
+    assert [(v.index, v.starts, v.total, v.lines) for v in voiced] == [(i, [0.0], 12.5, ["Привіт."]) for i in (0, 1)]
+    assert (count, language) == (5, "uk")
+
+
+def test_with_check_nothing_is_listened_to_after_an_error(monkeypatch, tmp_path, capsys):
+    asked = checked(monkeypatch, tmp_path, [])
+
+    def provider(_text: str, _voice: str) -> tuple[list[bytes], list[float]]:
+        raise RuntimeError("boom")
+
+    lines = run_main(monkeypatch, capsys, provider, chapters=1, extra={"check": True})
+    assert lines == [{"chapter": 0, "error": "boom"}]
+    assert asked == []

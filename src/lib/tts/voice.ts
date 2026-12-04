@@ -77,6 +77,8 @@ export type VoiceJob = {
   tempo?: number;
   /** Each chapter in one file, however long. */
   oneFile?: boolean;
+  /** After the last chapter, listens to a few lines of the voiced audio and reports those that differ from the text. */
+  check?: boolean;
 };
 
 const VOICE_EVENT = z.union([
@@ -88,6 +90,14 @@ const VOICE_EVENT = z.union([
     /** Silences too long for a pause: `[file index, start, length]` in seconds of that file. */
     silences: z.array(z.tuple([z.number(), z.number(), z.number()])).optional(),
     error: z.string().optional(),
+  }),
+  z.object({
+    /** A sampled line heard differently from its text: the chapter's index, the line's number (from 1), both texts, how alike (0 to 1). */
+    mismatch: z.number(),
+    line: z.number(),
+    expected: z.string(),
+    heard: z.string(),
+    score: z.number(),
   }),
   z.object({ report: z.string(), words: z.number() }),
 ]);
@@ -116,6 +126,7 @@ export async function* voiceChapters(
     book: job.book ?? null,
     author: job.author ?? null,
     cover: job.cover ?? null,
+    check: job.check ?? false,
   };
   for await (const event of runPython(
     "dzhura_helper_bot.audiobook.voice",

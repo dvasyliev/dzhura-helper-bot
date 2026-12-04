@@ -11,7 +11,9 @@ then voiced into <audio_dir>/<name>.mp3, or «<name> (1).mp3», «(2)»… when 
 Telegram file. Texts are prepared in a second process while the voice is generated.
 Prints JSON lines: {"chapter": index, "files": [...], "starts": [...]} per chapter in order («starts»: when each
 line of its text starts, in seconds of the sped-up audio from the chapter's start; «silences», only when there are
-any: [file index, start, length] of each silence of 2.5 s or more, in seconds of that file); {"report": path, "words": n}
+any: [file index, start, length] of each silence of 2.5 s or more, in seconds of that file);
+with «check»: true, after the last chapter a {"mismatch": chapter, "line": n, "expected", "heard", "score"} for each of 5
+sampled lines Whisper hears differently from the text (single-file chapters only); {"report": path, "words": n}
 once all texts are prepared; {"chapter": index, "error": "..."} and stops if a chapter fails twice.
 Usage: echo '{"provider": "holos", "language": "uk", "voice": "Speaker_0", "text_dir": "/tmp/t", "audio_dir": "/tmp/a", "dictionary": "/tmp/d.txt", "report": null,
   "chapters": [{"index": 0, "name": "001 Тест", "text": "Привіт."}]}' | uv run python -m dzhura_helper_bot.audiobook.voice
@@ -31,7 +33,7 @@ from tenacity import retry, stop_after_attempt
 
 warnings.filterwarnings("ignore")
 
-from dzhura_helper_bot.audiobook.qa import long_silences  # noqa: E402
+from dzhura_helper_bot.audiobook.qa import SAMPLES, Voiced, check, duration, long_silences  # noqa: E402
 from dzhura_helper_bot.audiobook.tts import holos, kokoro  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.audio import master  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.cache import SentenceCache  # noqa: E402
@@ -61,6 +63,7 @@ class Job(BaseModel):
     book: str | None = None
     author: str | None = None
     cover: str | None = None
+    check: bool = False
 
 
 PREPARE_THREADS = "2"
@@ -134,7 +137,7 @@ def voice_one(
     job: Job,
     voice_chapter: Callable[[str, str], tuple[list[bytes], list[float]]],
     cover: bytes | None = None,
-) -> tuple[list[str], list[float], list[list[float]]]:
+) -> tuple[list[str], list[float], list[list[float]], Voiced]:
     """One chapter's voicing step; tried twice, the dictionary re-read each time (it may be edited meanwhile)."""
     prepared = Path(text.result()).read_text(encoding="utf-8")
     if job.language == "uk":
@@ -147,7 +150,20 @@ def voice_one(
     silences = [
         [k, round(start, 1), round(length, 1)] for k, p in enumerate(parts) for start, length in long_silences(p)
     ]
-    return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts], silences
+    files = save(parts, job.audio_dir, chapter.name)
+    starts = [round(s / job.tempo, 2) for s in starts]
+    total = duration(files[0]) if len(files) == 1 and job.check else 0.0
+    return files, starts, silences, Voiced(chapter.index, chapter.name, files, prepared.split("\n"), starts, total)
+
+
+def check_samples(voiced: list[Voiced], job: Job) -> None:
+    """Listens to a few voiced lines once the whole job is done, so the voicing itself is not slowed; prints a
+    {"mismatch": chapter, "line": n, "expected": ..., "heard": ..., "score": ...} for each one that differs from the text."""
+    import mlx.core as mx
+
+    mx.clear_cache()  # Whisper gets the memory the voice model held
+    for found in check(voiced, SAMPLES, job.language):
+        emit(mismatch=found.pop("chapter"), **found)
 
 
 def main() -> None:
@@ -166,18 +182,22 @@ def main() -> None:
             for c in job.chapters
         ]
         reported = False
+        voiced: list[Voiced] = []
         for chapter, text in zip(job.chapters, texts, strict=True):
             try:
-                files, starts, silences = voice_one(chapter, text, job, voice_chapter, cover)
+                files, starts, silences, done = voice_one(chapter, text, job, voice_chapter, cover)
             except Exception as error:  # noqa: BLE001 -- any voicing step may fail; retried once, then reported to the bot
                 emit(chapter=chapter.index, error=str(error) or type(error).__name__)
                 pool.shutdown(cancel_futures=True)  # do not wait for the texts of later chapters
                 return
+            voiced.append(done)
             emit(chapter=chapter.index, files=files, starts=starts, **({"silences": silences} if silences else {}))
             if job.report and not reported and all(t.done() for t in texts):
                 emit(report=job.report, words=write_report(job.text_dir, job.report, job.dictionary))
                 reported = True
         cache.prune()
+        if job.check:
+            check_samples(voiced, job)
 
 
 if __name__ == "__main__":

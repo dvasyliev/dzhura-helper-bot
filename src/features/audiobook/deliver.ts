@@ -48,6 +48,7 @@ export async function voiceBook(
     ...paths,
     book: book.title,
     author: book.author,
+    check: true,
     cover: (await readInfo(folder))?.cover,
     report:
       mode === "new" && voice.language === "uk" ? paths.report : undefined,
@@ -107,6 +108,12 @@ export async function voiceBook(
             );
           continue;
         }
+        if ("mismatch" in event) {
+          const chapter = todo.find((c) => c.index === event.mismatch);
+          if (chapter)
+            await notify(api, chatId, mismatchWarning(chapter, event));
+          continue;
+        }
         const chapter = todo.find((c) => c.index === event.chapter)!;
         if (event.error)
           throw new Error(`chapter «${chapter.name}»: ${event.error}`);
@@ -130,6 +137,18 @@ export async function voiceBook(
   } finally {
     await status?.done();
   }
+}
+
+const QUOTE_LIMIT = 120;
+const clip = (text: string) =>
+  text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT)}…` : text;
+
+/** «⚠️ The sound may differ from the text in «Title», line 3: heard «…», expected «…»», each quote clipped. */
+function mismatchWarning(
+  chapter: Chapter,
+  { line, heard, expected }: { line: number; heard: string; expected: string },
+): string {
+  return `⚠️ ${bold("The sound may differ from the text in")} «${escape(chapter.title)}», line ${line}: heard «${escape(clip(heard))}», expected «${escape(clip(expected))}»`;
 }
 
 /**

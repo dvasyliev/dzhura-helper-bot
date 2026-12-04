@@ -1,10 +1,33 @@
-"""Checks of a voiced chapter's mp3: long silences."""
+"""Checks of a voiced chapter's mp3: long silences, and a sample of lines heard back with Whisper against the text."""
 
+import difflib
+import os
+import random
 import re
 import subprocess
+import tempfile
+import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
 
 # A silence-detection pass over up to 90 min of mp3 takes seconds; 10 minutes only catches a hung ffmpeg.
 TIMEOUT = 10 * 60
+THRESHOLD = 0.6  # a line heard back at less than this share of its words is reported
+SAMPLES = 5  # lines checked per job
+MIN_CHARS = 40  # shorter lines are mostly headings; Whisper's guess at them proves nothing
+MAX_SECONDS = 30  # Whisper reads a 30 s window; a longer line would be cut
+
+
+@dataclass
+class Voiced:
+    """A voiced chapter: its mp3 files, the lines of its text, when each starts and the length, in seconds of the first file."""
+
+    index: int
+    name: str
+    files: list[str]
+    lines: list[str]
+    starts: list[float]
+    total: float
 
 
 def long_silences(mp3: bytes, min_seconds: float = 2.5, noise_db: int = -45) -> list[tuple[float, float]]:
@@ -36,4 +59,113 @@ def long_silences(mp3: bytes, min_seconds: float = 2.5, noise_db: int = -45) -> 
         if duration:
             h, m, s = duration[-1]
             found.append((starts[-1], float(h) * 3600 + float(m) * 60 + float(s) - starts[-1]))
+    return found
+
+
+def duration(path: str) -> float:
+    """Length of an audio file in seconds; 0 when ffprobe cannot read it."""
+    run = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+        capture_output=True,
+        check=False,
+        timeout=TIMEOUT,
+    )
+    try:
+        return float(run.stdout.decode().strip())
+    except ValueError:
+        return 0.0
+
+
+def words(text: str) -> list[str]:
+    """Lowercase words of the text, stress marks dropped; only letters, digits and apostrophes stay in them."""
+    plain = unicodedata.normalize("NFC", text.replace("\u0301", "")).lower()
+    return re.findall(r"[\w'’ʼ]+", plain)
+
+
+def agreement(expected: str, heard: str) -> float:
+    """How alike two texts are by their words, 0 to 1."""
+    return difflib.SequenceMatcher(None, words(expected), words(heard)).ratio()
+
+
+def sample_lines(text: str, starts: list[float], total: float, count: int, seed: int) -> list[tuple[int, float, float]]:
+    """Up to `count` (line index, start, end) of lines to listen to, in order: lines of MIN_CHARS or more that last
+    at most MAX_SECONDS. The same seed gives the same lines."""
+    lines = text.split("\n")
+    ends = [*starts[1:], total]
+    fit = [
+        (i, start, end)
+        for i, (line, start, end) in enumerate(zip(lines, starts, ends, strict=False))
+        if len(line.strip()) >= MIN_CHARS and end - start <= MAX_SECONDS
+    ]
+    return sorted(random.Random(seed).sample(fit, min(count, len(fit))))
+
+
+def transcribe(mp3_path: str, start: float, end: float, language: str) -> str:
+    """What Whisper hears in seconds start..end of the mp3. Loads the model on first use."""
+    import mlx_whisper
+
+    from dzhura_helper_bot.karaoke.listen import WHISPER_MODEL
+
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = os.path.join(tmp, "line.wav")
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                str(start),
+                "-to",
+                str(end),
+                "-i",
+                mp3_path,
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                wav,
+            ],
+            check=True,
+            timeout=TIMEOUT,
+        )
+        result = mlx_whisper.transcribe(
+            wav, path_or_hf_repo=WHISPER_MODEL, language=language, condition_on_previous_text=False
+        )
+    return str(result["text"]).strip()
+
+
+def shares(counts: int, parts: int) -> list[int]:
+    """`counts` split over `parts` as evenly as possible, the first parts taking the extra."""
+    return [counts // parts + (k < counts % parts) for k in range(parts)]
+
+
+def check(
+    chapters: list[Voiced],
+    count: int,
+    language: str,
+    transcribe: Callable[[str, float, float, str], str] = transcribe,
+) -> list[dict]:
+    """Listens to `count` lines spread over the single-file chapters and returns those heard below THRESHOLD:
+    {"chapter", "line" (1-based), "expected", "heard", "score"}."""
+    single = [c for c in chapters if len(c.files) == 1]
+    if not single:
+        return []
+    if len(single) > count:  # fewer lines than chapters: one line in each of `count` chapters spread over the book
+        single = [single[k * len(single) // count] for k in range(count)]
+    found = []
+    for chapter, share in zip(single, shares(count, len(single)), strict=True):
+        text = "\n".join(chapter.lines)
+        for i, start, end in sample_lines(text, chapter.starts, chapter.total, share, chapter.index):
+            heard = transcribe(chapter.files[0], start, end, language)
+            score = agreement(chapter.lines[i], heard)
+            if score < THRESHOLD:
+                found.append(
+                    {
+                        "chapter": chapter.index,
+                        "line": i + 1,
+                        "expected": chapter.lines[i],
+                        "heard": heard,
+                        "score": round(score, 2),
+                    }
+                )
     return found
