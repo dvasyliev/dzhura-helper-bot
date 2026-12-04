@@ -42,7 +42,7 @@ def run_main(monkeypatch, capsys, provider, chapters: int = 2, tempo: float = 1.
     monkeypatch.setattr(voice.Path, "read_text", lambda *_, **__: "Привіт.")
     monkeypatch.setattr(voice, "apply_dictionary", lambda text, _: text)
     monkeypatch.setattr(voice, "load_stress", lambda _: {})
-    monkeypatch.setattr(voice, "change_tempo", lambda data, _: data)
+    monkeypatch.setattr(voice, "master", lambda data, _: data)
     monkeypatch.setattr(voice, "save", lambda parts, _dir, name: [f"{name}.mp3"])
     voice.main()
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]

@@ -42,10 +42,10 @@ def test_render_ffmpeg_error_surfaces(error: Exception, tmp_path: Path, monkeypa
 
 
 @pytest.mark.parametrize("error", FAILURES, ids=["failed", "timed out"])
-def test_change_tempo_ffmpeg_error_surfaces(error: Exception, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_master_ffmpeg_error_surfaces(error: Exception, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(audio.subprocess, "run", failing_run(error))
     with pytest.raises(type(error)):
-        audio.change_tempo(b"mp3", 1.25)
+        audio.master(b"mp3", 1.25)
 
 
 def line(text: str, *spans: tuple[float, float], lrc: float | None = None) -> dict:

@@ -19,7 +19,7 @@ An EPUB's chapters come from its table of contents (one EPUB file can hold sever
 
 An English chapter is saved to `text/` as written (only "Chapter XII" becomes "Chapter 12"), and [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) reads it through `mlx-audio` ([kokoro.py](../src/dzhura_helper_bot/audiobook/tts/kokoro.py)); misaki turns it into phonemes, numbers and abbreviations included, with espeak for unknown words such as names. No stress marks, no stress report.
 
-Both models go through the same assembly ([audio.py](../src/dzhura_helper_bot/audiobook/tts/audio.py)): levelled volume, pauses of 0.35 s between sentences, 0.7 s between paragraphs, 1.2 s after a heading.
+Both models go through the same assembly ([audio.py](../src/dzhura_helper_bot/audiobook/tts/audio.py)): the loudness of the whole track levelled with ffmpeg `loudnorm` (also done for audio summaries); the pause after a sentence follows its last mark (`.` 0.35 s, `!` `?` 0.4 s, `…` 0.55 s), 0.7 s between paragraphs, 1.2 s after a heading.
 
 Time: HolosTTS ~40 s per 10,000-character chapter (≈13 min of audio), "Діти капітана Гранта" (22 h) takes ≈1 h 5 min; Kokoro ~70 s per 10,000 characters (≈12 min of audio). Before voicing, the bot sends an estimate: duration, size, when the first chapter will arrive and how long the whole book will take.
 

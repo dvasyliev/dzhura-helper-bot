@@ -35,14 +35,17 @@ def make():
     model: Any = cast(Any, load_model)(MODEL)
 
     def voice_chapter(text: str, voice: str) -> tuple[list[bytes], list[float]]:
-        def speak(line: str) -> list[np.ndarray]:
+        def speak(line: str) -> list[tuple[str, np.ndarray]]:
             # The voice id's first letter is Kokoro's language: a (American), b (British).
             return [
-                np.concatenate(
-                    [
-                        np.asarray(r.audio, dtype=np.float32)
-                        for r in model.generate(text=sentence, voice=voice, speed=1.0, lang_code=voice[0])
-                    ]
+                (
+                    sentence,
+                    np.concatenate(
+                        [
+                            np.asarray(r.audio, dtype=np.float32)
+                            for r in model.generate(text=sentence, voice=voice, speed=1.0, lang_code=voice[0])
+                        ]
+                    ),
                 )
                 for sentence in split_sentences(english_text(line))
             ]

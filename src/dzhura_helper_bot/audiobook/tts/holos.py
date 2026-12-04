@@ -19,10 +19,12 @@ def make():
     model = HolosTTS()
 
     def voice_chapter(text: str, voice: str) -> tuple[list[bytes], list[float]]:
-        def speak(line: str) -> list[np.ndarray]:
-            phonemes = [ipa(chunk) for chunk in pack(split_sentences(line), CHUNK_CHARS)]
+        def speak(line: str) -> list[tuple[str, np.ndarray]]:
+            chunks = [(chunk, ipa(chunk)) for chunk in pack(split_sentences(line), CHUNK_CHARS)]
             return [
-                np.asarray(model.generate(p, voice=voice, speed=1.0), dtype=np.float32) for p in phonemes if p.strip()
+                (chunk, np.asarray(model.generate(p, voice=voice, speed=1.0), dtype=np.float32))
+                for chunk, p in chunks
+                if p.strip()
             ]
 
         try:

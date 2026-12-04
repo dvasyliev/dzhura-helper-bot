@@ -30,7 +30,7 @@ from tenacity import retry, stop_after_attempt
 warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.audiobook.tts import holos, kokoro  # noqa: E402
-from dzhura_helper_bot.audiobook.tts.audio import change_tempo  # noqa: E402
+from dzhura_helper_bot.audiobook.tts.audio import master  # noqa: E402
 from dzhura_helper_bot.audiobook.uk.prepare import apply_dictionary, load_stress, prepare_file, write_report  # noqa: E402
 
 
@@ -103,9 +103,9 @@ def voice_one(
         prepared = apply_dictionary(prepared, load_stress(job.dictionary))
     parts, starts = voice_chapter(prepared, job.voice)
     if job.one_file and len(parts) > 1:
-        # mp3 frames join as they are; the tempo pass below re-encodes them into one clean file.
+        # mp3 frames join as they are; the master pass below re-encodes them into one clean file.
         parts = [b"".join(parts)]
-    parts = [change_tempo(p, job.tempo) for p in parts]
+    parts = [master(p, job.tempo) for p in parts]
     return save(parts, job.audio_dir, chapter.name), [round(s / job.tempo, 2) for s in starts]
 
 

@@ -1,5 +1,6 @@
-"""A chapter's text into mp3 parts, whichever model speaks it: pauses, even loudness, a new file every 90 min."""
+"""A chapter's text into mp3 parts, whichever model speaks it: pauses, loudness over the whole track, a new file every 90 min."""
 
+import json
 import re
 import subprocess
 from collections.abc import Callable
@@ -12,17 +13,18 @@ MAX_PART_SECONDS = 90 * 60  # 90 min of 64 kbps mp3 ≈ 43 MB, under Telegram's 
 PAUSE_SENTENCES = 0.35
 PAUSE_PARAGRAPH = 0.7
 PAUSE_HEADING = 1.2  # after a line with no final punctuation: «Розділ I. Риба-молот»
-TARGET_RMS = 0.053  # typical loudness of a HolosTTS sentence; quieter or louder ones are evened out
+# How long the voice rests after a sentence, by its last mark.
+PAUSES = {".": 0.35, "!": 0.4, "?": 0.4, "…": 0.55, ";": 0.3}
+LOUDNESS = "loudnorm=I=-18:TP=-1.5:LRA=11"
 
-# Turns one line of text into its sentences' audio, in order.
-Speak = Callable[[str], list[np.ndarray]]
+# Turns one line of text into its sentences (the text and the audio of each), in order.
+Speak = Callable[[str], list[tuple[str, np.ndarray]]]
 
 
-def even_out(audio: np.ndarray) -> np.ndarray:
-    rms = float(np.sqrt(np.mean(audio**2))) or 1.0
-    audio = audio * min(max(TARGET_RMS / rms, 0.5), 2.0)
-    peak = float(np.abs(audio).max())
-    return audio * (0.95 / peak) if peak > 0.95 else audio
+def pause_after(sentence: str) -> float:
+    """The rest after a sentence: set by its last mark, closing quotes and brackets skipped."""
+    stripped = sentence.rstrip(' »"”)')
+    return PAUSES.get(stripped[-1:], PAUSE_SENTENCES)
 
 
 def timeline(text: str, speak: Speak, rate: int) -> tuple[list[list[np.ndarray]], list[float]]:
@@ -36,11 +38,13 @@ def timeline(text: str, speak: Speak, rate: int) -> tuple[list[list[np.ndarray]]
         starts.append(total)
         heading = not re.search(r"[.!?…:;»\"”)]$", line.strip())
         sentences = speak(line) if line.strip() else []
-        for k, sound in enumerate(sentences):
+        for k, (sentence, sound) in enumerate(sentences):
             last = k == len(sentences) - 1
-            pause = PAUSE_HEADING if last and heading else PAUSE_PARAGRAPH if last else PAUSE_SENTENCES
+            pause = pause_after(sentence)
+            if last:
+                pause = PAUSE_HEADING if heading else max(pause, PAUSE_PARAGRAPH)
             silence = np.zeros(int(rate * pause), dtype=np.float32)
-            samples += [even_out(sound), silence]
+            samples += [sound, silence]
             seconds += (len(sound) + len(silence)) / rate
             total += (len(sound) + len(silence)) / rate
             if seconds >= MAX_PART_SECONDS:
@@ -62,12 +66,24 @@ def encode(samples: list[np.ndarray], rate: int) -> bytes:
     return bytes(encoder.encode(pcm.tobytes()) + encoder.flush())
 
 
-def change_tempo(mp3: bytes, tempo: float) -> bytes:
-    """The mp3 played `tempo` times faster, its pitch kept (ffmpeg atempo); tempo 1 returns it as is."""
-    if tempo == 1:
-        return mp3
+def master(mp3: bytes, tempo: float) -> bytes:
+    """The mp3 levelled to one loudness over the whole track (ffmpeg loudnorm, two passes) and played `tempo`
+    times faster, its pitch kept (atempo)."""
+    first = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", "pipe:0", "-af", f"{LOUDNESS}:print_format=json", "-f", "null", "-"],
+        input=mp3,
+        capture_output=True,
+        check=True,
+        timeout=TEMPO_TIMEOUT,
+    ).stderr.decode("utf-8", "replace")
+    m = json.loads(first[first.rindex("{") : first.rindex("}") + 1])
+    measured = (
+        f"{LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+        f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true"
+    )
+    filters = f"{measured},atempo={tempo}" if tempo != 1 else measured
     return subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-filter:a", f"atempo={tempo}"]
+        ["ffmpeg", "-v", "error", "-i", "pipe:0", "-filter:a", filters]
         + ["-c:a", "libmp3lame", "-b:a", "64k", "-ac", "1", "-f", "mp3", "pipe:1"],
         input=mp3,
         capture_output=True,
