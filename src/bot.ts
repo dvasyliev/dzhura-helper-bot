@@ -1,7 +1,8 @@
 import { autoRetry } from "@grammyjs/auto-retry";
 import { Bot, InlineKeyboard, InputFile, type Context } from "grammy";
 import { cardFor, routeText, type Card } from "./card.ts";
-import { ownerId } from "./lib/telegram/owner.ts";
+import { ownerId, ownerIsSet } from "./lib/telegram/owner.ts";
+import { bindOwner, type Binding } from "./lib/telegram/bind-owner.ts";
 import { originOf, replyToOrigin, withOrigin } from "./lib/telegram/origin.ts";
 import { FEATURES, MENU, type MenuItem } from "./features/index.ts";
 import { label, menuCommands } from "./commands.ts";
@@ -14,20 +15,24 @@ import { missingFor, type Tool } from "./lib/tools/tools.ts";
 
 /**
  * `missing`: the programs not installed on this Mac; the menu marks the features that need them. `apiRoot`: a local Bot
- * API server instead of the cloud one.
+ * API server instead of the cloud one. `binding`: while no owner is bound, a private `/start <code>` can bind one.
  */
 export function createBot(
   token: string,
   missing: ReadonlySet<Tool>,
   apiRoot?: string,
+  binding?: Binding,
 ): Bot {
   const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
   // Waits out rate limits and network drops, but gives up after a few tries so a job can't hang forever.
   bot.api.config.use(autoRetry({ maxDelaySeconds: 300, maxRetryAttempts: 5 }));
 
   bot.use((ctx, next) => withOrigin(originOf(ctx), next));
+  const bind = binding && bindOwner(binding);
   bot.use(async (ctx, next) => {
-    if (ctx.from?.id === ownerId()) await next();
+    if (!ownerIsSet())
+      await bind?.(ctx); // without an owner, nothing else is answered
+    else if (ctx.from?.id === ownerId()) await next();
   });
   bot.use(privateOnly);
   bot.use(library);

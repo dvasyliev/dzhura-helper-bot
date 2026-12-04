@@ -157,3 +157,41 @@ describe("the menu", () => {
     expect(String(reply?.payload["text"])).toContain("I don't know what to do");
   });
 });
+
+describe("without an owner", () => {
+  afterEach(() => setOwnerId(7));
+
+  it("binds by the code, then answers only the owner", async () => {
+    const { createPairing } = await import("./lib/telegram/pairing.ts");
+    setOwnerId(undefined);
+    const pairing = createPairing();
+    const bot = createBot("1:test", new Set(), undefined, {
+      pairing,
+      onBound: (id) => setOwnerId(id),
+      onNewCode: () => {},
+    });
+    const say = (from: number, text: string) =>
+      bot.handleUpdate(
+        update(3, {
+          message: {
+            message_id: 1,
+            date: 0,
+            chat: { id: from, type: "private", first_name: "U" },
+            from: { id: from, is_bot: false, first_name: "U" },
+            text,
+          },
+        }),
+      );
+    sent.length = 0; // createBot also sets the commands
+    await say(9, "/start WRONGONE");
+    await say(9, "/menu");
+    expect(sent).toEqual([]);
+    await say(8, `/start ${pairing.code}`);
+    expect(String(sent.at(-1)?.payload["text"])).toContain("Done");
+    sent.length = 0;
+    await say(9, "/menu");
+    expect(sent).toEqual([]);
+    await say(8, "/menu");
+    expect(sent.length).toBeGreaterThan(0);
+  });
+});

@@ -8,7 +8,10 @@ import { config } from "./lib/config/config.ts";
 import { connect } from "./lib/bot-api/connect.ts";
 import { setLocalApi } from "./lib/bot-api/local.ts";
 import { reportAiTo } from "./lib/claude/ai-usage.ts";
-import { setOwnerId } from "./lib/telegram/owner.ts";
+import { ownerIsSet, setOwnerId } from "./lib/telegram/owner.ts";
+import { loadOwner, saveOwner } from "./lib/config/owner-file.ts";
+import { createPairing } from "./lib/telegram/pairing.ts";
+import type { Binding } from "./lib/telegram/bind-owner.ts";
 import { createAppLink } from "./lib/app-link/index.ts";
 import { parentLink } from "./lib/app-link/ipc.ts";
 import { createBot } from "./bot.ts";
@@ -17,7 +20,10 @@ import { killPython } from "./lib/python/python.ts";
 import { missingTools } from "./lib/tools/tools.ts";
 import { startLibrarySync } from "./lib/library/auto.ts";
 
-setOwnerId(config.ownerId);
+const DATA_DIR = "data";
+// The owner: the settings, else the one bound earlier. Neither: whoever sends the pairing code (below).
+const knownOwner = config.ownerId ?? (await loadOwner(DATA_DIR));
+setOwnerId(knownOwner);
 if (config.bunnyLibraryId && config.bunnyApiKey)
   enableBunny({
     libraryId: config.bunnyLibraryId,
@@ -51,7 +57,33 @@ const server = await connect(config.botToken, flags.local, {
 setLocalApi(server !== undefined);
 // Started by the Mac app: it is told which chats to show.
 const link = process.env.DZHURA_APP === "1" ? parentLink() : undefined;
-const bot = createBot(config.botToken, missing, server?.apiRoot);
+// What needs the owner's id (the library sync) waits for the binding.
+let resolveBound = () => {};
+const bound = new Promise<void>((resolve) => (resolveBound = resolve));
+let binding: Binding | undefined;
+if (ownerIsSet()) resolveBound();
+else {
+  const pairing = createPairing();
+  binding = {
+    pairing,
+    onBound: async (id) => {
+      setOwnerId(id);
+      try {
+        await saveOwner(DATA_DIR, id);
+      } catch (error) {
+        // Bound until a restart; then the owner is asked for a code again.
+        console.error("data/owner.json not saved:", error);
+      }
+      resolveBound();
+    },
+    onNewCode: (code) => announce(code),
+  };
+}
+function announce(code: string) {
+  console.log(`Open your bot and send: /start ${code}`);
+  link?.send({ type: "pairing", code });
+}
+const bot = createBot(config.botToken, missing, server?.apiRoot, binding);
 reportAiTo(bot.api);
 // The local server goes only after the bot has stopped: stopping confirms the last update through it.
 let stopped = false;
@@ -78,11 +110,14 @@ if (link) {
   link.onMessage((m) => void app.handle(m)); // handle logs its own failures
   await app.start();
 }
+if (binding) announce(binding.pairing.code);
 if (!stopped)
   await bot.start({
     onStart: (me) => {
       console.log(`@${me.username} started`);
-      // The library group follows the disk: now, and on every change of a book, summary or song.
-      stopWatching = startLibrarySync(bot.api);
+      // The library group follows the disk: now, and on every change of a book, summary or song. It needs the owner.
+      void bound.then(() => {
+        if (!stopped) stopWatching = startLibrarySync(bot.api);
+      });
     },
   });

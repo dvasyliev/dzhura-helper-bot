@@ -67,7 +67,7 @@ You need a Mac with Apple Silicon and about 6 GB for models.
 brew bundle     # Node 24, uv, pandoc, ffmpeg, Claude Code (see Brewfile)
 npm run setup   # Node packages, the core Python libraries, and the env file from .env.example
 uv sync --extra audiobook   # a feature's Python libraries; add --extra karaoke, summary, translate, pdf as you need
-# fill in TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID in .env
+# fill in TELEGRAM_BOT_TOKEN in .env (and TELEGRAM_OWNER_ID, or send /start <code> to the bot); both optional with the Mac app
 npm start
 ```
 

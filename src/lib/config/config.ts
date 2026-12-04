@@ -1,13 +1,19 @@
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value)
-    throw new Error(`Missing environment variable ${name} (see .env.example)`);
-  return value;
+/** The settings file wins; the Mac app passes its own token as DZHURA_BOT_TOKEN. */
+function botToken(): string {
+  const token = process.env.TELEGRAM_BOT_TOKEN || process.env.DZHURA_BOT_TOKEN;
+  if (!token)
+    throw new Error(
+      "Missing the bot token: set TELEGRAM_BOT_TOKEN (see .env.example) or add the bot in the Mac app (DZHURA_BOT_TOKEN)",
+    );
+  return token;
 }
 
 export const config = {
-  botToken: required("TELEGRAM_BOT_TOKEN"),
-  ownerId: Number(required("TELEGRAM_OWNER_ID")),
+  botToken: botToken(),
+  /** Unset: the owner is the one who sends the pairing code (see src/lib/telegram/bind-owner.ts). */
+  ownerId: process.env.TELEGRAM_OWNER_ID
+    ? Number(process.env.TELEGRAM_OWNER_ID)
+    : undefined,
   /** my.telegram.org app credentials for the local Bot API server (`npm start -- --local`). */
   telegramApiId: process.env.TELEGRAM_API_ID,
   telegramApiHash: process.env.TELEGRAM_API_HASH,

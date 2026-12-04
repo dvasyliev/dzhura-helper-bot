@@ -66,13 +66,15 @@ uv sync --extra audiobook   # every extra you want, in this one command
 ### 3. Telegram bot
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, enter a name (for example `Dzhura`) and a username in Latin letters ending in `bot`. BotFather sends a token like `1234567890:AA...`. The username can't be changed later; name, description and picture can (`/setname`, `/setdescription`, `/setuserpic`).
-2. Open [@userinfobot](https://t.me/userinfobot) and send it anything. It replies `Id: 123456789`. The bot answers only this ID.
-3. Put both into `.env` (the bot won't start without them):
+2. Open [@userinfobot](https://t.me/userinfobot) and send it anything. It replies `Id: 123456789`. The bot answers only this ID. You can skip this step: leave the owner empty and the bot makes a one-time code instead (see below).
+3. With [the Mac app](#the-mac-app) you need no `.env` for this: the app keeps the token and shows the code. Without the app, put them into `.env` (the bot won't start without the token):
 
 ```env
 TELEGRAM_BOT_TOKEN=1234567890:AA...
 TELEGRAM_OWNER_ID=123456789
 ```
+
+Without `TELEGRAM_OWNER_ID` (and no owner saved before), the bot prints `Open your bot and send: /start <code>` when it starts. Send exactly that to your bot in a private chat: the one who sends it becomes the owner, saved in `data/owner.json`, and the bot never asks again. Anyone else gets no answer; after 5 wrong tries the code is replaced and printed again. A `TELEGRAM_BOT_TOKEN` in `.env` wins over the app's token.
 
 ### 4. Run and check
 
@@ -123,7 +125,7 @@ The buttons come from [voices.json](src/lib/tts/voices.json), grouped by languag
 ### Full `.env`
 
 ```env
-# Telegram (required)
+# Telegram (optional with the Mac app)
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_OWNER_ID=
 # Only for `npm start -- --local`, files over 20 MB (my.telegram.org → API development tools)
