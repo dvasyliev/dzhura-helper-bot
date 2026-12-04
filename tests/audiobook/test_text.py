@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import tempfile
@@ -149,3 +150,69 @@ def test_prepare_text_without_index_still_works(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setattr(prepare, "_index", None)
     text, _, _ = prepared(tmp_path, "Його книжка була тут.")
     assert text.startswith("Його́ кни́жка")
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def record(folder: Path, name: str, version: int | None, text: str) -> None:
+    entry: dict[str, object] = {"unsure": [], "homographs": [], "sha": sha(text)}
+    if version is not None:
+        entry["version"] = version
+    (folder / "unsure.json").write_text(json.dumps({name: entry}), encoding="utf-8")
+
+
+@pytest.fixture
+def new_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prepare, "prepare_text", lambda text, dictionary: ("NEW", [], []))
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_writes_a_missing_file_and_records_version(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "NEW"
+    entry = json.loads((tmp_path / "unsure.json").read_text(encoding="utf-8"))["001 A.txt"]
+    assert entry["version"] == prepare.PREP_VERSION
+    assert entry["sha"] == sha("NEW")
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_leaves_a_current_file(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    record(tmp_path, "001 A.txt", prepare.PREP_VERSION, "OLD")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "OLD"
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_refreshes_an_older_unedited_file(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    record(tmp_path, "001 A.txt", prepare.PREP_VERSION - 1, "OLD")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "NEW"
+    assert (tmp_path / "001 A.txt.old").read_text(encoding="utf-8") == "OLD"
+    entry = json.loads((tmp_path / "unsure.json").read_text(encoding="utf-8"))["001 A.txt"]
+    assert entry["version"] == prepare.PREP_VERSION
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_leaves_a_hand_edited_file(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("EDITED", encoding="utf-8")
+    record(tmp_path, "001 A.txt", prepare.PREP_VERSION - 1, "OLD")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "EDITED"
+    assert not (tmp_path / "001 A.txt.old").exists()
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_refreshes_a_file_with_no_record(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "NEW"
+    assert (tmp_path / "001 A.txt.old").read_text(encoding="utf-8") == "OLD"

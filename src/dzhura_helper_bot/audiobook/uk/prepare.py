@@ -2,10 +2,12 @@
 guessed, Wiktionary when it knows a single stress), the book's own stress dictionary on top. Saved to a .txt file, which can be edited by hand before the chapter
 is (re)voiced."""
 
+import hashlib
 import json
 import logging
 import os
 import re
+import shutil
 import sys
 from collections import Counter
 from pathlib import Path
@@ -32,7 +34,8 @@ GLUED_DASH = re.compile(r"(?<=[^\W\d_])[–—](?=[^\W\d_])")
 # accentuk statuses for words whose stress was guessed: picked the usual of several variants,
 # derived from the ending (names), placed by default, or not found at all.
 UNSURE = {"dictionary_default", "suffix", "default_position", "not_found"}
-UNSURE_FILE = "unsure.json"  # in the text folder: chapter name → {"unsure": [...], "homographs": [...]}
+UNSURE_FILE = "unsure.json"  # in the text folder: chapter name → {"unsure", "homographs", "version", "sha"}
+PREP_VERSION = 2  # raise it whenever the prepared text changes: saved texts of an older version are made again
 RULES = os.path.join(os.path.dirname(__file__), "stress_rules.txt")  # for every book
 
 _accentor = None  # loaded on first use, not needed when the text is already saved
@@ -135,20 +138,42 @@ def prepare_text(text: str, dictionary: str) -> tuple[str, list[str], list[str]]
     return apply_dictionary("".join(parts), load_stress(dictionary)), unsure, homographs
 
 
+def sha_of(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def is_stale(path: str, record: dict[str, object] | None) -> bool:
+    """A saved text is made again when it was prepared by an older version (or before versions were
+    recorded) and was not edited by hand since: its content still has the recorded hash."""
+    if record is None or "sha" not in record:
+        return True
+    version = record.get("version")
+    if isinstance(version, int) and version >= PREP_VERSION:
+        return False
+    return sha_of(Path(path).read_text(encoding="utf-8")) == record["sha"]
+
+
 def prepare_file(text: str, path: str, dictionary: str) -> str:
-    """Writes the prepared text to `path` unless it is already there; returns `path`.
-    Written under a temporary name first, so a file with the final name is always complete.
-    Its unsure words go to unsure.json next to it (one process prepares texts, so no races)."""
-    if not os.path.exists(path):
-        prepared, unsure, homographs = prepare_text(text, dictionary)
-        unsure_path = os.path.join(os.path.dirname(path), UNSURE_FILE)
-        words = json.loads(Path(unsure_path).read_text(encoding="utf-8")) if os.path.exists(unsure_path) else {}
-        words[os.path.basename(path)] = {"unsure": unsure, "homographs": homographs}
-        with open(unsure_path, "w", encoding="utf-8") as f:
-            json.dump(words, f, ensure_ascii=False, indent=1)
-        with open(f"{path}.part", "w", encoding="utf-8") as f:
-            f.write(prepared)
-        os.replace(f"{path}.part", path)
+    """Writes the prepared text to `path` unless it is already there and current; returns `path`.
+    A saved text from an older PREP_VERSION that was not edited by hand is made again; the previous
+    one stays as `<path>.old`. Written under a temporary name first, so a file with the final name
+    is always complete. Its unsure words go to unsure.json next to it (one process prepares texts,
+    so no races)."""
+    unsure_path = os.path.join(os.path.dirname(path), UNSURE_FILE)
+    words = json.loads(Path(unsure_path).read_text(encoding="utf-8")) if os.path.exists(unsure_path) else {}
+    name = os.path.basename(path)
+    exists = os.path.exists(path)
+    if exists and not is_stale(path, words.get(name)):
+        return path
+    prepared, unsure, homographs = prepare_text(text, dictionary)
+    if exists:
+        shutil.copyfile(path, f"{path}.old")
+    words[name] = {"unsure": unsure, "homographs": homographs, "version": PREP_VERSION, "sha": sha_of(prepared)}
+    with open(unsure_path, "w", encoding="utf-8") as f:
+        json.dump(words, f, ensure_ascii=False, indent=1)
+    with open(f"{path}.part", "w", encoding="utf-8") as f:
+        f.write(prepared)
+    os.replace(f"{path}.part", path)
     return path
 
 
