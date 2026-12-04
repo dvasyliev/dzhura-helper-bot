@@ -167,7 +167,8 @@ function silenceWarning(
     const spots = list.map(([, start, length]) => {
       const total = Math.round(start);
       const seconds = String(total % 60).padStart(2, "0");
-      const long = length < 10 ? length.toFixed(1) : Math.round(length);
+      const tenths = Math.round(length * 10) / 10;
+      const long = tenths < 10 ? tenths.toFixed(1) : Math.round(tenths);
       return `${Math.floor(total / 60)}:${seconds} (${long} s)`;
     });
     return `«${escape(name)}»: ${spots.join(", ")}`;

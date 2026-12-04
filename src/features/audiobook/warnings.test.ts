@@ -62,6 +62,25 @@ describe("voiceBook warnings", () => {
     ]);
   });
 
+  it("rounds a silence's length first, then picks its decimals: 9.96 s is «10 s», 4.24 s is «4.2 s»", async () => {
+    const api = fakeApi();
+    vi.mocked(syncBook).mockResolvedValue(synced);
+    events([
+      {
+        chapter: 0,
+        files: ["/a/001 One.mp3"],
+        silences: [
+          [0, 60, 9.96],
+          [0, 120, 4.24],
+        ],
+      },
+    ]);
+    await voiceBook(api as unknown as Api, 5, book, voice, todo, "new");
+    expect(messagesWith(api, "silence")[0]![1]).toContain(
+      "1:00 (10 s), 2:00 (4.2 s)",
+    );
+  });
+
   it("warns about a sampled line the sound differs on, quotes clipped to 120 characters", async () => {
     const api = fakeApi();
     vi.mocked(syncBook).mockResolvedValue(synced);
