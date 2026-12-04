@@ -2,13 +2,9 @@ import type { Composer, Context } from "grammy";
 import type { Input } from "../input/input.ts";
 import type { Tool } from "../tools/tools.ts";
 
-/** One thing the bot can do; it shows up as a button in the /start menu. */
+/** One thing the bot can do; the /start menu groups features into its items. */
 export type Feature = {
-  id: string;
-  title: string;
-  /** What to send to use it, as HTML; shown when its menu button is pressed. Omit for features not built yet. */
-  hint?: string;
-  /** Replaces `hint` when the reply needs more than text, e.g. buttons. */
+  /** Sent after the menu item's hint when the reply needs more than text, e.g. buttons. */
   open?: (ctx: Context) => Promise<unknown>;
   /** Programs it runs that may not be installed; the menu marks the feature and says how to install them. */
   needs?: Tool[];

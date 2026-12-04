@@ -41,8 +41,6 @@ import {
 } from "./pipeline/pipeline.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
-const MENU = `🌐 ${bold("Translate a book")}\nSend an EPUB or PDF book in English or Russian, then press «🌐 Translate to Ukrainian».`;
-
 /** Title of the book being translated; only one translation runs at a time. */
 let running: string | undefined;
 
@@ -69,8 +67,6 @@ composer.callbackQuery(/^continue:([0-9a-f]+)$/, async (ctx) =>
 );
 
 export const translate: Feature = {
-  id: "translate",
-  title: "🌐 Translate a book",
   needs: ["claude", "pandoc"],
   open: openMenu,
   composer,
@@ -244,16 +240,16 @@ export function reportText(
   return `${text}${hint}${spent ? `\n\n${spent}` : ""}`;
 }
 
-/** The menu button: what to send, and the translations not finished yet. */
+/** The Books menu button: the translations not finished yet. */
 async function openMenu(ctx: Context) {
   const listed = await unfinishedTranslations();
-  if (!listed.length) return ctx.reply(MENU, HTML);
+  if (!listed.length) return;
   const keyboard = InlineKeyboard.from(
     listed.map((folder) => [
       InlineKeyboard.text(folder, `continue:${folderKey(folder)}`),
     ]),
   );
-  await ctx.reply(`${MENU}\n\nNot finished:`, {
+  await ctx.reply("Not finished translations:", {
     ...HTML,
     reply_markup: keyboard,
   });

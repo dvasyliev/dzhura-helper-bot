@@ -1,20 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { label, menuCommands } from "./commands.ts";
-import { FEATURES } from "./features/index.ts";
+import { FEATURES, MENU } from "./features/index.ts";
 
 describe("menuCommands", () => {
-  const commands = menuCommands(FEATURES, new Set());
+  const commands = menuCommands(FEATURES);
 
-  it("lists the menu, every feature and their extra commands", () => {
+  it("lists the menu, the extra commands and no per-feature entry", () => {
     expect(commands.map((c) => c.command)).toEqual([
       "menu",
-      "audiobook",
       "regen",
-      "translate",
-      "epub",
-      "karaoke",
-      "summary",
-      "audio_summary",
       "publish",
       "queue",
     ]);
@@ -29,14 +23,22 @@ describe("menuCommands", () => {
   );
 });
 
-describe("label", () => {
-  const karaoke = FEATURES.find((f) => f.id === "karaoke")!;
+describe("MENU", () => {
+  it("has three items", () => {
+    expect(MENU.map((m) => m.title)).toEqual([
+      "📚 Books",
+      "🎤 Karaoke",
+      "📝 Summary",
+    ]);
+  });
+});
 
-  it("marks a feature whose program is missing", () => {
-    expect(label(karaoke, new Set(["libass"]))).toBe("🎤 Generate karaoke ⚠️");
+describe("label", () => {
+  it("marks an item whose program is missing", () => {
+    expect(label(MENU[2]!, new Set(["ffmpeg"]))).toBe("📝 Summary ⚠️");
   });
 
-  it("leaves a feature alone when only programs it does not need are missing", () => {
-    expect(label(karaoke, new Set(["pandoc"]))).toBe("🎤 Generate karaoke");
+  it("leaves an item alone when only programs it does not need are missing", () => {
+    expect(label(MENU[1]!, new Set(["pandoc"]))).toBe("🎤 Karaoke");
   });
 });

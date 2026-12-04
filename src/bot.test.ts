@@ -30,14 +30,20 @@ vi.mock("grammy", async (importOriginal) => {
   return { ...grammy, Bot: FakeBot };
 });
 
-// A link that two features can use gets a card.
+// A link gets a card; other text is left to the handlers.
 vi.mock("./card.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./card.ts")>()),
-  routeText: async () => ({
-    kind: "card",
-    text: "card",
-    keyboard: new (await import("grammy")).InlineKeyboard().text("A", "a"),
-  }),
+  routeText: async (text: string) =>
+    text.includes("youtu")
+      ? {
+          kind: "card",
+          text: "card",
+          keyboard: new (await import("grammy")).InlineKeyboard().text(
+            "A",
+            "a",
+          ),
+        }
+      : undefined,
 }));
 
 const { createBot } = await import("./bot.ts");
@@ -63,5 +69,58 @@ describe("a card", () => {
       chat_id: 7,
       allow_sending_without_reply: true,
     });
+  });
+});
+
+function update(id: number, extra: Record<string, unknown>) {
+  return {
+    update_id: id,
+    ...extra,
+  } as never;
+}
+
+describe("the menu", () => {
+  it("answers a menu button with its hint, and never says «not ready»", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const bot = createBot("1:test", new Set());
+    await bot.handleUpdate(
+      update(2, {
+        callback_query: {
+          id: "c",
+          chat_instance: "x",
+          from: { id: 7, is_bot: false, first_name: "O" },
+          data: "menu:books",
+          message: {
+            message_id: 5,
+            date: 0,
+            chat: { id: 7, type: "private", first_name: "O" },
+          },
+        },
+      }),
+    );
+    const texts = sent.map((s) => String(s.payload["text"]));
+    expect(texts.some((t) => t.includes("EPUB or PDF"))).toBe(true);
+    expect(texts.join("\n")).not.toContain("isn't ready yet");
+  });
+
+  it("no longer has a command per feature", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const bot = createBot("1:test", new Set());
+    await bot.handleUpdate(
+      update(3, {
+        message: {
+          message_id: 6,
+          date: 0,
+          chat: { id: 7, type: "private", first_name: "O" },
+          from: { id: 7, is_bot: false, first_name: "O" },
+          text: "/audiobook",
+          entities: [{ type: "bot_command", offset: 0, length: 10 }],
+        },
+      }),
+    );
+    const reply = sent.find((s) => s.method === "sendMessage");
+    expect(String(reply?.payload["text"])).toContain("I don't know what to do");
   });
 });

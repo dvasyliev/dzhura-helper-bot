@@ -1,31 +1,22 @@
 import type { BotCommand } from "grammy/types";
 import { PUBLISH_COMMAND } from "./features/library/index.ts";
 import { QUEUE_COMMAND } from "./features/queue/index.ts";
+import type { MenuItem } from "./features/index.ts";
 import type { Feature } from "./lib/feature/types.ts";
 import { missingFor, type Tool } from "./lib/tools/tools.ts";
 
-/** A feature's name in the menu; one not built yet is marked «soon», one missing a program it runs with ⚠️. */
-export function label(feature: Feature, missing: ReadonlySet<Tool>): string {
-  if (!feature.composer) return `${feature.title} (soon)`;
-  return missingFor(feature.needs, missing).length
-    ? `${feature.title} ⚠️`
-    : feature.title;
+/** An item's name in the menu; one whose features need a program that is missing gets ⚠️. */
+export function label(item: MenuItem, missing: ReadonlySet<Tool>): string {
+  return item.features.some((f) => missingFor(f.needs, missing).length)
+    ? `${item.title} ⚠️`
+    : item.title;
 }
 
-/**
- * The «Menu» list next to the input field: one short line with an emoji each. What to send comes as the reply to the
- * command itself.
- */
-export function menuCommands(
-  features: Feature[],
-  missing: ReadonlySet<Tool>,
-): BotCommand[] {
+/** The «Menu» list next to the input field: /menu and the extra commands, one short line with an emoji each. */
+export function menuCommands(features: Feature[]): BotCommand[] {
   return [
     { command: "menu", description: "📋 Menu" },
-    ...features.flatMap((f) => [
-      { command: f.id, description: label(f, missing) },
-      ...(f.commands ?? []),
-    ]),
+    ...features.flatMap((f) => f.commands ?? []),
     PUBLISH_COMMAND,
     QUEUE_COMMAND,
   ];

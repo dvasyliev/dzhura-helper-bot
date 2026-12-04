@@ -68,9 +68,6 @@ composer.on("message", async (ctx, next) => {
 });
 
 export const audioSummary: Feature = {
-  id: "audio_summary",
-  title: "🎙 Audio summary",
   needs: ["claude", "ffmpeg"],
-  hint: `🎙 ${bold("Audio summary")}\nSend a voice message, an audio or a video (up to 20 MB) and I'll title and describe it in Ukrainian; a summary and its audio are a button away.`,
   composer,
 };

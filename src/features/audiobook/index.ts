@@ -143,8 +143,6 @@ composer.callbackQuery(/^book:(.+)$/, (ctx) =>
 );
 
 export const audiobook: Feature = {
-  id: "audiobook",
-  title: "🎧 Create an audiobook",
   open: openMenu,
   commands: [
     {
@@ -257,12 +255,11 @@ async function start(
   }
 }
 
-/** The menu button: what to send, and the most recently touched books that are not voiced to the end. */
+/** The Books menu button: the most recently touched books that are not voiced to the end. */
 async function openMenu(ctx: Context) {
-  const text = `🎧 ${bold("Create an audiobook")}\nSend an EPUB or PDF book in Ukrainian or English and I'll voice it chapter by chapter. Or type the title or author of a book you sent before.`;
   const books = await unfinished();
   found = books.map((b) => b.folder);
-  if (!books.length) return ctx.reply(text, HTML);
+  if (!books.length) return;
   const keyboard = InlineKeyboard.from(
     books.map((b, i) => [
       InlineKeyboard.text(
@@ -271,7 +268,7 @@ async function openMenu(ctx: Context) {
       ),
     ]),
   );
-  await ctx.reply(`${text}\n\nNot finished:`, {
+  await ctx.reply("Not finished audiobooks:", {
     ...HTML,
     reply_markup: keyboard,
   });

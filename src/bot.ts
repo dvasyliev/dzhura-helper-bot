@@ -3,11 +3,10 @@ import { Bot, InlineKeyboard, InputFile, type Context } from "grammy";
 import { cardFor, routeText, type Card } from "./card.ts";
 import { ownerId } from "./lib/telegram/owner.ts";
 import { originOf, replyToOrigin, withOrigin } from "./lib/telegram/origin.ts";
-import { FEATURES } from "./features/index.ts";
+import { FEATURES, MENU, type MenuItem } from "./features/index.ts";
 import { label, menuCommands } from "./commands.ts";
 import { library, privateOnly } from "./features/library/index.ts";
 import { queue } from "./features/queue/index.ts";
-import type { Feature } from "./lib/feature/types.ts";
 import { bold, code, escape, HTML } from "./lib/text/format.ts";
 import { receiveBook, type Input } from "./lib/input/input.ts";
 import { bookSearch } from "./lib/input/search.ts";
@@ -36,7 +35,7 @@ export function createBot(
 
   // The «Menu» button next to the input field lists these commands.
   void bot.api
-    .setMyCommands(menuCommands(FEATURES, missing))
+    .setMyCommands(menuCommands(FEATURES))
     .catch((error) => console.error("setMyCommands failed:", error));
 
   bot.command(["start", "menu"], (ctx) =>
@@ -45,15 +44,11 @@ export function createBot(
       reply_markup: menu(missing),
     }),
   );
-  for (const feature of FEATURES)
-    bot.command(feature.id, (ctx) => open(ctx, feature, missing));
 
   bot.callbackQuery(/^menu:(.+)$/, async (ctx) => {
-    const feature = FEATURES.find((f) => f.id === ctx.match[1]);
-    if (!feature?.composer)
-      return ctx.answerCallbackQuery({ text: NOT_READY, show_alert: true });
+    const item = MENU.find((m) => m.id === ctx.match[1]);
     await ctx.answerCallbackQuery();
-    await open(ctx, feature, missing);
+    if (item) await open(ctx, item, missing);
   });
 
   // A sent book, or a link some feature can use, gets one card with every feature's actions, before the features see the message.
@@ -82,8 +77,6 @@ export function createBot(
   bot.catch((err) => console.error(err.error));
   return bot;
 }
-
-const NOT_READY = "This feature isn't ready yet.";
 
 /** Replies to a sent book with the features' actions: a card, one feature's question, or the menu. */
 async function show(ctx: Context, input: Input, missing: ReadonlySet<Tool>) {
@@ -116,33 +109,26 @@ async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
   );
 }
 
-async function open(
-  ctx: Context,
-  feature: Feature,
-  missing: ReadonlySet<Tool>,
-) {
-  const tools = missingFor(feature.needs, missing);
-  if (feature.composer && tools.length)
+async function open(ctx: Context, item: MenuItem, missing: ReadonlySet<Tool>) {
+  const tools = item.features.flatMap((f) => missingFor(f.needs, missing));
+  if (tools.length)
     await ctx.reply(
       [
         `⚠️ ${bold("Not installed on the Mac")}, so this may fail:`,
-        ...tools.map((t) => `• ${t.tool}: ${code(escape(t.install))}`),
+        ...[...new Set(tools)].map(
+          (t) => `• ${t.tool}: ${code(escape(t.install))}`,
+        ),
         "Install, then restart the bot.",
       ].join("\n"),
       HTML,
     );
-  if (feature.composer && feature.open) return feature.open(ctx);
-  return ctx.reply(
-    feature.composer
-      ? (feature.hint ?? bold(escape(feature.title)))
-      : `⚠️ ${bold(NOT_READY)}`,
-    HTML,
-  );
+  await ctx.reply(item.hint, HTML);
+  await item.open?.(ctx);
 }
 
 function menu(missing: ReadonlySet<Tool>): InlineKeyboard {
   const keyboard = new InlineKeyboard();
-  for (const feature of FEATURES)
-    keyboard.text(label(feature, missing), `menu:${feature.id}`).row();
+  for (const item of MENU)
+    keyboard.text(label(item, missing), `menu:${item.id}`).row();
   return keyboard;
 }
