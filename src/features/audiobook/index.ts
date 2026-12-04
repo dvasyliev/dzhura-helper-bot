@@ -23,9 +23,12 @@ import { card, voicingBooks } from "./card.ts";
 import { extra, languageOf } from "./extra.ts";
 import {
   estimate,
+  clearPicking,
+  currentNow,
   offer,
-  picking,
+  pickedBook,
   remaining,
+  rememberCurrent,
   SEND_AGAIN,
   voicedSoFar,
 } from "./offer.ts";
@@ -38,14 +41,10 @@ import {
   voicesFor,
   type Voice,
 } from "../../lib/tts/voice.ts";
+import { getPending, setPending } from "../../lib/state/pending.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const ONLY_LANGUAGES = `⚠️ ${bold("I voice only Ukrainian and English books")}`;
-
-/** The book being voiced or voiced last, for /regen. */
-let current: { book: ShelfBook; voice: Voice } | undefined;
-/** Book folders offered by the menu; buttons refer to them by index. */
-let found: string[] = [];
 
 /** The highest track number, skipped tracks included: typed numbers are track numbers. */
 const lastNumber = (book: Book) => chapters(book, true).length;
@@ -62,14 +61,14 @@ composer.use(card);
 
 // Voice chosen: the whole rest of the book is voiced.
 composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
-  const book = picking.pending;
+  const book = await pickedBook();
   const voice = VOICES.find((v) => v.id === ctx.match[1]);
   if (!book || !voice) return ctx.answerCallbackQuery("Send the book again.");
   const todo = await remaining(book, voice);
   if (todo.length) return start(ctx, book, voice, todo);
   await ctx.answerCallbackQuery();
   await clearButtons(ctx);
-  current = { book, voice };
+  rememberCurrent(book, voice);
   await ctx.reply(
     `✅ ${bold(`«${escape(book.title)}» is already voiced by «${voiceLabel(voice.name)}»`)}\nTo re-voice a chapter: /regen 5`,
     HTML,
@@ -77,6 +76,7 @@ composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
 });
 
 composer.command("regen", async (ctx) => {
+  const current = await currentNow();
   if (!current)
     return ctx.reply(
       `🎧 ${bold("Re-voice chapters")}\nRe-voices chapters of the book being voiced. First send a book and pick a voice, then /regen with chapter numbers: /regen 5 or /regen 5-7.`,
@@ -131,7 +131,7 @@ composer.command("regen", async (ctx) => {
 
 // A book from the «Not finished» list of the menu.
 composer.callbackQuery(/^book:(.+)$/, (ctx) =>
-  pressedBook(ctx, found[Number(ctx.match[1])], (book) => {
+  pressedBook(ctx, getPending("found")?.[Number(ctx.match[1])], (book) => {
     const language = languageOf(book);
     if (language !== "uk" && language !== "en")
       return ctx.reply(ONLY_LANGUAGES, {
@@ -201,7 +201,7 @@ async function start(
       : `«${escape(todo[0].name)}»`;
   const voiceNow = async () => {
     // Set when the job starts, not when it is queued: /regen re-voices the book being voiced.
-    current = { book, voice };
+    rememberCurrent(book, voice);
     // From the job, so it comes before the status message voiceBook sends.
     await notify(
       ctx.api,
@@ -242,7 +242,7 @@ async function start(
     stopped,
     release,
   );
-  picking.pending = undefined;
+  clearPicking();
   if (ctx.callbackQuery) {
     await ctx.answerCallbackQuery();
     // The voice buttons turn into one ⏳; the card's «⏳» handler answers a press.
@@ -258,7 +258,10 @@ async function start(
 /** The Books menu button: the most recently touched books that are not voiced to the end. */
 async function openMenu(ctx: Context) {
   const books = await unfinished();
-  found = books.map((b) => b.folder);
+  setPending(
+    "found",
+    books.map((b) => b.folder),
+  );
   if (!books.length) return;
   const keyboard = InlineKeyboard.from(
     books.map((b, i) => [

@@ -1,13 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { folderKey } from "../../lib/book/folder-key.ts";
 import { withOrigin } from "../../lib/telegram/origin.ts";
 import { pressButton } from "../../lib/telegram/press.testing.ts";
 import { VOICES } from "../../lib/tts/voice.ts";
+import { api } from "./api.testing.ts";
 import { audiobook } from "./index.ts";
 import { voiceBook } from "./deliver.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
 import { isVoiced } from "../../lib/tts/voice.ts";
-import { picking, remaining } from "./offer.ts";
+import { remaining } from "./offer.ts";
+import { resetPendingForTests, setPending } from "../../lib/state/pending.ts";
 
 const TAIL_BOOK = {
   title: "Not a real book",
@@ -45,6 +49,12 @@ vi.mock("../../lib/jobs/jobs.ts", () => ({
     job(),
   ),
 }));
+
+beforeEach(() => {
+  resetPendingForTests(
+    join(tmpdir(), `audiobook-${process.pid}-${Date.now()}.json`),
+  );
+});
 
 const input = (language: "en" | "ru" | "uk") => ({
   kind: "book" as const,
@@ -106,12 +116,6 @@ describe("audiobook.actions", () => {
   });
 });
 
-const api = () => ({
-  sendMessage: vi.fn(async () => ({ message_id: 1 })),
-  answerCallbackQuery: vi.fn(async () => true),
-  editMessageReplyMarkup: vi.fn(async () => true),
-});
-
 describe("audiobook questions after a button", () => {
   const book = {
     folder: "Nobody - Not a real book",
@@ -133,7 +137,7 @@ describe("audiobook questions after a button", () => {
   const origin = { chatId: -1001, messageId: 2 };
 
   it("a voice press starts the whole rest of the book, however many chapters", async () => {
-    picking.pending = book;
+    setPending("picking", { folder: book.folder });
     vi.mocked(remaining).mockResolvedValue(todo(12));
     vi.mocked(startJob).mockClear();
     vi.mocked(voiceBook).mockClear();
@@ -150,7 +154,7 @@ describe("audiobook questions after a button", () => {
   });
 
   it("a voice press on a fully voiced book says it is already voiced and starts no job", async () => {
-    picking.pending = book;
+    setPending("picking", { folder: book.folder });
     vi.mocked(remaining).mockResolvedValue([]);
     vi.mocked(startJob).mockClear();
     const bot = api();
@@ -350,10 +354,7 @@ describe("job buttons show ⏳ and never start a second job", () => {
       { index: 0, name: "1", text: "x", title: "1" },
     ]);
     const bot = api();
-    picking.pending = {
-      folder: "Nobody - Not a real book",
-      ...TAIL_BOOK,
-    } as never;
+    setPending("picking", { folder: "Nobody - Not a real book" });
     const data = `voice:${ukVoice.id}`;
     await pressButton(audiobook.composer!, bot, data, under("Voice", data));
     expect(edited(bot)).toEqual([[expect.stringMatching(/^⏳ /)]]);
@@ -366,8 +367,7 @@ describe("job buttons show ⏳ and never start a second job", () => {
     vi.mocked(startJob).mockClear();
     const release = hang();
     const bot = api();
-    const book = { folder: "Nobody - Not a real book", ...TAIL_BOOK } as never;
-    picking.pending = book;
+    setPending("picking", { folder: "Nobody - Not a real book" });
     const press = () =>
       pressButton(audiobook.composer!, bot, `voice:${ukVoice.id}`);
     await Promise.all([press(), press()]);
@@ -399,10 +399,7 @@ describe("job buttons show ⏳ and never start a second job", () => {
     vi.mocked(startJob).mockClear();
     const release = hang();
     const bot = api();
-    picking.pending = {
-      folder: "Nobody - Not a real book",
-      ...TAIL_BOOK,
-    } as never;
+    setPending("picking", { folder: "Nobody - Not a real book" });
     await pressButton(audiobook.composer!, bot, `voice:${ukVoice.id}`);
     const sent = questions(bot);
     await pressButton(audiobook.composer!, bot, `voice-book:${key}`);
@@ -410,10 +407,7 @@ describe("job buttons show ⏳ and never start a second job", () => {
     expect(questions(bot)).toBe(sent);
     expect(toasts(bot).filter((t) => t === "Already voicing")).toHaveLength(2);
     // a second voice choice for the same book starts no second job
-    picking.pending = {
-      folder: "Nobody - Not a real book",
-      ...TAIL_BOOK,
-    } as never;
+    setPending("picking", { folder: "Nobody - Not a real book" });
     await pressButton(audiobook.composer!, bot, `voice:${ukVoice.id}`);
     expect(startJob).toHaveBeenCalledTimes(1);
     release();

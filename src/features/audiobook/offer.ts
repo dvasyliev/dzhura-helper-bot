@@ -1,9 +1,11 @@
 import { InlineKeyboard, type Context } from "grammy";
 import { bold, escape, HTML, quote } from "../../lib/text/format.ts";
 import { bookName, bookPaths } from "../../lib/shelf/names.ts";
-import type { ShelfBook } from "../../lib/shelf/shelf.ts";
+import { tryLoadBook, type ShelfBook } from "../../lib/shelf/shelf.ts";
+import { getPending, setPending } from "../../lib/state/pending.ts";
 import type { Language } from "../../lib/book/language.ts";
 import {
+  VOICES,
   isVoiced,
   voiceLabel,
   voicesFor,
@@ -15,11 +17,29 @@ import { forecast } from "./text.ts";
 
 export const SEND_AGAIN = `⚠️ ${bold("This book is no longer here")}\nSend it again.`;
 
-/** The book waiting for a voice; the composer reads and sets it. */
-export const picking: {
-  /** The last book sent, waiting for the voice to be chosen. */
-  pending?: ShelfBook;
-} = {};
+/** The last book sent, waiting for its voice; kept across restarts. Undefined when none or its folder is gone. */
+export async function pickedBook(): Promise<ShelfBook | undefined> {
+  const saved = getPending("picking");
+  return saved && (await tryLoadBook(saved.folder));
+}
+
+/** The book being voiced or voiced last with its voice, for /regen; kept across restarts. */
+export async function currentNow(): Promise<
+  { book: ShelfBook; voice: Voice } | undefined
+> {
+  const saved = getPending("current");
+  const voice = VOICES.find((v) => v.id === saved?.voice);
+  const book = saved && (await tryLoadBook(saved.folder));
+  return book && voice ? { book, voice } : undefined;
+}
+
+export function rememberCurrent(book: ShelfBook, voice: Voice) {
+  setPending("current", { folder: book.folder, voice: voice.id });
+}
+
+export function clearPicking() {
+  setPending("picking", undefined);
+}
 
 export async function remaining(
   book: ShelfBook,
@@ -33,7 +53,7 @@ export async function remaining(
 
 /** What is already voiced, the forecast and the buttons with the voices of the book's language; an English book can also be translated. */
 export async function offer(ctx: Context, book: ShelfBook, language: Language) {
-  picking.pending = book;
+  setPending("picking", { folder: book.folder });
   const all = chapters(book);
   const voices = voicesFor(language);
   const resume = (
