@@ -44,22 +44,22 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "@swc/core": "^1.16.22",
-    "@types/node": "^26.6.7",
+    "@types/node": "^26.6.11",
     "dependency-cruiser": "^18.9.0",
     "jscpd": "^5.4.3",
-    "knip": "^6.48.0",
-    "lint-staged": "^17.6.2",
-    "msw": "^2.15.0",
-    "oxlint": "^1.95.0",
+    "knip": "^6.49.0",
+    "lint-staged": "^17.6.3",
+    "msw": "^3.0.8",
+    "oxlint": "^1.96.0",
     "prettier": "^3.10.1",
     "secretlint": "^14.1.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "workspaces": [
     "desktop"
