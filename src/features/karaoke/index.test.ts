@@ -7,6 +7,7 @@ import { enableYoutube, karaoke, youtubeOff } from "./index.ts";
 import { runKaraoke } from "./pipeline.ts";
 import { videoInfo } from "../../lib/video/info.ts";
 import { startJob } from "../../lib/jobs/jobs.ts";
+import { fakeApi, sendOwnerText } from "./index.testing.ts";
 import { withOrigin } from "../../lib/telegram/origin.ts";
 
 vi.mock(
@@ -111,19 +112,6 @@ describe("karaoke.actions", () => {
     ).toBeUndefined();
   });
 });
-
-function fakeApi() {
-  return {
-    sendMessage: vi.fn(async (_chatId: number, _text: string) => ({
-      message_id: 1,
-    })),
-    sendChatAction: vi.fn(async () => true),
-    deleteMessage: vi.fn(async () => true),
-    editMessageText: vi.fn(async () => true),
-    answerCallbackQuery: vi.fn(async () => true),
-    editMessageReplyMarkup: vi.fn(async () => true),
-  };
-}
 
 /** The owner presses a «Make it» button in the library group. */
 async function pressMake(api: ReturnType<typeof fakeApi>, data: string) {
@@ -339,20 +327,8 @@ describe("karaoke done message", () => {
 });
 
 /** The owner sends `text` in the private chat. */
-async function sendText(api: ReturnType<typeof fakeApi>, text: string) {
-  const update = {
-    update_id: 2,
-    message: {
-      message_id: 10,
-      date: 0,
-      chat: { id: 7, type: "private", first_name: "Owner" },
-      from: { id: 7, is_bot: false, first_name: "Owner" },
-      text,
-    },
-  } as unknown as Update;
-  const ctx = new Context(update, api as unknown as Api, {} as Context["me"]);
-  await karaoke.composer!.middleware()(ctx, async () => {});
-}
+const sendText = (api: ReturnType<typeof fakeApi>, text: string) =>
+  sendOwnerText(karaoke.composer!, api, text);
 
 describe("karaoke recognised lyrics", () => {
   it("says no lyrics were found and shows the recognised ones in a collapsed quote", async () => {

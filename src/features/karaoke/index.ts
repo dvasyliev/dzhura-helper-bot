@@ -35,6 +35,7 @@ import {
 } from "./pipeline.ts";
 import { upload, uploading } from "./upload.ts";
 import type { Version } from "../../lib/video/version.ts";
+import { getPending, setPending } from "../../lib/state/pending.ts";
 import { replyToOrigin } from "../../lib/telegram/origin.ts";
 
 const STEPS = {
@@ -94,12 +95,6 @@ async function named(job: KaraokeJob): Promise<Named> {
   };
 }
 
-type Clip = { url: string; id: string };
-/**
- * The last song made from the recognised lyrics, re-run with the lyrics the owner sends. Set when its lyrics are
- * guessed, not when a job starts: a job from the queue may start right after it and must not take its lyrics.
- */
-let awaiting: (Clip & { versions: Version[] }) | undefined;
 /** Parts of a pasted text waiting for the rest. */
 let paste: { parts: string[]; timer: NodeJS.Timeout } | undefined;
 
@@ -107,8 +102,8 @@ const composer = new Composer<Context>();
 
 composer.on("message:text", async (ctx, next) => {
   const text = ctx.message.text;
-  if (!awaiting || !(text.includes("\n") || paste)) return next();
-  const song = awaiting;
+  const song = getPending("awaiting");
+  if (!song || !(text.includes("\n") || paste)) return next();
   if (paste) clearTimeout(paste.timer);
   const parts = [...(paste?.parts ?? []), text];
   paste = {
@@ -340,7 +335,13 @@ async function follow(
     if ("step" in event) {
       await status(event.step);
     } else if ("guessedLyrics" in event) {
-      awaiting = { url: job.url, id: job.id, versions: job.versions };
+      // The last song made from the recognised lyrics, re-run with the lyrics the owner sends. Set when its lyrics are
+      // guessed, not when a job starts: a job from the queue may start right after it and must not take its lyrics.
+      setPending("awaiting", {
+        url: job.url,
+        id: job.id,
+        versions: job.versions,
+      });
       await showGuessed(ctx, chatId, event.guessedLyrics);
     } else if ("error" in event) {
       throw new Error(event.error);

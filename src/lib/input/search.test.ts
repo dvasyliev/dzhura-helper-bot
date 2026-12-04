@@ -1,6 +1,10 @@
 import { Context, type Api } from "grammy";
 import type { Update } from "grammy/types";
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetPendingForTests } from "../state/pending.ts";
 import { bookSearch } from "./search.ts";
 
 const FOLDER = "Josh Waitzkin - The Art of Learning";
@@ -41,27 +45,66 @@ async function send(
   await composer.middleware()(ctx, async () => {});
 }
 
+let file = "";
+beforeEach(() => {
+  file = join(tmpdir(), `search-${process.pid}-${Date.now()}.json`);
+  resetPendingForTests(file);
+});
+
+const titleSearch = {
+  message: { message_id: 1, date: 0, chat, from, text: "art of learning" },
+};
+
+const press = (data: string) => ({
+  callback_query: {
+    id: "q",
+    chat_instance: "c",
+    from,
+    data,
+    message: { message_id: 1, date: 0, chat, text: "" },
+  },
+});
+
 describe("bookSearch", () => {
+  it("keeps the offered books across a restart", async () => {
+    const show = vi.fn();
+    const composer = bookSearch(show);
+    const api = fakeApi();
+    await send(composer, api, titleSearch);
+    expect(JSON.parse(readFileSync(file, "utf8")).found).toEqual([FOLDER]);
+    resetPendingForTests(file);
+    await send(composer, api, press("found:0"));
+    expect(show).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ folder: FOLDER }),
+    );
+    expect(api.sendMessage).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining("Send the book again"),
+      expect.anything(),
+    );
+  });
+
+  it("answers OK to a button whose book is gone", async () => {
+    const show = vi.fn();
+    const api = fakeApi();
+    await send(bookSearch(show), api, press("found:9"));
+    expect(show).not.toHaveBeenCalled();
+    expect(api.sendMessage.mock.calls[0]).toContain(
+      "📕 <b>OK</b>\nWrite the title or author differently, or send the EPUB or PDF.",
+    );
+  });
+
   it("shows a found book with every feature's actions, not only voicing", async () => {
     const show = vi.fn();
     const composer = bookSearch(show);
     const api = fakeApi();
-    await send(composer, api, {
-      message: { message_id: 1, date: 0, chat, from, text: "art of learning" },
-    });
+    await send(composer, api, titleSearch);
     expect(api.sendMessage.mock.calls[0]).toContain(
       `❓ <b>«${FOLDER}»: this one?</b>`,
     );
 
-    await send(composer, api, {
-      callback_query: {
-        id: "q",
-        chat_instance: "c",
-        from,
-        data: "found:0",
-        message: { message_id: 1, date: 0, chat, text: "" },
-      },
-    });
+    await send(composer, api, press("found:0"));
     expect(show).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ kind: "book", book: BOOK, folder: FOLDER }),

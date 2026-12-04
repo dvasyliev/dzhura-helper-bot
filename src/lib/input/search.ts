@@ -4,10 +4,8 @@ import { clearButtons } from "../telegram/buttons.ts";
 import { bold, escape, HTML, problem } from "../text/format.ts";
 import { MAX_FOUND, loadBook, shelf, type ShelfBook } from "../shelf/shelf.ts";
 import { findBooks, shelfLabel } from "../shelf/names.ts";
+import { getPending, setPending } from "../state/pending.ts";
 import { bookInput, type Input } from "./input.ts";
-
-/** Book folders offered by the last search; buttons refer to them by index. */
-let found: string[] = [];
 
 /**
  * A book sent before, found by a word of its author or title, then shown like a sent book: every feature's actions.
@@ -24,7 +22,9 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
       /https?:\/\/|youtu\.?be/.test(text)
     )
       return next();
-    found = findBooks(text, await shelf()).slice(0, MAX_FOUND);
+    // The offered folders are kept in the store: the buttons refer to them by index and outlive a restart.
+    const found = findBooks(text, await shelf()).slice(0, MAX_FOUND);
+    setPending("found", found);
     if (!found.length)
       return ctx.reply(
         `⚠️ ${bold("No such book yet")}\nSend the EPUB or PDF.`,
@@ -55,8 +55,10 @@ export function bookSearch(show: (ctx: Context, input: Input) => unknown) {
   });
 
   composer.callbackQuery(/^found:(.+)$/, (ctx) =>
-    pressedBook(ctx, found[Number(ctx.match[1])], (book, folder) =>
-      show(ctx, bookInput(book, folder)),
+    pressedBook(
+      ctx,
+      getPending("found")?.[Number(ctx.match[1])],
+      (book, folder) => show(ctx, bookInput(book, folder)),
     ),
   );
 
