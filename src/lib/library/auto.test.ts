@@ -83,6 +83,14 @@ describe("startLibrarySync", () => {
     expect(mocks.syncBooks).toHaveBeenCalledTimes(1);
   });
 
+  it("checks at start that the karaoke and summary topics still exist", async () => {
+    stop = startLibrarySync(api, undefined, options);
+    await wait(10);
+    const probe = expect.objectContaining({ probe: true });
+    expect(mocks.syncKaraoke).toHaveBeenCalledWith(api, undefined, probe);
+    expect(mocks.syncSummaries).toHaveBeenCalledWith(api, undefined, probe);
+  });
+
   it("goes on with the next sync when one fails, and logs it", async () => {
     mocks.syncKaraoke.mockRejectedValue(new Error("boom"));
     const log = vi.fn();

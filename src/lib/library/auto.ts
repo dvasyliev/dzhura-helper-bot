@@ -30,9 +30,12 @@ export function startLibrarySync(
       log(`Syncing ${what} failed:`, error);
     });
   };
-  run("the karaoke topic at start", () => syncKaraoke(api, undefined, QUIET));
+  // At start each topic is probed, so one deleted while the bot was off is created again.
+  run("the karaoke topic at start", () =>
+    syncKaraoke(api, undefined, { ...QUIET, probe: true }),
+  );
   run("the summary topics at start", () =>
-    syncSummaries(api, undefined, QUIET),
+    syncSummaries(api, undefined, { ...QUIET, probe: true }),
   );
   run("the book topics at start", () => syncBooks(api));
   const stops = [

@@ -61,6 +61,7 @@ function fakeApi() {
     deleteMessage: vi.fn(() => Promise.resolve(true)),
     pinChatMessage: vi.fn(() => Promise.resolve(true)),
     editForumTopic: vi.fn(() => Promise.resolve(true)),
+    deleteForumTopic: vi.fn(() => Promise.resolve(true)),
   };
 }
 

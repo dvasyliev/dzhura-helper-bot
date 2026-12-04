@@ -308,15 +308,31 @@ export async function syncTopic(
 
   const removed = topic.messages.slice(cut);
   topic.messages = topic.messages.slice(0, cut);
+  let tooOld = false;
   for (const message of removed) {
-    await api.deleteMessage(chatId, message.messageId).catch((error) => {
+    try {
+      await api.deleteMessage(chatId, message.messageId);
+    } catch (error) {
+      if (apiError(error, "message can't be deleted")) {
+        tooOld = true;
+        break;
+      }
+      if (apiError(error, "message to delete not found")) continue; // already gone, as wanted
       console.error(
         `Deleting message ${message.messageId} of chat ${chatId} failed:`,
         error,
       );
-    });
+    }
   }
   await save();
+  if (tooOld) {
+    // A bot deletes its message only in the first 48 hours, but a whole topic at any age: it goes and is posted again.
+    await api.deleteForumTopic(chatId, topic.threadId);
+    lost.push(...topic.messages);
+    topic = await createTopic();
+    cut = 0;
+    total = done + wanted.length;
+  }
 
   const sendOne = async (item: Item): Promise<Posted> => {
     const thread = { message_thread_id: topic.threadId };
