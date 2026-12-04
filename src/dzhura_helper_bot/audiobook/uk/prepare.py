@@ -11,6 +11,7 @@ import shutil
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from accentuk.assets import DEFAULT_CACHE_DIR as ACCENTUK_CACHE
 from accentuk.assets import download_assets
@@ -34,9 +35,7 @@ GLUED_DASH = re.compile(r"(?<=[^\W\d_])[–—](?=[^\W\d_])")
 # accentuk statuses for words whose stress was guessed: picked the usual of several variants,
 # derived from the ending (names), placed by default, or not found at all.
 UNSURE = {"dictionary_default", "suffix", "default_position", "not_found"}
-UNSURE_FILE = (
-    "unsure.json"  # in the text folder: chapter name → {"unsure", "homographs", "leftovers", "version", "sha"}
-)
+UNSURE_FILE = "unsure.json"  # in the text folder: chapter name → {"unsure", "homographs", "version", "sha"}
 PREP_VERSION = 2  # raise it whenever the prepared text changes: saved texts of an older version are made again
 # What the voice reads: Cyrillic letters, the stress mark, apostrophes, whitespace, ordinary punctuation.
 # Anything else (digits, Latin letters, °, №...) is silently dropped by HolosTTS.
@@ -148,7 +147,7 @@ def leftover_symbols(text: str) -> list[str]:
     return list(dict.fromkeys(c for c in text if not READABLE.fullmatch(c)))
 
 
-def read_records(path: str) -> dict[str, object]:
+def read_records(path: str) -> dict[str, Any]:
     """The unsure.json records; a missing, unreadable or malformed file counts as empty."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -191,11 +190,11 @@ def prepare_file(text: str, path: str, dictionary: str) -> str:
     with open(f"{path}.part", "w", encoding="utf-8") as f:
         f.write(prepared)
     os.replace(f"{path}.part", path)
-    # The record goes after the text: a crash in between leaves no current record, so it is redone.
+    # The record goes after the text: after a crash in between, the new text sits next to the old record
+    # (another sha), so it counts as hand-edited and is kept, never old text marked current.
     words[name] = {
         "unsure": unsure,
         "homographs": homographs,
-        "leftovers": leftover_symbols(prepared),
         "version": PREP_VERSION,
         "sha": sha_of(prepared),
     }
@@ -212,7 +211,7 @@ def write_report(text_dir: str, path: str, dictionary: str) -> int:
             f.write(DICTIONARY_HEADER)
     known = load_stress(dictionary)
     unsure_path = os.path.join(text_dir, UNSURE_FILE)
-    records = json.loads(Path(unsure_path).read_text(encoding="utf-8")) if os.path.exists(unsure_path) else {}
+    records = read_records(unsure_path)
     # A list is the format before homographs were collected.
     chapters = [c if isinstance(c, dict) else {"unsure": c} for c in records.values()]
     guessed = Counter(w.lower() for c in chapters for w in c.get("unsure", []) if plain(w) not in known)
@@ -236,7 +235,12 @@ def write_report(text_dir: str, path: str, dictionary: str) -> int:
         # Words read two ways in the book first: one of the ways is likely wrong.
         for words in sorted(variants.values(), key=lambda ws: (len(ws) < 2, -sum(homographs[w] for w in ws))):
             f.write(" · ".join(f"{w} ×{homographs[w]}" for w in words) + "\n")
-        left = {name: c["leftovers"] for name, c in records.items() if isinstance(c, dict) and c.get("leftovers")}
+        # From the texts on disk, so a chapter fixed by hand drops out and old records need no refresh.
+        left = {}
+        for name in records:
+            chapter = Path(text_dir, name)
+            if chapter.is_file() and (symbols := leftover_symbols(chapter.read_text(encoding="utf-8"))):
+                left[name] = symbols
         if left:
             f.write("\n# Symbols the voice skips (digits, Latin letters, signs): fix them in text/<chapter>.txt\n\n")
             for name, symbols in left.items():

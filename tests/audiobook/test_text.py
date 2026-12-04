@@ -255,24 +255,31 @@ def test_prepare_file_writes_the_text_before_the_record(tmp_path: Path, monkeypa
 
 def test_leftover_symbols() -> None:
     assert prepare.leftover_symbols("Це 5 °C і Hello, світ.") == ["5", "°", "C", "H", "e", "l", "o"]
-    assert prepare.leftover_symbols("Глена́рван сказа́в: «Це п’ять — і ʼвсе́»!") == []
+    assert prepare.leftover_symbols("Глена́рван сказа́в: «Це п’ять — і ʼвсе́, м'ята, по-новому»!") == []
 
 
-@pytest.mark.usefixtures("new_text")
-def test_prepare_file_records_leftovers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(prepare, "prepare_text", lambda text, dictionary: ("Це 5 м.", [], []))
-    path = tmp_path / "001 A.txt"
-    prepare.prepare_file("src", str(path), "")
-    entry = json.loads((tmp_path / "unsure.json").read_text(encoding="utf-8"))["001 A.txt"]
-    assert entry["leftovers"] == ["5"]
+def report_for(folder: Path, chapters: dict[str, str]) -> tuple[int, str]:
+    """Report of chapters whose records have no `leftovers` key; texts are written to disk."""
+    entry: dict[str, object] = {"unsure": [], "homographs": []}
+    for name, text in chapters.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    (folder / "unsure.json").write_text(json.dumps({name: entry for name in chapters}), encoding="utf-8")
+    report = folder / "report.txt"
+    count = prepare.write_report(str(folder), str(report), str(folder / "stresses.txt"))
+    return count, report.read_text(encoding="utf-8")
 
 
-def test_write_report_lists_leftovers(tmp_path: Path) -> None:
-    entry = {"unsure": [], "homographs": [], "leftovers": ["5"]}
-    (tmp_path / "unsure.json").write_text(json.dumps({"001 A.txt": entry}), encoding="utf-8")
-    report = tmp_path / "report.txt"
-    count = prepare.write_report(str(tmp_path), str(report), str(tmp_path / "stresses.txt"))
+def test_write_report_lists_leftovers_from_the_text_on_disk(tmp_path: Path) -> None:
+    count, content = report_for(tmp_path, {"001 A.txt": "Це 5 м.", "002 B.txt": "Чисто."})
     assert count == 1
-    content = report.read_text(encoding="utf-8")
     assert "# Symbols the voice skips (digits, Latin letters, signs): fix them in text/<chapter>.txt" in content
     assert "001 A.txt: 5" in content
+    assert "002 B.txt" not in content
+
+
+def test_write_report_drops_a_chapter_fixed_by_hand(tmp_path: Path) -> None:
+    report_for(tmp_path, {"001 A.txt": "Це 5 м."})
+    (tmp_path / "001 A.txt").write_text("Це п’ять м.", encoding="utf-8")
+    count = prepare.write_report(str(tmp_path), str(tmp_path / "report.txt"), str(tmp_path / "stresses.txt"))
+    assert count == 0
+    assert "Symbols the voice skips" not in (tmp_path / "report.txt").read_text(encoding="utf-8")
