@@ -351,5 +351,6 @@ export async function syncKaraoke(
       };
     },
     dirs.state,
+    { quiet: options.quiet },
   );
 }

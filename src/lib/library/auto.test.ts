@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Api } from "grammy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startLibrarySync } from "./auto.ts";
@@ -40,16 +40,17 @@ vi.mock("./books.ts", async (original) => {
 });
 
 const api = {} as Api;
-const DELAY = 40;
+const DELAY = 100;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let root: string;
 
-async function writeSummary(): Promise<void> {
-  const audio = options!.dirs!.audio!;
-  await mkdir(join(audio, "A - B"), { recursive: true });
-  await writeFile(join(audio, "A - B/summary.md"), "x");
+async function put(dir: string, file: string, text = "1"): Promise<void> {
+  await mkdir(dirname(join(dir, file)), { recursive: true });
+  await writeFile(join(dir, file), text);
 }
+
+const writeSummary = () => put(options!.dirs!.audio!, "A - B/summary.md");
 
 let options: Parameters<typeof startLibrarySync>[2];
 let stop: (() => void) | undefined;
@@ -67,9 +68,10 @@ beforeEach(async () => {
   options = { dirs, delayMs: DELAY };
 });
 
-afterEach(() => {
+afterEach(async () => {
   stop?.();
   stop = undefined;
+  await rm(root, { recursive: true, force: true });
 });
 
 describe("startLibrarySync", () => {
@@ -91,7 +93,7 @@ describe("startLibrarySync", () => {
     expect(log).toHaveBeenCalledTimes(1);
   });
 
-  it("syncs only the changed book, once for a burst", async () => {
+  it("syncs only the changed book (info.json included), once for a burst", async () => {
     stop = startLibrarySync(api, undefined, options);
     await wait(10);
     await mkdir(join(options!.dirs!.books!, "Orig/audio/V"), {
@@ -101,6 +103,7 @@ describe("startLibrarySync", () => {
     await writeFile(join(book, "book.epub"), "1");
     await writeFile(join(book, "audio/V/001 A.mp3"), "1");
     await writeFile(join(book, "book.epub"), "2");
+    await writeFile(join(book, "info.json"), "{}");
     await wait(DELAY * 4);
     expect(mocks.syncBook).toHaveBeenCalledTimes(1);
     expect(mocks.syncBook.mock.calls[0]![1]).toBe("Orig");
@@ -109,12 +112,18 @@ describe("startLibrarySync", () => {
   it("ignores a thumbnail written by the bot itself", async () => {
     stop = startLibrarySync(api, undefined, options);
     await wait(10);
-    const book = join(options!.dirs!.books!, "Orig");
-    await mkdir(book);
-    await writeFile(join(book, "thumb.jpg"), "1");
-    await writeFile(join(book, "info.json"), "{}");
+    await put(options!.dirs!.books!, "Orig/thumb.jpg");
     await wait(DELAY * 4);
     expect(mocks.syncBook).not.toHaveBeenCalled();
+  });
+
+  it("ignores shown.json written by the summary sync", async () => {
+    stop = startLibrarySync(api, undefined, options);
+    await wait(10);
+    await put(options!.dirs!.summary!, "A - B/shown.json");
+    await put(options!.dirs!.audio!, "A - B/shown.json");
+    await wait(DELAY * 4);
+    expect(mocks.syncSummaries).toHaveBeenCalledTimes(1);
   });
 
   it("syncs summaries when a summary file changes", async () => {

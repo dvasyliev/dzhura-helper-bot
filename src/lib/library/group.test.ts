@@ -40,6 +40,22 @@ describe("withGroup", () => {
     expect(work).toHaveBeenCalledWith({ chatId: -100, topics: {} });
   });
 
+  it("tells nobody when the work fails and the sync is quiet", async () => {
+    await saveState({ chatId: -100, topics: {} }, file);
+    const api = fakeApi();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await withGroup(
+      api as unknown as Api,
+      () => Promise.reject(new Error("boom")),
+      file,
+      { quiet: true },
+    );
+    expect(result).toBeUndefined();
+    expect(api.sendMessage).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   it("tells the owner once that the group is unavailable", async () => {
     await saveState({ chatId: -100, topics: {} }, file);
     const api = fakeApi();

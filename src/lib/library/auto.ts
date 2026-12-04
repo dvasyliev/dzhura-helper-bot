@@ -7,6 +7,9 @@ import { SUMMARY_SHOWN, syncSummaries } from "./summary.ts";
 import { watchDir } from "./watch.ts";
 import { BOOKS_DIR } from "../shelf/names.ts";
 
+/** Background syncs never message the owner; a failure is logged. */
+const QUIET = { quiet: true };
+
 /** The folders to watch; tests point them at a temp dir. */
 type Options = {
   dirs?: { books?: string; summary?: string; audio?: string; karaoke?: string };
@@ -27,12 +30,17 @@ export function startLibrarySync(
       log(`Syncing ${what} failed:`, error);
     });
   };
-  run("the karaoke topic at start", () => syncKaraoke(api));
-  run("the summary topics at start", () => syncSummaries(api));
+  run("the karaoke topic at start", () => syncKaraoke(api, undefined, QUIET));
+  run("the summary topics at start", () =>
+    syncSummaries(api, undefined, QUIET),
+  );
   run("the book topics at start", () => syncBooks(api));
   const stops = [
     watchKaraoke(
-      () => run("the karaoke topic after a change", () => syncKaraoke(api)),
+      () =>
+        run("the karaoke topic after a change", () =>
+          syncKaraoke(api, undefined, QUIET),
+        ),
       dirs.karaoke,
       delayMs,
     ),
@@ -43,7 +51,7 @@ export function startLibrarySync(
         const folders = new Set([...files].map((file) => file.split("/")[0]!));
         for (const folder of folders)
           run(`the book ${folder} after a change`, () =>
-            syncBook(api, folder, undefined, { probe: true }),
+            syncBook(api, folder, undefined, { ...QUIET, probe: true }),
           );
       },
       delayMs,
@@ -54,7 +62,9 @@ export function startLibrarySync(
           dir,
           SUMMARY_SHOWN,
           () =>
-            run("the summary topics after a change", () => syncSummaries(api)),
+            run("the summary topics after a change", () =>
+              syncSummaries(api, undefined, QUIET),
+            ),
           delayMs,
         ),
     ),

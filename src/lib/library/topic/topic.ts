@@ -35,9 +35,10 @@ export type Synced = {
   topic?: string;
 };
 
-/** `probe`: see syncTopic. `progress`: told the messages sent or edited so far, of all to send or edit. */
+/** `probe`: see syncTopic. `quiet`: a failure is logged, not sent to the owner (background syncs). `progress`: told the messages sent or edited so far, of all to send or edit. */
 export type SyncOptions = {
   probe?: boolean;
+  quiet?: boolean;
   progress?: (done: number, total: number) => void;
 };
 

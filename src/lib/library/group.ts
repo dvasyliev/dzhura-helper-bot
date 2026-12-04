@@ -19,12 +19,13 @@ export async function hasGroup(file = LIBRARY_FILE): Promise<boolean> {
 
 /**
  * Runs `work` on the library state, one sync at a time. Undefined means "send to the private chat": no group is
- * set, or the group failed (the owner is told once why).
+ * set, or the group failed (the owner is told once why; with `quiet` nobody is told, the error is only logged).
  */
 export function withGroup(
   api: Api,
   work: (state: LibraryState) => Promise<Synced>,
   file = LIBRARY_FILE,
+  { quiet = false }: { quiet?: boolean } = {},
 ): Promise<Synced | undefined> {
   return serial(async () => {
     const state = await loadState(file);
@@ -32,6 +33,10 @@ export function withGroup(
     try {
       return await work(state);
     } catch (error) {
+      if (quiet) {
+        console.error("Library sync failed:", error);
+        return undefined;
+      }
       // Telegram refused or could not be reached: the group is unavailable, said once. Anything else (a file that
       // can't be read) is this sync's own failure, said every time.
       const telegram =

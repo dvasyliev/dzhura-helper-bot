@@ -1,23 +1,42 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchDir } from "./watch.ts";
 
 const SHOWN = /\.txt$/;
 
+const dirs: string[] = [];
+const stops: (() => void)[] = [];
+
 async function tempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "dir-watch-"));
+  dirs.push(dir);
   await mkdir(join(dir, "S"));
   return dir;
 }
+
+/** Starts a watcher that afterEach stops, so a failed assertion leaves none running. */
+function watch(...args: Parameters<typeof watchDir>): () => void {
+  const stop = watchDir(...args);
+  stops.push(stop);
+  return stop;
+}
+
+afterEach(async () => {
+  for (const stop of stops.splice(0)) stop();
+  await Promise.all(
+    dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+  );
+});
 
 describe("watchDir", () => {
   it("calls back once with the changed files after a burst", async () => {
     const dir = await tempDir();
     const onChange = vi.fn();
-    const stop = watchDir(dir, SHOWN, onChange, 300);
+    const stop = watch(dir, SHOWN, onChange, 300);
     await writeFile(join(dir, "S/a.txt"), "x");
     await wait(50);
     await writeFile(join(dir, "S/b.txt"), "x");
@@ -32,17 +51,28 @@ describe("watchDir", () => {
   it("ignores files not matching the filter", async () => {
     const dir = await tempDir();
     const onChange = vi.fn();
-    const stop = watchDir(dir, SHOWN, onChange, 100);
+    const stop = watch(dir, SHOWN, onChange, 100);
     await writeFile(join(dir, "S/a.json"), "[]");
     await wait(400);
     stop();
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("creates a missing folder and watches it", async () => {
+    const dir = await tempDir();
+    const missing = join(dir, "missing/deeper");
+    const onChange = vi.fn();
+    expect(() => watch(missing, SHOWN, onChange, 100)).not.toThrow();
+    expect(existsSync(missing)).toBe(true);
+    await writeFile(join(missing, "a.txt"), "x");
+    await wait(400);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call after stop", async () => {
     const dir = await tempDir();
     const onChange = vi.fn();
-    const stop = watchDir(dir, SHOWN, onChange, 200);
+    const stop = watch(dir, SHOWN, onChange, 200);
     await writeFile(join(dir, "S/a.txt"), "x");
     await wait(50);
     stop();

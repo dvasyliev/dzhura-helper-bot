@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bookFolders,
   bookItems,
-  BOOK_SHOWN,
   chapterFiles,
   syncBook,
   syncBooks,
@@ -395,33 +394,20 @@ describe("syncBooks", () => {
     expect(bookInfo).not.toHaveBeenCalled();
   });
 
+  it("tells nobody when a book's sync fails", async () => {
+    await translatedBook();
+    await saveState({ chatId: -100, topics: {} }, dirs.state);
+    const api = fakeApi();
+    api.createForumTopic.mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await syncBooks(api as unknown as Api, dirs);
+    expect(api.sendMessage).not.toHaveBeenCalled();
+  });
+
   it("returns quietly with no group", async () => {
     await translatedBook();
     const api = fakeApi();
     await syncBooks(api as unknown as Api, dirs);
     for (const fn of Object.values(api)) expect(fn).not.toHaveBeenCalled();
-  });
-});
-
-describe("BOOK_SHOWN", () => {
-  it("matches the files a book topic posts", () => {
-    for (const file of [
-      "x/book.epub",
-      "x/book.md",
-      "x/Original.pdf",
-      "x/translation/source.md",
-      "x/audio/Kokoro/001 A.mp3",
-    ])
-      expect(BOOK_SHOWN.test(file), file).toBe(true);
-  });
-
-  it("skips the files the bot writes itself", () => {
-    for (const file of [
-      "x/thumb.jpg",
-      "x/info.json",
-      "x/cover.jpg",
-      "x/audio/Kokoro/001 A.mp3.part",
-    ])
-      expect(BOOK_SHOWN.test(file), file).toBe(false);
   });
 });

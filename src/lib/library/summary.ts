@@ -202,5 +202,6 @@ export async function syncSummaries(
       };
     },
     dirs.state,
+    { quiet: options.quiet },
   );
 }
