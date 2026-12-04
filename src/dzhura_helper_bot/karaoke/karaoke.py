@@ -35,7 +35,7 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     voiced_frames,
 )
 from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, backing_spans, mix_backing, split_backing  # noqa: E402
-from dzhura_helper_bot.karaoke.choose import ask_claude  # noqa: E402
+from dzhura_helper_bot.karaoke.choose import FAILED, ask_claude  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -170,7 +170,8 @@ SAME_TEXT = 0.9  # rivals this close to a text already in the running are the sa
 
 
 def _choose(work: str | None, heard: str, texts: list[str]) -> int | None:
-    """Claude's pick among the texts (0-based, None for none), remembered in lyrics-choice.json for the same texts."""
+    """Claude's pick among the texts (0-based, None for none or a failure), remembered in lyrics-choice.json for the same
+    texts when Claude really answered."""
     key, path = step_key(texts, heard), os.path.join(work or "", "lyrics-choice.json")
     if work and os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -178,6 +179,8 @@ def _choose(work: str | None, heard: str, texts: list[str]) -> int | None:
         if saved.get("key") == key:
             return saved["pick"]
     pick = ask_claude(heard, texts)
+    if pick == FAILED:  # a failure is not an answer: the next run asks again
+        return None
     if work:
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"key": key, "pick": pick}, f)

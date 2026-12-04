@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 TIMEOUT = 180
+FAILED = -1  # what ask_claude returns when claude gave no usable answer: not the same as «none is right» (None)
 PROMPT = Path(__file__).with_name("choose.md")
 
 
@@ -25,8 +26,8 @@ def parse_pick(reply: str, count: int) -> int | None:
 
 
 def ask_claude(heard: str, texts: list[str]) -> int | None:
-    """The 0-based index of the text Claude says is the lyrics; None when none is, or when claude fails (one line to
-    stderr)."""
+    """The 0-based index of the text Claude says is the lyrics; None when it says none is; FAILED when claude fails or
+    its reply cannot be read (one line to stderr)."""
     text = f"Heard:\n{heard}\n\n" + "\n\n".join(f"Text {n}:\n{t}" for n, t in enumerate(texts, 1))
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}  # the subscription, not the API
     args = [
@@ -40,7 +41,11 @@ def ask_claude(heard: str, texts: list[str]) -> int | None:
         output = json.loads(done.stdout)
         if output.get("is_error"):
             raise RuntimeError(str(output.get("result"))[:200])
-        return parse_pick(output.get("result") or "", len(texts))
+        reply = output.get("result") or ""
+        pick = parse_pick(reply, len(texts))
+        if pick is None and not re.search(r'\{\s*"pick"\s*:\s*null\s*\}', reply):
+            raise RuntimeError(f"no pick in the reply: {reply[:200]}")
+        return pick
     except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, AttributeError) as error:
         print(f"claude could not choose the lyrics: {error or type(error).__name__}", file=sys.stderr)
-        return None
+        return FAILED

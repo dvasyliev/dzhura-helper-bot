@@ -24,6 +24,7 @@ from dzhura_helper_bot.karaoke.align import (
 )
 from dzhura_helper_bot.karaoke import karaoke as karaoke_module
 from dzhura_helper_bot.karaoke import singers as singers_module
+from dzhura_helper_bot.karaoke.choose import FAILED
 from dzhura_helper_bot.karaoke.karaoke import find_lyrics, matching_lyrics, own_lines, place_words
 from dzhura_helper_bot.karaoke.countin import count_in, delay
 from dzhura_helper_bot.karaoke.fetch import find_song, outputs, song_name, video_name
@@ -586,6 +587,21 @@ def test_matching_lyrics_the_answer_is_cached_in_the_work_folder(
     assert len(asked) == 1
     assert first is not None and second is not None and first[2] == second[2] == "mychords, variant 1"
     assert (tmp_path / "lyrics-choice.json").exists()
+
+
+def test_matching_lyrics_a_failed_call_is_not_cached_but_a_real_null_is(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _two_sources(monkeypatch, MIDDLE)
+    answers = [FAILED, None, 1]
+    asked: list = []
+    monkeypatch.setattr(karaoke_module, "ask_claude", lambda *_: asked.append(1) or answers[len(asked) - 1])
+    kept = matching_lyrics(KOMETY_META, "uk", HEARD, str(tmp_path))
+    assert kept is not None and kept[2] == "pisni.in.ua, variant 1"
+    assert not (tmp_path / "lyrics-choice.json").exists()
+    matching_lyrics(KOMETY_META, "uk", HEARD, str(tmp_path))  # asks again, gets a real null
+    matching_lyrics(KOMETY_META, "uk", HEARD, str(tmp_path))  # the null is cached
+    assert len(asked) == 2
 
 
 def test_coverage_ignores_what_was_not_heard() -> None:
