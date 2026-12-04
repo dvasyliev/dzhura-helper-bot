@@ -35,6 +35,7 @@ from dzhura_helper_bot.karaoke.agree import (
     place_hums,
     snap_lines,
     split_at,
+    start_at_voice,
 )  # noqa: E402
 from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     ALIGNER_LANGUAGE,
@@ -308,14 +309,16 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
 def timing_round(
     work: str, aligned: list[dict], problems: list[Problem], write_song: Callable[[list[dict]], None]
 ) -> tuple[list[dict], list[Problem]]:
-    """Joins each line the aligner split over two repeats where the second aligner has it, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held, then each line squeezed in before its singing and each
+    """Joins each line the aligner split over two repeats where the second aligner has it, starts each word begun over silence where it does, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held, then each line squeezed in before its singing and each
     word both other models put elsewhere where they put it; kept only when the song has no more problems than before, else written back as it was. The
     inputs come back when nothing moved."""
     heard = heard_marks(work)
     if heard is None:
         return aligned, problems
-    second = second_marks(work) if any(split_at(ln) is not None for ln in aligned) else None
-    joined = join_split(aligned, second) if second else aligned
+    checks = {p.check for p in problems}
+    second = second_marks(work) if "silent-word" in checks or any(split_at(ln) is not None for ln in aligned) else None
+    voiced = voiced_frames(vocals(work), SAMPLE_RATE) if "silent-word" in checks else None
+    joined = start_at_voice(join_split(aligned, second), second, voiced) if second else aligned
     snapped = place_hums(snap_lines(joined, heard), heard)
     doubt = in_doubt(split_backing(snapped), heard)
     if snapped is aligned and not doubt:

@@ -5,6 +5,8 @@ from difflib import SequenceMatcher
 from itertools import combinations
 from statistics import median
 
+import numpy as np
+
 from dzhura_helper_bot.karaoke.align import is_heard_hum, is_hum, is_vocalise, lead, spread
 
 WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
@@ -46,6 +48,10 @@ def move_agreed(lines: list[dict], second: list[dict], heard: list[dict]) -> lis
     moved = False
     for i, w in enumerate(flat):
         b, h = nearest(second, w["text"], w["start"]), nearest(heard, w["text"], w["start"])
+        if b and h and _ends_early(w, b, h):
+            w["end"] = round((b["end"] + h["end"]) / 2, 3)
+            moved = True
+            continue
         if not (b and h) or abs(b["start"] - h["start"]) > WORD_TIME:
             continue
         away = [m["start"] - w["start"] for m in (b, h)]
@@ -61,6 +67,33 @@ def move_agreed(lines: list[dict], second: list[dict], heard: list[dict]) -> lis
     if not moved:
         return lines
     return [{**ln, "words": [*row, *ln["words"][len(row) :]]} for ln, row in zip(lines, words, strict=True)]
+
+
+def _ends_early(w: dict, b: dict, h: dict) -> bool:
+    """Both other marks start the word where we do and end it, agreeing, more than WORD_TIME before us."""
+    same_start = all(abs(m["start"] - w["start"]) <= WORD_TIME for m in (b, h))
+    return same_start and abs(b["end"] - h["end"]) <= WORD_TIME and all(w["end"] - m["end"] > WORD_TIME for m in (b, h))
+
+
+def start_at_voice(lines: list[dict], second: list[dict], voiced: np.ndarray | None) -> list[dict]:
+    """The lines with each shown word begun over silence (`voiced`: 1/20 s frames) started where the second aligner
+    starts it, later and where the voice is, when it ends the word as we do: ours began in the pause before the
+    singing (ТЕХНО 0:17 «Вона»). `lines` itself when none moved, or with no `voiced` (no word over silence)."""
+    if voiced is None:
+        return lines
+    out = []
+    for ln in lines:
+        shown = len(lead(ln)["words"])
+        words = [dict(w) for w in ln["words"]]
+        for w in words[:shown]:
+            b = nearest(second, w["text"], w["start"])
+            if b is None or not w["start"] + WORD_TIME < b["start"] < w["end"] or abs(b["end"] - w["end"]) > WORD_TIME:
+                continue
+            a, c = int(w["start"] * 20), int(b["start"] * 20)
+            if voiced[a:c].mean() < 0.5 and voiced[c : c + 4].any():
+                w["start"] = b["start"]
+        out.append({**ln, "words": words} if words != ln["words"] else ln)
+    return lines if out == lines else out
 
 
 def _side(w: dict, b: dict, h: dict | None) -> int | None:

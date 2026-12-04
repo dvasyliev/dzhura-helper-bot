@@ -15,6 +15,7 @@ from dzhura_helper_bot.karaoke.agree import (
     move_agreed_lines,
     place_hums,
     snap_lines,
+    start_at_voice,
 )
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.listen import tidy_words
@@ -214,3 +215,24 @@ def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green()
         start for start in sung if 134 <= start < 135 or 149 <= start < 184
     ]
     assert sung[max(sung)] != TOGETHER
+
+
+def test_tekhno_starts_a_word_where_its_voice_begins(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ТЕХНО 0:17: «Вона» lit at 14.88, held 1 s over the pause before the voice; the second aligner starts it at 15.98
+    data, lines = aligned("012_tekhno_word_over_silence", monkeypatch)
+    _, clip = load(SONGS / "012_tekhno_word_over_silence")
+    before = np.zeros(round(data["from"] * 20), bool)  # the frames start at the snapshot's start
+    voiced = np.concatenate([before, align_module.voiced_frames(clip.samples, SAMPLE_RATE)])
+
+    started = start_at_voice(lines, data["second"], voiced)
+
+    assert [w["start"] for ln in started for w in ln["words"] if w["text"] == "Вона"] == [pytest.approx(15.98, abs=0.2)]
+
+
+def test_tekhno_ends_a_word_where_both_other_models_end_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ТЕХНО 1:20: «танцював» held to 78.96 over the backing «(і танцював!)»; Whisper and the second aligner end it at 78.3
+    _, lines = placed("013_tekhno_late_end", monkeypatch)
+
+    ends = [w["end"] for ln in lines for w in ln["words"] if w["text"] == "танцював"]
+
+    assert ends == [pytest.approx(78.3, abs=0.2)]

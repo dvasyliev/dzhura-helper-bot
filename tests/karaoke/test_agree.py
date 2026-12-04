@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import numpy as np
+
 from dzhura_helper_bot.karaoke.agree import (
     hums_off,
     in_doubt,
@@ -8,6 +10,7 @@ from dzhura_helper_bot.karaoke.agree import (
     move_agreed,
     move_agreed_lines,
     snap_lines,
+    start_at_voice,
 )
 from dzhura_helper_bot.karaoke.align import is_vocalise
 
@@ -68,6 +71,15 @@ def test_a_move_never_crosses_the_next_word() -> None:
 def test_a_move_over_two_seconds_is_not_made() -> None:
     lines = [line(("Раз", 1.0, 1.4), ("два", 2.0, 2.4))]
     assert move_agreed(lines, marks(("два", 5.0)), marks(("два", 5.0))) is lines
+
+
+def test_a_word_both_marks_end_earlier_ends_at_their_mean() -> None:
+    # ТЕХНО 1:20: «танцював» held 0.6 s past where both other models end it, over the backing «(і танцював!)»
+    lines = [line(("і", 77.38, 77.48), ("танцював", 77.56, 78.96), ("А", 79.28, 79.38))]
+    second = [{"text": "танцював", "start": 77.58, "end": 78.32}]
+    heard = [{"text": "танцював", "start": 77.46, "end": 78.28}]
+    moved = move_agreed(lines, second, heard)
+    assert moved[0]["words"][1] == {"text": "танцював", "start": 77.56, "end": 78.3}
 
 
 def test_bracketed_backing_is_not_moved() -> None:
@@ -171,3 +183,30 @@ def test_a_line_split_over_two_repeats_joins_the_part_the_other_model_agrees_wit
 def test_a_split_line_stays_when_the_other_model_agrees_with_neither_part() -> None:
     lines = [line(("Раз", 1.0, 1.5), ("два", 10.0, 10.5))]
     assert join_split(lines, []) is lines
+
+
+def voice(*spans: tuple[float, float], length: float = 30.0) -> np.ndarray:
+    voiced = np.zeros(int(length * 20), bool)
+    for a, b in spans:
+        voiced[int(a * 20) : int(b * 20)] = True
+    return voiced
+
+
+def test_a_word_begun_over_silence_starts_where_the_second_aligner_hears_it() -> None:
+    # ТЕХНО 0:17: «Вона» began 1.1 s before the voice, where the second aligner starts it
+    lines = [line(("змішав", 13.98, 14.68)), line(("Вона", 14.88, 16.23), ("любила", 16.4, 17.0))]
+    second = [{"text": "Вона", "start": 15.98, "end": 16.22}]
+    moved = start_at_voice(lines, second, voice((10.0, 14.9), (15.9, 18.0)))
+    assert moved[1]["words"][0] == {"text": "Вона", "start": 15.98, "end": 16.23}
+
+
+def test_a_word_whose_silence_is_at_its_end_keeps_its_start() -> None:
+    lines = [line(("Вона", 14.88, 16.23))]
+    second = [{"text": "Вона", "start": 15.5, "end": 15.7}]
+    assert start_at_voice(lines, second, voice((14.8, 15.0), (15.5, 15.7))) is lines
+
+
+def test_a_word_begun_in_the_voice_keeps_its_start() -> None:
+    lines = [line(("Вона", 14.88, 16.23))]
+    second = [{"text": "Вона", "start": 15.98, "end": 16.22}]
+    assert start_at_voice(lines, second, voice((14.8, 16.3))) is lines
