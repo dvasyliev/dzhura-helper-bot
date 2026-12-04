@@ -39,7 +39,7 @@ UNSURE_FILE = "unsure.json"  # in the text folder: chapter name → {"unsure", "
 PREP_VERSION = 2  # raise it whenever the prepared text changes: saved texts of an older version are made again
 # What the voice reads: Cyrillic letters, the stress mark, apostrophes, whitespace, ordinary punctuation.
 # Anything else (digits, Latin letters, °, №...) is silently dropped by HolosTTS.
-READABLE = re.compile(rf"[\u0400-\u04FF{STRESS}'’ʼ\s.,!?…;:–—\-«»„“”\"()]")
+READABLE = re.compile(rf"[А-ЩЬЮЯа-щьюяҐґЄєІіЇї{STRESS}'’ʼ\s.,!?…;:–—\-«»„“”\"()]")
 RULES = os.path.join(os.path.dirname(__file__), "stress_rules.txt")  # for every book
 
 _accentor = None  # loaded on first use, not needed when the text is already saved
@@ -237,10 +237,9 @@ def write_report(text_dir: str, path: str, dictionary: str) -> int:
             f.write(" · ".join(f"{w} ×{homographs[w]}" for w in words) + "\n")
         # From the texts on disk, so a chapter fixed by hand drops out and old records need no refresh.
         left = {}
-        for name in records:
-            chapter = Path(text_dir, name)
-            if chapter.is_file() and (symbols := leftover_symbols(chapter.read_text(encoding="utf-8"))):
-                left[name] = symbols
+        for chapter in sorted(Path(text_dir).glob("*.txt")):
+            if symbols := leftover_symbols(chapter.read_text(encoding="utf-8")):
+                left[chapter.name] = symbols
         if left:
             f.write("\n# Symbols the voice skips (digits, Latin letters, signs): fix them in text/<chapter>.txt\n\n")
             for name, symbols in left.items():

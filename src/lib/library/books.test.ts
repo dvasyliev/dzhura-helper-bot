@@ -186,6 +186,22 @@ describe("bookItems captions", () => {
   });
 });
 
+describe("bookItems with a voiced skipped track", () => {
+  it("does not count the voiced notes in «N of M»", async () => {
+    await put(
+      "books/Notes/book.md",
+      markdown("Notes", "A", ["One", "Two", "Примітки"], ENGLISH),
+    );
+    for (const name of ["001 One", "002 Two", "003 Примітки"])
+      await put(`books/Notes/audio/Kokoro/${name}.mp3`);
+    const items = await bookItems("Notes", dirs);
+    expect(items[0]).toMatchObject({
+      text: expect.stringContaining("🎧 Kokoro: 2 of 2"),
+    });
+    expect(items.map((i) => i.key)).toContain("voice:Kokoro/003 Примітки.mp3");
+  });
+});
+
 describe("bookItems of a book with its own parts", () => {
   it("puts a message with the part's name and time before its first audio", async () => {
     const chapter = (title: string, first?: string) => [

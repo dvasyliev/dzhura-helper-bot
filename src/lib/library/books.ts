@@ -134,9 +134,12 @@ async function voices(
   );
 }
 
-/** Chapters with at least their first file: «001 X.mp3» or «001 X (1).mp3». */
-function voicedChapters(files: string[]): number {
-  return files.filter((f) => (chapterPart(f)?.part ?? 2) <= 1).length;
+/** Tracks of `names` with at least their first file: «001 X.mp3» or «001 X (1).mp3»; other files (skipped tracks) are not counted. */
+function voicedChapters(files: string[], names: Set<string>): number {
+  return files.filter((f) => {
+    const part = chapterPart(f);
+    return part && part.part <= 1 && names.has(part.chapter);
+  }).length;
 }
 
 /** A voice's mp3s by track name: «001 X» → its files. */
@@ -192,7 +195,7 @@ export async function bookItems(
   const lines = [
     ...voiced.map(
       (v) =>
-        `🎧 ${escape(voiceLabel(v.name))}: ${voicedChapters(v.files)} of ${chapters(v.book).length}`,
+        `🎧 ${escape(voiceLabel(v.name))}: ${voicedChapters(v.files, new Set(chapters(v.book).map((c) => c.name)))} of ${chapters(v.book).length}`,
     ),
     ...(ukEpub ? ["🌐 Ukrainian translation"] : []),
   ];

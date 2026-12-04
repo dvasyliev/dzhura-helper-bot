@@ -21,7 +21,8 @@ import { unfinished } from "./library.ts";
 import type { ShelfBook } from "../../lib/shelf/shelf.ts";
 import { bookPaths, shelfLabel, parseNumbers } from "../../lib/shelf/names.ts";
 import { voicingTime } from "./text.ts";
-import { extra, languageOf, pressedVoiceable } from "./extra.ts";
+import { card, voicingBooks } from "./card.ts";
+import { extra, languageOf } from "./extra.ts";
 import {
   estimate,
   offer,
@@ -62,6 +63,7 @@ const skippedHint = (book: Book) =>
 
 const composer = new Composer<Context>();
 composer.use(extra);
+composer.use(card);
 
 // Voice chosen: a short rest is voiced at once, otherwise the owner picks how much.
 composer.callbackQuery(/^voice:(.+)$/, async (ctx) => {
@@ -225,15 +227,6 @@ export const audiobook: Feature = {
   },
 };
 
-// The card's «Voice» button: the voices for the book in the folder the button names.
-composer.callbackQuery(/^voice-book:([0-9a-f]+)$/, async (ctx) => {
-  const found = await pressedVoiceable(ctx);
-  if (!found) return;
-  const { book, language } = found;
-  await clearButtons(ctx);
-  await offer(ctx, book, language);
-});
-
 /** Voices `todo` in the background (now or after the jobs queued before it), then offers the rest of the book if any is left. */
 async function start(
   ctx: Context,
@@ -242,12 +235,23 @@ async function start(
   todo: Chapter[],
 ) {
   const chatId = ctx.chat!.id;
+  const key = folderKey(book.folder);
+  if (voicingBooks.has(key)) {
+    if (ctx.callbackQuery) await ctx.answerCallbackQuery("Already voicing");
+    else
+      await ctx.reply("🎧 Already voicing this book", {
+        ...replyToOrigin(chatId),
+      });
+    return;
+  }
+  voicingBooks.add(key);
+  const release = async () => void voicingBooks.delete(key);
   const total = chapters(book).length;
   const range =
     todo.length > 1
       ? `from «${escape(todo[0].name)}» to «${escape(todo.at(-1)!.name)}»`
       : `«${escape(todo[0].name)}»`;
-  const voiceTodo = async () => {
+  const voiceNow = async () => {
     // Set when the job starts, not when it is queued: /regen re-voices the book being voiced.
     current = { book, voice };
     // From the job, so it comes before the status message voiceBook sends.
@@ -281,6 +285,13 @@ async function start(
       )
       .catch((error) => console.error("sendMessage failed:", error));
   };
+  const voiceTodo = async () => {
+    try {
+      await voiceNow();
+    } finally {
+      await release();
+    }
+  };
   const stopped = (error: unknown) =>
     notify(
       ctx.api,
@@ -293,6 +304,7 @@ async function start(
     jobName(audiobookName(voice), book.title),
     voiceTodo,
     stopped,
+    release,
   );
   // The choice is made; the job offers the rest of the book again when it ends.
   picking.pending = undefined;

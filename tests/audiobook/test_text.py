@@ -25,6 +25,8 @@ def test_split_sentences() -> None:
     ]
     assert split_sentences("Прийшов п. Іванов. Він сів.") == ["Прийшов п. Іванов.", "Він сів."]
     assert split_sentences("Це був я. Ти ні.") == ["Це був я.", "Ти ні."], "a lowercase letter is a word"
+    assert split_sentences("Він любив рис. Потім пішов.") == ["Він любив рис.", "Потім пішов."]
+    assert split_sentences("Дивись рис. нижче. Далі.") == ["Дивись рис. нижче.", "Далі."]
     assert split_sentences("J. R. R. Tolkien wrote it. Fine.") == ["J. R. R. Tolkien wrote it.", "Fine."]
 
     long = ", ".join(["слово " * 10] * 10)
@@ -253,9 +255,31 @@ def test_prepare_file_writes_the_text_before_the_record(tmp_path: Path, monkeypa
     assert entry["sha"] == sha("OLD")  # the record was not updated before the text
 
 
+def test_leftover_symbols_flag_russian_letters() -> None:
+    assert prepare.leftover_symbols("Ґанок, єдність, ї, і, є") == []
+    assert prepare.leftover_symbols("ыэъё") == ["ы", "э", "ъ", "ё"]
+
+
+@pytest.mark.usefixtures("new_text")
+def test_prepare_file_refreshes_an_unedited_file_whose_record_has_no_version(tmp_path: Path) -> None:
+    path = tmp_path / "001 A.txt"
+    path.write_text("OLD", encoding="utf-8")
+    record(tmp_path, "001 A.txt", None, "OLD")
+    prepare.prepare_file("src", str(path), "")
+    assert path.read_text(encoding="utf-8") == "NEW"
+    assert (tmp_path / "001 A.txt.old").read_text(encoding="utf-8") == "OLD"
+
+
 def test_leftover_symbols() -> None:
     assert prepare.leftover_symbols("Це 5 °C і Hello, світ.") == ["5", "°", "C", "H", "e", "l", "o"]
     assert prepare.leftover_symbols("Глена́рван сказа́в: «Це п’ять — і ʼвсе́, м'ята, по-новому»!") == []
+
+
+def text_folder(root: Path) -> Path:
+    """The text folder, apart from the report and dictionary the way the voicing job lays them out."""
+    folder = root / "text"
+    folder.mkdir()
+    return folder
 
 
 def report_for(folder: Path, chapters: dict[str, str]) -> tuple[int, str]:
@@ -264,12 +288,13 @@ def report_for(folder: Path, chapters: dict[str, str]) -> tuple[int, str]:
     for name, text in chapters.items():
         (folder / name).write_text(text, encoding="utf-8")
     (folder / "unsure.json").write_text(json.dumps({name: entry for name in chapters}), encoding="utf-8")
-    report = folder / "report.txt"
-    count = prepare.write_report(str(folder), str(report), str(folder / "stresses.txt"))
+    report = folder.parent / "report.txt"
+    count = prepare.write_report(str(folder), str(report), str(folder.parent / "stresses.txt"))
     return count, report.read_text(encoding="utf-8")
 
 
 def test_write_report_lists_leftovers_from_the_text_on_disk(tmp_path: Path) -> None:
+    tmp_path = text_folder(tmp_path)
     count, content = report_for(tmp_path, {"001 A.txt": "Це 5 м.", "002 B.txt": "Чисто."})
     assert count == 1
     assert "# Symbols the voice skips (digits, Latin letters, signs): fix them in text/<chapter>.txt" in content
@@ -278,8 +303,22 @@ def test_write_report_lists_leftovers_from_the_text_on_disk(tmp_path: Path) -> N
 
 
 def test_write_report_drops_a_chapter_fixed_by_hand(tmp_path: Path) -> None:
+    tmp_path = text_folder(tmp_path)
     report_for(tmp_path, {"001 A.txt": "Це 5 м."})
     (tmp_path / "001 A.txt").write_text("Це п’ять м.", encoding="utf-8")
-    count = prepare.write_report(str(tmp_path), str(tmp_path / "report.txt"), str(tmp_path / "stresses.txt"))
+    count = prepare.write_report(
+        str(tmp_path), str(tmp_path.parent / "report.txt"), str(tmp_path.parent / "stresses.txt")
+    )
     assert count == 0
-    assert "Symbols the voice skips" not in (tmp_path / "report.txt").read_text(encoding="utf-8")
+    assert "Symbols the voice skips" not in (tmp_path.parent / "report.txt").read_text(encoding="utf-8")
+
+
+def test_write_report_scans_chapters_missing_from_the_records(tmp_path: Path) -> None:
+    tmp_path = text_folder(tmp_path)
+    (tmp_path / "001 A.txt").write_text("Чисто.", encoding="utf-8")
+    (tmp_path / "002 B.txt").write_text("Це 7 м.", encoding="utf-8")
+    (tmp_path / "unsure.json").write_text(json.dumps({"001 A.txt": {"unsure": [], "homographs": []}}), encoding="utf-8")
+    report = tmp_path.parent / "report.txt"
+    count = prepare.write_report(str(tmp_path), str(report), str(tmp_path.parent / "stresses.txt"))
+    assert count == 1
+    assert "002 B.txt: 7" in report.read_text(encoding="utf-8")

@@ -59,6 +59,19 @@ const input = (language: "en" | "ru" | "uk") => ({
   },
 });
 
+/** Makes the next startJob wait; the returned function runs the job. */
+const hang = () => {
+  let release = () => {};
+  vi.mocked(startJob).mockImplementationOnce(((
+    _api: unknown,
+    _name: string,
+    job: () => Promise<void>,
+  ) => {
+    void new Promise<void>((resolve) => (release = resolve)).then(job);
+  }) as never);
+  return () => release();
+};
+
 describe("audiobook.actions", () => {
   it("offers voicing for an English or Ukrainian book, with the voices as its question", async () => {
     for (const language of ["en", "uk"] as const) {
@@ -212,14 +225,7 @@ describe("audiobook extra tracks", () => {
   it("does not start a second job on a double tap", async () => {
     vi.mocked(voiceBook).mockClear();
     vi.mocked(startJob).mockClear();
-    let release = () => {};
-    vi.mocked(startJob).mockImplementationOnce(((
-      _api: unknown,
-      _name: string,
-      job: () => Promise<void>,
-    ) => {
-      void new Promise<void>((resolve) => (release = resolve)).then(job);
-    }) as never);
+    const release = hang();
     const bot = api();
     const press = () =>
       pressButton(
@@ -241,6 +247,147 @@ describe("audiobook extra tracks", () => {
       await press();
       expect(voiceBook).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+type Markup = { reply_markup?: { inline_keyboard: { text: string }[][] } };
+
+describe("job buttons show ⏳ and never start a second job", () => {
+  const key = folderKey("Nobody - Not a real book");
+  const ukVoice = VOICES.find((v) => v.language === "uk")!;
+  /** The message the button is under, with that one button. */
+  const under = (text: string, data: string) => ({
+    reply_markup: { inline_keyboard: [[{ text, callback_data: data }]] },
+  });
+  const calls = (fn: unknown) =>
+    (fn as { mock: { calls: unknown[][] } }).mock.calls;
+  const edited = (bot: ReturnType<typeof api>) =>
+    calls(bot.editMessageReplyMarkup).map((c) =>
+      (c[2] as Markup).reply_markup?.inline_keyboard.flat().map((b) => b.text),
+    );
+  const pressTwice = (
+    bot: ReturnType<typeof api>,
+    data: string,
+    label: string,
+  ) => {
+    const press = () =>
+      pressButton(audiobook.composer!, bot, data, under(label, data));
+    return Promise.all([press(), press()]);
+  };
+  const toasts = (bot: ReturnType<typeof api>) =>
+    calls(bot.answerCallbackQuery).map(
+      (c) => (c[1] as { text?: string })?.text,
+    );
+  const questions = (bot: ReturnType<typeof api>) =>
+    bot.sendMessage.mock.calls.length;
+
+  it("voice-extra: shows ⏳ and sends one question on a double tap", async () => {
+    const bot = api();
+    await pressTwice(bot, `voice-extra:${key}`, "📑 Voice notes and index too");
+    expect(questions(bot)).toBe(1);
+    expect(toasts(bot)).toContain("Already voicing");
+    expect(edited(bot)).toEqual([["⏳ Notes and index"]]);
+  });
+
+  it("voice-extra-voice: shows ⏳ on the chosen voice", async () => {
+    vi.mocked(voiceBook).mockClear();
+    const bot = api();
+    const data = `voice-extra-voice:${key}:${ukVoice.id}`;
+    await pressButton(audiobook.composer!, bot, data, under("Voice", data));
+    expect(edited(bot)).toEqual([[expect.stringMatching(/^⏳ /)]]);
+    expect(voiceBook).toHaveBeenCalledTimes(1);
+  });
+
+  it("voice-extra-voice: a second press while the job waits starts nothing", async () => {
+    vi.mocked(startJob).mockClear();
+    const release = hang();
+    const bot = api();
+    const data = `voice-extra-voice:${key}:${ukVoice.id}`;
+    await pressButton(audiobook.composer!, bot, data);
+    await pressButton(audiobook.composer!, bot, data);
+    expect(startJob).toHaveBeenCalledTimes(1);
+    expect(toasts(bot)).toContain("Already voicing");
+    // the ⏳ button answers the same while the job runs, and clears itself after
+    await pressButton(audiobook.composer!, bot, `voice-extra-busy:${key}`);
+    expect(toasts(bot).filter((t) => t === "Already voicing")).toHaveLength(2);
+    release();
+    await vi.waitFor(async () => {
+      bot.editMessageReplyMarkup.mockClear();
+      await pressButton(audiobook.composer!, bot, `voice-extra-busy:${key}`);
+      expect(bot.editMessageReplyMarkup).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("clears the extra-job guard when the queued job is cancelled", async () => {
+    vi.mocked(voiceBook).mockClear();
+    vi.mocked(startJob).mockImplementationOnce(
+      ((
+        _api: unknown,
+        _name: string,
+        _job: unknown,
+        _onError: unknown,
+        onCancel: () => Promise<void>,
+      ) => void onCancel()) as never,
+    );
+    const bot = api();
+    const data = `voice-extra-voice:${key}:${ukVoice.id}`;
+    await pressButton(audiobook.composer!, bot, data);
+    await pressButton(audiobook.composer!, bot, data);
+    expect(voiceBook).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the extra-job guard on an early return", async () => {
+    vi.mocked(voiceBook).mockClear();
+    vi.mocked(isVoiced).mockResolvedValueOnce(true);
+    const bot = api();
+    const data = `voice-extra-voice:${key}:${ukVoice.id}`;
+    await pressButton(audiobook.composer!, bot, data);
+    expect(voiceBook).not.toHaveBeenCalled();
+    await pressButton(audiobook.composer!, bot, data);
+    expect(voiceBook).toHaveBeenCalledTimes(1);
+  });
+
+  it("voice-book: shows ⏳ and asks once on a double tap", async () => {
+    vi.mocked(remaining).mockResolvedValue([]);
+    const bot = api();
+    await pressTwice(bot, `voice-book:${key}`, "🎧 Voice");
+    expect(questions(bot)).toBe(1);
+    expect(toasts(bot)).toContain("Already voicing");
+    expect(edited(bot)).toEqual([["⏳ Voice"]]);
+  });
+
+  it("voice-book: while the book is voiced a press asks nothing and the ⏳ says so", async () => {
+    vi.mocked(remaining).mockResolvedValue(
+      Array.from({ length: 3 }, (_, index) => ({
+        index,
+        name: `${index + 1}`,
+        text: "x",
+        title: `${index + 1}`,
+      })),
+    );
+    vi.mocked(voiceBook).mockClear();
+    vi.mocked(startJob).mockClear();
+    const release = hang();
+    const bot = api();
+    picking.pending = {
+      folder: "Nobody - Not a real book",
+      ...TAIL_BOOK,
+    } as never;
+    await pressButton(audiobook.composer!, bot, `voice:${ukVoice.id}`);
+    const sent = questions(bot);
+    await pressButton(audiobook.composer!, bot, `voice-book:${key}`);
+    await pressButton(audiobook.composer!, bot, `voice-book-busy:${key}`);
+    expect(questions(bot)).toBe(sent);
+    expect(toasts(bot).filter((t) => t === "Already voicing")).toHaveLength(2);
+    // a second voice choice for the same book starts no second job
+    picking.pending = {
+      folder: "Nobody - Not a real book",
+      ...TAIL_BOOK,
+    } as never;
+    await pressButton(audiobook.composer!, bot, `voice:${ukVoice.id}`);
+    expect(startJob).toHaveBeenCalledTimes(1);
+    release();
+    await vi.waitFor(() => expect(voiceBook).toHaveBeenCalledTimes(1));
   });
 });
 

@@ -3,8 +3,11 @@
 import re
 
 MAX_SENTENCE_CHARS = 300
-ABBREVIATIONS = frozenset("п м с вул ім проф акад св рис стор табл ген кап лейт тел пор".split())
+ABBREVIATIONS = frozenset("п м с вул ім проф акад св стор табл кап лейт тел пор".split())
+# Real words too («рис», «ген»): an abbreviation only when the next piece goes on in lowercase or digits.
+WORD_ABBREVIATIONS = frozenset("рис ген".split())
 _ENDS_WITH_ABBREVIATION = re.compile(r"(?<!\w)[A-ZА-ЯІЇЄҐ]\.$|(?<!\w)(?i:" + "|".join(sorted(ABBREVIATIONS)) + r")\.$")
+_ENDS_WITH_WORD_ABBREVIATION = re.compile(r"(?<!\w)(?i:" + "|".join(sorted(WORD_ABBREVIATIONS)) + r")\.$")
 
 
 def split_sentences(text: str) -> list[str]:
@@ -12,7 +15,10 @@ def split_sentences(text: str) -> list[str]:
     pieces = []
     raw: list[str] = []
     for part in re.split(r"(?<=[.!?…;])\s+", re.sub(r"\s+", " ", text).strip()):
-        if raw and _ENDS_WITH_ABBREVIATION.search(raw[-1]):
+        if raw and (
+            _ENDS_WITH_ABBREVIATION.search(raw[-1])
+            or (_ENDS_WITH_WORD_ABBREVIATION.search(raw[-1]) and not part[:1].isupper())
+        ):
             raw[-1] += " " + part
         else:
             raw.append(part)

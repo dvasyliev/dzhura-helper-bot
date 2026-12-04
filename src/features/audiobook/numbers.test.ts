@@ -48,6 +48,26 @@ describe("acceptSpelled", () => {
     ).toBe(false);
     expect(acceptSpelled(original, "Один\nрядок")).toBe(false);
   });
+  it("checks each line against the one at its place", () => {
+    const two = "Це довгий рядок, у якому є 5 слів і ще трохи.\nКоротко 7.";
+    // the whole reply is long enough, but one line is cut short
+    expect(
+      acceptSpelled(two, "Це довгий\nКоротко сім і ще багато зайвих слів тут."),
+    ).toBe(false);
+    // two lines swapped
+    expect(
+      acceptSpelled(
+        two,
+        "Коротко сім.\nЦе довгий рядок, у якому є п'ять слів і ще трохи.",
+      ),
+    ).toBe(false);
+    expect(
+      acceptSpelled(
+        two,
+        "Це довгий рядок, у якому є п'ять слів і ще трохи.\nКоротко сім.",
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("spellNumbers", () => {
@@ -72,7 +92,10 @@ describe("spellNumbers", () => {
     const run = vi.fn().mockResolvedValue("з п'яти людей");
     const out = await spellNumbers([chapter("з 5 людей")], dir, run);
     expect(out[0]?.text).toBe("з п'яти людей");
-    expect(run.mock.calls[0]?.[3]).toEqual({ effort: "medium" });
+    expect(run.mock.calls[0]?.[3]).toEqual({
+      effort: "medium",
+      timeoutMs: 5 * 60_000,
+    });
   });
 
   it.each([
@@ -94,11 +117,98 @@ describe("spellNumbers", () => {
     expect(console.warn).toHaveBeenCalledOnce();
   });
 
-  it("rethrows a LimitError", async () => {
+  it("after a LimitError keeps the text of this and the later chapters, asks no more and warns once", async () => {
     const run = vi.fn().mockRejectedValue(new LimitError(new Date()));
-    await expect(
-      spellNumbers([chapter("з 5 людей")], dir, run),
-    ).rejects.toBeInstanceOf(LimitError);
+    const list = ["001 A", "002 B", "003 C", "004 D", "005 E"].map((n) =>
+      chapter("з 5 людей", n),
+    );
+    const out = await spellNumbers(list, dir, run);
+    expectGaveUp(out, list, run);
+  });
+
+  it("asks no more chapters after a LimitError in a sequence", async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce("з п'яти людей")
+      .mockRejectedValue(new LimitError(new Date()));
+    const list = Array.from({ length: 6 }, (_, i) =>
+      chapter(`з ${i + 5} людей`, `00${i} X`),
+    );
+    const out = await spellNumbers(list, dir, run);
+    expect(out[0]?.text).toBe("з п'яти людей");
+    expect(out.slice(1).map((c) => c.text)).toEqual(
+      list.slice(1).map((c) => c.text),
+    );
+    expect(run.mock.calls.length).toBeLessThan(6);
+  });
+
+  it("stops asking for the rest of the run when claude is not installed", async () => {
+    const missing = Object.assign(new Error("spawn claude ENOENT"), {
+      code: "ENOENT",
+    });
+    const run = vi.fn().mockRejectedValue(missing);
+    const list = Array.from({ length: 8 }, (_, i) =>
+      chapter("з 5 людей", `00${i} X`),
+    );
+    const out = await spellNumbers(list, dir, run);
+    expectGaveUp(out, list, run);
+  });
+
+  const expectGaveUp = (
+    out: { text: string }[],
+    list: { text: string }[],
+    run: { mock: { calls: unknown[] } },
+  ) => {
+    expect(out.map((c) => c.text)).toEqual(list.map((c) => c.text));
+    expect(run.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(console.warn).toHaveBeenCalledOnce();
+  };
+
+  const WORDS = [
+    "один",
+    "два",
+    "три",
+    "чотири",
+    "п'ять",
+    "шість",
+    "сім",
+    "вісім",
+  ];
+
+  it("asks three chapters at a time and returns them in the book's order", async () => {
+    let active = 0;
+    let peak = 0;
+    const run = vi.fn(async (_p: string, input: string) => {
+      active++;
+      peak = Math.max(peak, active);
+      // the first chapters answer last
+      const n = Number(/\d+/.exec(input)![0]);
+      await new Promise((r) => setTimeout(r, (10 - n) * 3));
+      active--;
+      return `${WORDS[n - 1]!} осіб у кімнаті`;
+    });
+    const list = Array.from({ length: 8 }, (_, i) =>
+      chapter(`${i + 1} осіб у кімнаті`, `00${i} X`),
+    );
+    const out = await spellNumbers(list, dir, run as never);
+    expect(peak).toBe(3);
+    expect(out.map((c) => c.text)).toEqual(
+      WORDS.map((w) => `${w} осіб у кімнаті`),
+    );
+  });
+
+  it("falls back to the rules for a chapter whose reply times out", async () => {
+    const run = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("claude did not answer in 300 s"))
+      .mockResolvedValueOnce("з п'яти людей");
+    const out = await spellNumbers(
+      [chapter("з 5 людей", "001 A"), chapter("з 5 людей", "002 B")],
+      dir,
+      run,
+    );
+    expect(out.map((c) => c.text)).toEqual(["з 5 людей", "з п'яти людей"]);
+    expect(console.warn).toHaveBeenCalledOnce();
   });
 
   it("reads the cache the second time and ignores a broken cache file", async () => {

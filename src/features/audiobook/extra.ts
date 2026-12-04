@@ -13,7 +13,11 @@ import {
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
-import { clearButtons } from "../../lib/telegram/buttons.ts";
+import {
+  answerPress,
+  clearButtons,
+  replaceButton,
+} from "../../lib/telegram/buttons.ts";
 import { spentText } from "../../lib/claude/ai-usage.ts";
 import { notify } from "../../lib/telegram/notify.ts";
 import type { Book } from "../../lib/book/epub.ts";
@@ -35,11 +39,10 @@ export function languageOf(book: Book): BookLanguage | undefined {
   return bookLanguage(book.chapters.map((c) => c.text).join("\n"));
 }
 
-/** Answers the press and loads the book of the button's folder key; tells the owner to send it again when it is gone or not Ukrainian or English. */
-export async function pressedVoiceable(
+/** Loads the book of the button's folder key; tells the owner to send it again when it is gone or not Ukrainian or English. */
+export async function loadVoiceable(
   ctx: CallbackQueryContext<Context>,
 ): Promise<{ book: ShelfBook; language: "uk" | "en" } | undefined> {
-  await ctx.answerCallbackQuery();
   const folder = findFolder(ctx.match[1], await shelf());
   const book = folder ? await tryLoadBook(folder) : undefined;
   const language = book && languageOf(book);
@@ -52,27 +55,52 @@ export const extra = new Composer<Context>();
 
 /** Books whose notes and index are being voiced, queued or running: a second press does not start another job. */
 const voicingExtra = new Set<string>();
+/** Books whose «Which voice?» question for the notes and index is being asked: a double tap does not ask twice. */
+const asking = new Set<string>();
 
-/** The card's «Voice notes and index too» button: which voice. */
+/** The card's «Voice notes and index too» button turns into «⏳ …» and asks which voice. */
 extra.callbackQuery(/^voice-extra:([0-9a-f]+)$/, async (ctx) => {
-  const found = await pressedVoiceable(ctx);
-  if (!found) return;
-  const { book, language } = found;
-  const keyboard = new InlineKeyboard();
-  for (const voice of voicesFor(language))
-    keyboard.text(
-      voiceLabel(voice.name),
-      `voice-extra-voice:${ctx.match[1]}:${voice.id}`,
+  const key = ctx.match[1]!;
+  // Set before any await, so a double tap sees it.
+  if (asking.has(key) || voicingExtra.has(key))
+    return ctx.answerCallbackQuery("Already voicing");
+  asking.add(key);
+  try {
+    await answerPress(ctx);
+    const found = await loadVoiceable(ctx);
+    if (!found) return;
+    const { book, language } = found;
+    await replaceButton(ctx, `voice-extra:${key}`, {
+      text: "⏳ Notes and index",
+      callback_data: `voice-extra-busy:${key}`,
+    });
+    const keyboard = new InlineKeyboard();
+    for (const voice of voicesFor(language))
+      keyboard.text(
+        voiceLabel(voice.name),
+        `voice-extra-voice:${key}:${voice.id}`,
+      );
+    await ctx.reply(
+      `❓ ${bold("Which voice for the notes and index?")}\n${escape(book.title)}`,
+      { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: keyboard },
     );
-  await ctx.reply(
-    `❓ ${bold("Which voice for the notes and index?")}\n${escape(book.title)}`,
-    { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: keyboard },
-  );
+  } finally {
+    asking.delete(key);
+  }
+});
+
+// The «⏳» buttons: still working, or finished and the button goes.
+extra.callbackQuery(/^voice-extra-busy:([0-9a-f]+)$/, async (ctx) => {
+  const key = ctx.match[1]!;
+  if (asking.has(key) || voicingExtra.has(key))
+    return ctx.answerCallbackQuery("Already voicing");
+  await answerPress(ctx);
+  await clearButtons(ctx);
 });
 
 // Voices every skipped track (notes, index, contents, sources) the voice has not voiced yet.
 extra.callbackQuery(/^voice-extra-voice:([0-9a-f]+):(.+)$/, async (ctx) => {
-  const key = ctx.match[1];
+  const key = ctx.match[1]!;
   const voice = VOICES.find((v) => v.id === ctx.match[2]);
   // Set before any await, so a double tap sees it; the job clears it when it ends or is cancelled.
   if (voicingExtra.has(key)) return ctx.answerCallbackQuery("Already voicing");
@@ -122,8 +150,11 @@ extra.callbackQuery(/^voice-extra-voice:([0-9a-f]+):(.+)$/, async (ctx) => {
       release,
     );
     queued = true;
-    await ctx.answerCallbackQuery();
-    await clearButtons(ctx);
+    await answerPress(ctx);
+    await replaceButton(ctx, ctx.callbackQuery.data, {
+      text: `⏳ ${voiceLabel(voice.name)}`,
+      callback_data: `voice-extra-busy:${key}`,
+    });
   } finally {
     if (!queued) voicingExtra.delete(key);
   }

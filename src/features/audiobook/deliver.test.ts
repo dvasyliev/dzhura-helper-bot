@@ -15,7 +15,10 @@ vi.mock("../../lib/tts/voice.ts", () => ({ voiceChapters: vi.fn() }));
 const tracks = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("../../lib/book/tracks.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/book/tracks.ts")>()),
-  chapters: () => tracks.list,
+  chapters: (_book: unknown, withSkipped = false) =>
+    (tracks.list as { skipped?: boolean }[]).filter(
+      (c) => withSkipped || !c.skipped,
+    ),
 }));
 vi.mock("../../lib/library/books.ts", () => ({ syncBook: vi.fn() }));
 
@@ -97,6 +100,25 @@ beforeEach(() => {
   tracks.list = todo;
   vi.mocked(syncBook).mockReset();
 });
+
+/** An api that records the order of the messages and audio titles it sends. */
+const orderApi = () => {
+  const order: string[] = [];
+  const api = {
+    ...fakeApi(),
+    sendMessage: vi.fn(async (_chat: number, text: string) => {
+      order.push(text);
+      return {};
+    }),
+    sendAudio: vi.fn(
+      async (_chat: number, _file: unknown, extra: { title: string }) => {
+        order.push(extra.title);
+        return {};
+      },
+    ),
+  };
+  return { order, api };
+};
 
 describe("voiceBook", () => {
   it("in a job, the status message carries «⏹ Stop» until the voicing ends", async () => {
@@ -202,26 +224,38 @@ describe("voiceBook", () => {
     const chapters = many(3);
     chapters[0]!.text = "Частина перша\nx";
     chapters[2]!.text = "Частина друга\nx";
-    const order: string[] = [];
-    const api = {
-      ...fakeApi(),
-      sendMessage: vi.fn(async (_chat: number, text: string) => {
-        order.push(text);
-        return {};
-      }),
-      sendAudio: vi.fn(
-        async (_chat: number, _file: unknown, extra: { title: string }) => {
-          order.push(extra.title);
-          return {};
-        },
-      ),
-    };
+    const { order, api } = orderApi();
     await voiceBook(api as unknown as Api, 5, book, voice, chapters, "new");
     expect(order).toEqual([
       "📖 <b>Частина перша</b>\n⏱ 1 min",
       "001. Chapter: 1",
       "002. Chapter: 2",
       "📖 <b>Частина друга</b>\n⏱ 1 min",
+      "003. Chapter: 3",
+    ]);
+  });
+
+  it("finds a track's book part by its index even when a hidden skipped track comes first", async () => {
+    vi.mocked(syncBook).mockResolvedValue(undefined);
+    const chapters = many(3);
+    Object.assign(chapters[0]!, { skipped: true, text: "Зміст\nx" });
+    chapters[2]!.text = "Частина перша\nx";
+    events([
+      { chapter: 1, files: ["/a/002.mp3"] },
+      { chapter: 2, files: ["/a/003.mp3"] },
+    ]);
+    const { order, api } = orderApi();
+    await voiceBook(
+      api as unknown as Api,
+      5,
+      book,
+      voice,
+      chapters.slice(1),
+      "new",
+    );
+    expect(order).toEqual([
+      "002. Chapter: 2",
+      "📖 <b>Частина перша</b>\n⏱ 1 min",
       "003. Chapter: 3",
     ]);
   });

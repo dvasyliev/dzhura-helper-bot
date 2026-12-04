@@ -18,6 +18,9 @@ cases = {
     "Глава ХІ\u0301І": "Глава дванадцята",
     "Книга і сім": "Книга і сім",
     "Книга ІІ": "Книга друга",
+    "Розділ iii": "Розділ третій",
+    "Том С. Сойєр": "Том С. Сойєр",
+    "Розділ С. Риба": "Розділ С. Риба",
 }
 
 
@@ -30,3 +33,7 @@ def test_lone_numeral_line() -> None:
     lines = numbers_to_words("І\nТекст\nХІ\u0301І\nЇ ось").split("\n")
     assert lines == ["Перший", "Текст", "Дванадцятий", "Ї ось"]
     assert numbers_to_words("С. Верн") == "С. Верн"
+
+
+def test_lone_numeral_lines_with_a_dot_and_latin() -> None:
+    assert numbers_to_words("ІІ.\nТекст\nIV\nX.").split("\n") == ["Другий.", "Текст", "Четвертий", "Десятий."]

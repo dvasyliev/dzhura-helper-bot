@@ -10,6 +10,8 @@ HEADINGS = {"розділ": "m", "частина": "f", "глава": "f", "кн
 ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
 # Latin plus the Cyrillic lookalikes І, Х, С that Ukrainian texts often use.
 ROMAN_LETTERS = "IVXLCІХС"
+# A heading also takes a lowercase Latin numeral («Розділ iii»).
+HEADING_LETTERS = ROMAN_LETTERS + "ivx"
 STRESS = "\u0301"
 CYRILLIC_TO_LATIN = str.maketrans("ІХС", "IXC")
 
@@ -33,18 +35,19 @@ def ordinal(n: int, form: str = "m") -> str:
 
 
 def is_roman(s: str) -> bool:
-    return bool(s) and all(c in ROMAN_LETTERS for c in s)
+    return bool(s) and all(c in HEADING_LETTERS for c in s)
 
 
 def roman(s: str) -> int:
-    values = [ROMAN[c] for c in s.replace(STRESS, "").translate(CYRILLIC_TO_LATIN)]
+    values = [ROMAN[c] for c in s.replace(STRESS, "").translate(CYRILLIC_TO_LATIN).upper()]
     return sum(-v if i + 1 < len(values) and v < values[i + 1] else v for i, v in enumerate(values))
 
 
 def numbers_to_words(text: str) -> str:
     heading = "|".join(HEADINGS)
     text = re.sub(
-        rf"\b((?i:{heading}))\s+([{ROMAN_LETTERS}{STRESS}]+|\d+)\b",
+        # A lone С before a capitalised word is an initial («Том С. Сойєр»), not a hundred.
+        rf"\b((?i:{heading}))\s+(?![СC]\b\.?\s+[A-ZА-ЯІЇЄҐ])([{HEADING_LETTERS}{STRESS}]+|\d+)\b",
         lambda m: (
             f"{m[1]} {ordinal(roman(m[2]) if is_roman(m[2].replace(STRESS, '')) else int(m[2]), HEADINGS[m[1].lower()])}"
         ),

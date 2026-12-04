@@ -51,8 +51,8 @@ export async function voiceBook(
   };
   /** Voiced and not sent yet. */
   const waiting: { chapter: Chapter; files: string[] }[] = [];
-  /** The book's own part of each track, by its index. */
-  const tracks = bookChapters(book);
+  /** The book's own part of each track, by its index; skipped tracks count, so the indexes line up. */
+  const tracks = bookChapters(book, true);
   const parts = bookParts(tracks);
   /** The part whose message the private chat showed last. */
   let shownPart: string | undefined;
