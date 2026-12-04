@@ -10,22 +10,7 @@ function minutes(separated: boolean): [number, number] {
   return separated ? [1, 1] : [2, 3];
 }
 
-/** Rough time for one version and for both: separating the voice is the slow part, each video then takes ~1 min to upload. */
-export function estimate({
-  separated,
-  youtube,
-}: {
-  separated: boolean;
-  youtube: boolean;
-}): string {
-  const [low, high] = minutes(separated);
-  const upload = youtube ? 1 : 0;
-  const range = (extra: number) =>
-    low === high ? `${low + extra}` : `${low + extra}–${high + extra}`;
-  return `Takes ≈${range(upload)} min, both ≈${range(2 * upload + 1)} min.`;
-}
-
-/** The longer end of `estimate` for the versions asked, to count the time left from. */
+/** The longer end of the time the versions asked take, to count the time left from. */
 export function expectedMinutes({
   separated,
   youtube,

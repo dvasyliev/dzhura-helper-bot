@@ -53,7 +53,7 @@ describe("karaoke.actions", () => {
     expect(actions?.buttons).toHaveLength(1);
   });
 
-  it("offers karaoke for a YouTube video, with the version as its question", async () => {
+  it("offers karaoke for a YouTube video, started at once", async () => {
     const actions = await karaoke.actions?.({
       kind: "youtube",
       id: "dQw4w9WgXcQ",
@@ -63,6 +63,47 @@ describe("karaoke.actions", () => {
     ]);
     expect(actions?.ask).toBeTypeOf("function");
   });
+
+  it.each([
+    [
+      "on the card's button",
+      async (api: ReturnType<typeof fakeApi>) => {
+        await pressButton(karaoke.composer!, api, "karaoke:open:aaaaaaaaaaa");
+      },
+    ],
+    [
+      "from the ask of a lone link",
+      async (api: ReturnType<typeof fakeApi>) => {
+        const actions = await karaoke.actions?.({
+          kind: "youtube",
+          id: "aaaaaaaaaaa",
+        });
+        const chat = { id: 7, type: "private", first_name: "Owner" };
+        const update = {
+          update_id: 1,
+          message: { message_id: 3, date: 0, chat },
+        };
+        const me = { id: 1, is_bot: true, first_name: "Bot", username: "bot" };
+        await actions?.ask?.(
+          new Context(update as Update, api as unknown as Api, me as never),
+        );
+      },
+    ],
+  ])(
+    "starts both versions at once %s, with no question",
+    async (_where, press) => {
+      vi.mocked(runKaraoke).mockClear();
+      const api = fakeApi();
+      await press(api);
+      await vi.waitFor(() => expect(runKaraoke).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(runKaraoke).mock.calls[0]?.[0].versions).toEqual([
+        "music",
+        "vocals",
+      ]);
+      const sent = api.sendMessage.mock.calls.map(([, text]) => text);
+      expect(sent.filter((text) => text.includes("Which version"))).toEqual([]);
+    },
+  );
 
   it("offers nothing for another link", async () => {
     expect(
@@ -282,7 +323,6 @@ describe("karaoke done message", () => {
     });
     const api = fakeApi();
     await pressButton(karaoke.composer!, api, "karaoke:open:dQw4w9WgXcQ");
-    await pressButton(karaoke.composer!, api, "karaoke:both:dQw4w9WgXcQ");
     const done = () =>
       api.sendMessage.mock.calls
         .map(([, text]) => text)

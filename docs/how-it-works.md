@@ -73,7 +73,7 @@ Send a PDF book (a text PDF, read into `book.md` as for the audiobook) and press
 
 ## How karaoke is made
 
-You send a link to a YouTube music clip (uk, ru or en), the bot asks "❓ Which version?" with a time forecast: "🎵 Karaoke" (music only), "🎤 Vocals" (with vocals) or "🎵🎤 Both". Each button carries the clip's id, so every question keeps its own song. The pressed question itself becomes the job's message: "In queue" with Cancel while it waits, then the status with Stop. The status shows the step it is on, like `3/8 · Recognising the singing · ≈2 min left`; without YouTube set up there are 7 steps, with no upload. [karaoke.py](../src/dzhura_helper_bot/karaoke/karaoke.py) does it all:
+You send a link to a YouTube music clip (uk, ru or en), the bot makes both versions at once, music only and with the singer's vocals, with no question; the card's "🎤 Karaoke" button does the same. The job's status is a new message: "In queue" with Cancel while it waits, then the status with Stop. The status shows the step it is on, like `3/8 · Recognising the singing · ≈2 min left`; without YouTube set up there are 7 steps, with no upload. [karaoke.py](../src/dzhura_helper_bot/karaoke/karaoke.py) does it all:
 
 1. **Download** the clip in 720p (`yt-dlp`).
 2. **Separate the vocals** from the music (`audio-separator`, ~1 min per new song).

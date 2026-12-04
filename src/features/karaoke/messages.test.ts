@@ -1,24 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  estimate,
-  expectedMinutes,
-  friendly,
-  problemsText,
-} from "./messages.ts";
-
-describe("estimate", () => {
-  it("counts the upload of each video and the second render", () => {
-    expect(estimate({ separated: true, youtube: true })).toBe(
-      "Takes ≈2 min, both ≈4 min.",
-    );
-    expect(estimate({ separated: false, youtube: true })).toBe(
-      "Takes ≈3–4 min, both ≈5–6 min.",
-    );
-    expect(estimate({ separated: true, youtube: false })).toBe(
-      "Takes ≈1 min, both ≈2 min.",
-    );
-  });
-});
+import { expectedMinutes, friendly, problemsText } from "./messages.ts";
 
 describe("expectedMinutes", () => {
   it("is the longer end of the estimate, for one version or both", () => {

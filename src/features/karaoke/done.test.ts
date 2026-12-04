@@ -9,72 +9,42 @@ import { runKaraoke } from "./pipeline.ts";
 const started = () =>
   vi.mocked(runKaraoke).mock.calls.map(([job]) => (job as { id: string }).id);
 
-/** The «Which version?» buttons the last question had. */
-function versionButtons(api: ReturnType<typeof fakeApi>): string[] {
-  const options = api.sendMessage.mock.lastCall?.[2] as {
-    reply_markup: { inline_keyboard: { callback_data: string }[][] };
-  };
-  return options.reply_markup.inline_keyboard
-    .flat()
-    .map((b) => b.callback_data);
-}
-
-describe("karaoke version question", () => {
-  it("makes the song of each question, whichever was asked last and after another started", async () => {
+describe("karaoke start", () => {
+  it("makes the song of each press", async () => {
     vi.mocked(runKaraoke).mockClear();
     const api = fakeApi(21);
     await pressButton(karaoke.composer!, api, "karaoke:open:aaaaaaaaaaa");
-    const first = versionButtons(api);
     await pressButton(karaoke.composer!, api, "karaoke:open:bbbbbbbbbbb");
-    const second = versionButtons(api);
-    expect(first).toEqual([
-      "karaoke:music:aaaaaaaaaaa",
-      "karaoke:vocals:aaaaaaaaaaa",
-      "karaoke:both:aaaaaaaaaaa",
-    ]);
-    await pressButton(karaoke.composer!, api, first[0]!);
-    await pressButton(karaoke.composer!, api, second[1]!);
     await vi.waitFor(() =>
       expect(started()).toEqual(["aaaaaaaaaaa", "bbbbbbbbbbb"]),
     );
   });
 
-  it("turns the question into the job's status, with its Stop button, instead of sending a new message", async () => {
+  it("shows the job's status with its Stop button in a new message", async () => {
     vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
       yield { step: "separate" };
     });
     const api = fakeApi(21);
     const chat = { id: 7, type: "private", first_name: "Owner" };
-    await pressButton(karaoke.composer!, api, "karaoke:both:aaaaaaaaaaa", {
+    await pressButton(karaoke.composer!, api, "karaoke:open:aaaaaaaaaaa", {
       chat,
     });
     await vi.waitFor(() =>
       expect(api.editMessageText).toHaveBeenCalledWith(
         7,
-        9,
+        21,
         expect.stringContaining("Separating the vocals"),
         expect.anything(),
       ),
     );
-    // startJob's 6th argument: the message its «In queue» line is shown in.
+    // The status is a new message, not a question turned into one.
+    expect(api.sendMessage).toHaveBeenCalledWith(
+      7,
+      expect.stringContaining("Processing"),
+      expect.anything(),
+    );
+    // startJob's 6th argument: no question to turn into the status.
     const startArgs = jobsMock.startJob.mock.lastCall as unknown[];
-    expect(startArgs[5]).toBe(9);
-    const sent = api.sendMessage.mock.calls.map(([, text]) => text);
-    expect(sent.filter((text) => text.includes("Processing"))).toEqual([]);
-  });
-
-  it("takes the song of a button without its id from the link its question answers", async () => {
-    vi.mocked(runKaraoke).mockClear();
-    const chat = { id: 7, type: "private", first_name: "Owner" };
-    await pressButton(karaoke.composer!, fakeApi(21), "karaoke:music", {
-      chat,
-      reply_to_message: {
-        message_id: 5,
-        date: 0,
-        chat,
-        text: "https://youtu.be/ccccccccccc",
-      },
-    });
-    await vi.waitFor(() => expect(started()).toEqual(["ccccccccccc"]));
+    expect(startArgs[5]).toBeUndefined();
   });
 });

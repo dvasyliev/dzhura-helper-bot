@@ -1,4 +1,4 @@
-import { Composer, InlineKeyboard, InputFile, type Context } from "grammy";
+import { Composer, InputFile, type Context } from "grammy";
 import { answerPress, clearButtons } from "../../lib/telegram/buttons.ts";
 import path from "node:path";
 import { ownerId } from "../../lib/telegram/owner.ts";
@@ -8,11 +8,9 @@ import {
   escape,
   HTML,
   problem,
-  quote,
 } from "../../lib/text/format.ts";
 import { startJob, stopKeyboard } from "../../lib/jobs/jobs.ts";
 import { isMusic, videoInfo } from "../../lib/video/info.ts";
-import { youtubeId } from "../../lib/video/link.ts";
 import { isMaking, setMaking, syncKaraoke } from "../../lib/library/karaoke.ts";
 import type { Feature } from "../../lib/feature/types.ts";
 import { leftText } from "../../lib/text/eta.ts";
@@ -24,12 +22,7 @@ import {
   statusText,
   withLanguage,
 } from "../../lib/text/status.ts";
-import {
-  estimate,
-  expectedMinutes,
-  friendly,
-  problemsText,
-} from "./messages.ts";
+import { expectedMinutes, friendly, problemsText } from "./messages.ts";
 import {
   isSeparated,
   runKaraoke,
@@ -125,58 +118,29 @@ composer.on("message:text", async (ctx, next) => {
   };
 });
 
-const VERSIONS: Record<string, Version[]> = {
-  music: ["music"],
-  vocals: ["vocals"],
-  both: ["music", "vocals"],
-};
-
-/** «Which version?» for the video `id`, with the forecast; each button carries the id, so every question keeps its own song. */
-async function askVersion(ctx: Context, id: string) {
-  const keyboard = new InlineKeyboard()
-    .text("🎵 Karaoke", `karaoke:music:${id}`)
-    .text("🎤 Vocals", `karaoke:vocals:${id}`)
-    .text("🎵🎤 Both", `karaoke:both:${id}`);
-  return ctx.reply(
-    `❓ ${bold("Which version?")}\n\n${quote([estimate({ separated: await isSeparated(id), youtube: uploading() })])}`,
-    { ...HTML, ...replyToOrigin(ctx.chat!.id), reply_markup: keyboard },
+/** Makes both versions of the video `id` at once; each press carries its own id, so every song keeps its own job. */
+async function makeBoth(
+  ctx: Context,
+  id: string,
+  chatId = ctx.chat!.id,
+): Promise<void> {
+  await start(
+    ctx,
+    {
+      url: `https://www.youtube.com/watch?v=${id}`,
+      id,
+      versions: ["music", "vocals"],
+    },
+    chatId,
   );
 }
 
 // The card's «Karaoke» button.
 composer.callbackQuery(/^karaoke:open:([\w-]{11})$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
+  await answerPress(ctx);
   await clearButtons(ctx);
-  await askVersion(ctx, ctx.match[1]);
+  await makeBoth(ctx, ctx.match[1]!);
 });
-
-composer.callbackQuery(
-  /^karaoke:(music|vocals|both)(?::([\w-]{11}))?$/,
-  async (ctx) => {
-    // A question sent before the buttons carried the id: the song is in the link it answers.
-    const id =
-      ctx.match[2] ??
-      youtubeId(ctx.callbackQuery.message?.reply_to_message?.text ?? "");
-    if (!id) return ctx.answerCallbackQuery("Send the link again.");
-    await answerPress(ctx);
-    // First: the queue's Cancel or the status's Stop button takes the question's place.
-    await clearButtons(ctx);
-    const chatId = ctx.chat!.id;
-    const question =
-      chatId === ownerId() ? ctx.callbackQuery.message?.message_id : undefined;
-    await start(
-      ctx,
-      {
-        url: `https://www.youtube.com/watch?v=${id}`,
-        id,
-        versions: VERSIONS[ctx.match[1]!]!,
-      },
-      chatId,
-      undefined,
-      question,
-    );
-  },
-);
 
 /** Tells the owner the video is made from the recognised lyrics, and shows them to fix and send back. */
 async function showGuessed(ctx: Context, chatId: number, text: string) {
@@ -249,22 +213,20 @@ export const karaoke: Feature = {
     if (info && !isMusic(info)) return;
     return {
       buttons: [{ text: "🎤 Karaoke", data: `karaoke:open:${input.id}` }],
-      ask: (ctx) => askVersion(ctx, input.id),
+      ask: (ctx) => makeBoth(ctx, input.id),
     };
   },
 };
 
 /**
  * Runs the job in the background in `chatId` (now or after the jobs queued before it), editing one status
- * message, and sends the result or asks for lyrics; `onCancel` runs if it is cancelled while waiting. `question` (a
- * message in the owner's chat) becomes the «In queue» message and then the status, instead of new messages.
+ * message, and sends the result or asks for lyrics; `onCancel` runs if it is cancelled while waiting.
  */
 async function start(
   ctx: Context,
   job: KaraokeJob,
   chatId = ctx.chat!.id,
   onCancel?: () => Promise<void>,
-  question?: number,
 ): Promise<void> {
   const expected = expectedMinutes({
     separated: await isSeparated(job.id),
@@ -288,7 +250,6 @@ async function start(
       ctx,
       chatId,
       stepText("download", left(), name),
-      question,
     );
     const working = () =>
       void ctx.api.sendChatAction(chatId, "record_video").catch(() => {}); // only the «recording» hint; the job does not need it
@@ -309,36 +270,21 @@ async function start(
         { ...HTML, ...replyToOrigin(chatId) },
       )
       .then(() => {}, console.error);
-  startJob(
-    ctx.api,
-    jobName(name.what, name.title),
-    work,
-    stopped,
-    onCancel,
-    question,
-  );
+  startJob(ctx.api, jobName(name.what, name.title), work, stopped, onCancel);
 }
 
-/** The job's status message with its Stop button: the `question` turned into it, else (none, or it can't be edited) a new one. */
+/** The job's status message with its Stop button. */
 async function showStatus(
   ctx: Context,
   chatId: number,
   text: string,
-  question: number | undefined,
 ): Promise<number> {
-  const extra = { ...HTML, reply_markup: stopKeyboard() };
-  if (question !== undefined) {
-    try {
-      await ctx.api.editMessageText(chatId, question, text, extra);
-      return question;
-    } catch (error) {
-      console.error(
-        "Karaoke: turning the question into the status failed:",
-        error,
-      );
-    }
-  }
-  return (await ctx.api.sendMessage(chatId, text, extra)).message_id;
+  return (
+    await ctx.api.sendMessage(chatId, text, {
+      ...HTML,
+      reply_markup: stopKeyboard(),
+    })
+  ).message_id;
 }
 
 /** Edits the status message per step and sends each karaoke or the lyrics buttons. */
