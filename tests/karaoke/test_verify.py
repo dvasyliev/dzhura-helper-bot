@@ -1,4 +1,5 @@
 import json
+import re
 import wave
 from pathlib import Path
 
@@ -6,13 +7,14 @@ import numpy as np
 import pytest
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
-from dzhura_helper_bot.karaoke.subtitles import ts
+from dzhura_helper_bot.karaoke.subtitles import build_ass, ts
 from dzhura_helper_bot.karaoke import verify as verify_module
 from dzhura_helper_bot.karaoke.verify import (
     Problem,
     check_after_voice,
     check_ass,
     check_entities,
+    check_fit,
     check_labels,
     check_lines,
     check_mix,
@@ -449,3 +451,30 @@ def test_check_lines_ignores_an_ad_lib_when_pairing_with_the_lrc() -> None:
     lines = [line("a", 1.0, 3.0), {**line("а-а", 4.0, 5.0), "adlib": True}, line("b", 6.0, 8.0)]
     lrc = [{"text": "a", "lrc_start": 1.0}, {"text": "b", "lrc_start": 6.0}]
     assert check_lines(lines, lrc) == []
+
+
+def test_fit_flags_a_title_wider_than_the_frame() -> None:
+    # The title card of «Порнофильмы, Котляров Владимир Андреевич — Это пройдёт» ran off both edges.
+    title = "Порнофильмы, Котляров Владимир Андреевич — Это пройдёт"
+    ass = build_ass([line("слово", 10.0, 11.0)], 1280, 720, "t").replace("}t\n", "}" + title + "\n")
+    ass = re.sub(r"Style: Title,Arial,\d+", "Style: Title,Arial,84", ass)
+    [problem] = check_fit(ass)
+    assert problem.check == "fit"
+    assert title in problem.text
+
+
+def test_fit_flags_a_lyric_line_wider_than_the_frame() -> None:
+    text = "Я буду чекати на тебе на даху до самого ранку і навіть тоді коли зійде сонце"
+    ass = (
+        "[Script Info]\nPlayResX: 1280\nPlayResY: 720\n\n[V4+ Styles]\n"
+        "Style: Lyric,Arial,64,&H00E0901E&\n" + ASS + lyric(1.0, 5.0, (text, 1.5, 4.0))
+    )
+    [problem] = check_fit(ass)
+    assert problem.at == 1.0
+
+
+def test_fit_passes_what_build_ass_writes() -> None:
+    long = "Я буду чекати на тебе на даху до самого ранку і навіть тоді коли зійде сонце над містом"
+    words = [{"text": w, "start": 10 + k * 0.4, "end": 10.35 + k * 0.4} for k, w in enumerate(long.split())]
+    title = "O.Torvald, Е.Галич, Д.Мизюк, Я.Вильчик, Р.Кальмук, В.Карпяк, Н.Райда — Радіомережі"
+    assert check_fit(build_ass([{"text": long, "words": words}], 1280, 720, title)) == []

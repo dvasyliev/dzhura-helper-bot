@@ -31,7 +31,7 @@ from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
-from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD
+from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD, SIDES, text_width
 from dzhura_helper_bot.karaoke.timing import fill_times, heard_marks, second_marks
 
 # Decoding or probing one rendered clip takes seconds; 10 minutes only catches a hung ffmpeg.
@@ -256,6 +256,25 @@ def check_labels(ass: str) -> list[Problem]:
     return problems
 
 
+def check_fit(ass: str) -> list[Problem]:
+    """A row of the title card or a lyric line wider than the frame less its side margins: cut at the edges."""
+    frame = re.search(r"PlayResX: (\d+)", ass)
+    if not frame:  # a bare list of events has no frame to measure against
+        return []
+    room = int(frame.group(1)) - SIDES
+    sizes = dict(re.findall(r"Style: (\w+),[^,]*,(\d+)", ass))
+    problems = []
+    for show, _, style, text in _events(ass):
+        if style not in ("Title", "Lyric"):
+            continue
+        fs = re.search(r"\\fs(\d+)", text)
+        size = int(fs.group(1)) if fs else int(sizes[style])
+        for row in re.sub(r"\{[^}]*\}", "", text).split("\\N"):
+            if (w := text_width(row.strip(), size)) > room + 1:
+                problems.append(Problem("fit", show, f"«{row.strip()}» is {w:.0f} px wide, the frame has {room}"))
+    return problems
+
+
 _ENTITY = re.compile(r"&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);")
 
 
@@ -414,6 +433,7 @@ def check_song(work: str) -> list[Problem]:
         *(replace(p, at=p.at + pause) for p in sung),
         *check_ass(ass, delay(shown, pause)),
         *check_labels(ass),
+        *check_fit(ass),
         *check_entities(ass),
         *check_no_text(ass, samples, pause, backing_spans(shown)),
     ]

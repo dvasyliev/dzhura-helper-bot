@@ -38,6 +38,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | A count-in click falls on the song | `click` | video | none; listed under the video | — |
 | «звук ±2 с» (sound off by about 2 s; this was a false alarm) | `sound-sync` | video | the search is narrowed to ±0.5 s | Ніжно, ТЕХНО, Залишим |
 | No storyboard for a song with 100+ moments (ffmpeg: «Cannot allocate memory») | the storyboard's own frame count | storyboard | the frame pick is a balanced sum, under ffmpeg's expression depth of 100 | Перша дискотека, Онліфанс |
+| Text cut off at the edge of the frame: the title card «Порнофильмы, Котляров Владимир Андреевич — Это пройдёт» ran off both edges; a long line shrank too small to read | `fit` | words | `subtitles.py`: the title card puts the artist and the song on rows of their own, shrinks from 84 to 48 px (at 720p), then wraps; a lyric line shrinks from 64 to 44 px, and one still too wide is split in two at the word that balances its halves. The check measures every title row and lyric line against the frame less its 80 px of margins | Порнофильмы — Это пройдёт |
 | Text cut off at the edge of the frame | `cut-off` | storyboard | none; listed under the video | — |
 | Two lines or words drawn over each other | `overlap` (storyboard kind) | storyboard | none; listed under the video | — |
 | A line on screen that is not sung | `extra-line` | storyboard | none; listed under the video | — |

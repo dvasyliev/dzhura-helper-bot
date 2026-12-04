@@ -161,7 +161,7 @@ def test_build_ass() -> None:
     assert sum(",Countdown," in l and "\\clip(" in l for l in ass.splitlines()) == 2, (
         "two countdown bars: before the first line and after the 13 s pause"
     )
-    assert "Artist — Song" in ass, "title card: the first countdown starts at 6.5 s"
+    assert "Artist\\NSong" in ass, "title card: the first countdown starts at 6.5 s"
     assert "\\kf50}Раз" in ass and "\\k20}" in ass, "word fill and the gap between words"
     assert "\\move(" in ass, "marker before «Раз два»"
     tall = build_ass([{"text": "Раз", "words": [w("Раз", 10, 11)]}], 404, 720, "T")
@@ -178,7 +178,7 @@ def test_build_ass_title_card() -> None:
     wide = build_ass([{"text": "дуже " * 30, "words": [w("дуже " * 30, 10, 20)]}], 1280, 720, "T")
     assert "\\fs" in wide.split("[Events]")[1], "a line wider than the frame is shrunk"
     intro = build_ass([{"text": "Раз", "words": [w("Раз", 6.0, 6.5)]}], 1280, 720, "Artist — Song")
-    assert "Artist — Song" in intro.split("[Events]")[1], "a 6 s intro still has room for the title card"
+    assert "Artist\\NSong" in intro.split("[Events]")[1], "a 6 s intro still has room for the title card"
 
 
 def test_song_name() -> None:

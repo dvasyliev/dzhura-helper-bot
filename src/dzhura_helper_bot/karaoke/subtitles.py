@@ -21,6 +21,9 @@ MARKER_LEAD = 1.5  # seconds the marker travels
 SHOW_AHEAD = 3.0  # a line appears at most this long before its first word
 HIDE_AFTER = 1.0  # and goes this long after its last word
 MARKER_FROM, MARKER_TO = 140, 16  # px left of the line at 720p
+TITLE_MAX, TITLE_MIN = 84, 48  # font sizes at 720p: the title card shrinks to fit, then wraps
+LYRIC_MAX, LYRIC_MIN = 64, 44  # a lyric line shrinks to fit; one too long at the smallest is split in two
+SIDES = 80  # px kept free at the left and right edges together (the styles' margins)
 
 _probe = ImageFont.truetype(FONT_FILE, 100)
 _ascent, _descent = _probe.getmetrics()
@@ -71,7 +74,7 @@ def _layout(width: int, height: int, title: str) -> _Layout:
         width=width,
         s=s,
         title=title,
-        font=round(64 * s),
+        font=round(LYRIC_MAX * s),
         slot_y=[height - round(160 * s), height - round(80 * s)],
         bar_w=round(360 * s),
         bar_h=round(18 * s),
@@ -104,7 +107,9 @@ def _countdown(
         ticks = [(n, cd_end - n * beat) for n in range(DIGITS, 0, -1)]
     events: list[Event] = []
     if prev_end == 0.0 and cd_start > 2.0:
-        events.append((2, 0.3, cd_start - 0.2, "Title", f"{{\\fad(400,400)}}{lay.title}"))
+        size, rows = _title_rows(lay)
+        fs = f"\\fs{size}" if size != round(TITLE_MAX * lay.s) else ""
+        events.append((2, 0.3, cd_start - 0.2, "Title", f"{{\\fad(400,400){fs}}}" + "\\N".join(rows)))
 
     x1, y1 = (lay.width - lay.bar_w) // 2, lay.bar_y - lay.bar_h // 2
     x2, y2 = x1 + lay.bar_w, y1 + lay.bar_h
@@ -125,12 +130,66 @@ def _countdown(
     return events, bar_start, ticks
 
 
+def _wrap(words: list[str], size: int, room: float) -> list[str]:
+    """`words` in rows no wider than `room` at `size`, filled greedily; a word wider than that gets a row of its own."""
+    rows: list[str] = []
+    for word in words:
+        if rows and text_width(f"{rows[-1]} {word}", size) <= room:
+            rows[-1] += f" {word}"
+        else:
+            rows.append(word)
+    return rows
+
+
+def _title_rows(lay: _Layout) -> tuple[int, list[str]]:
+    """(font size, rows) of the title card: the artist and the song on rows of their own, shrunk to fit the screen
+    down to TITLE_MIN, then wrapped at that size."""
+    rows = [part for part in lay.title.split(" — ", 1) if part] or [""]
+    room, small = lay.width - SIDES, round(TITLE_MIN * lay.s)
+    size = round(TITLE_MAX * lay.s)
+    widest = max(text_width(row, size) for row in rows)
+    if widest > room:
+        size = max(small, int(size * room / widest))
+    while size > small and any(text_width(row, size) > room for row in rows):
+        size -= 1
+    return size, [wrapped for row in rows for wrapped in _wrap(row.split(), size, room)]
+
+
+def _split_long(lay: _Layout, lines: list[dict]) -> list[dict]:
+    """Each line too wide for the screen at LYRIC_MIN split at the word that balances its two halves, until all fit."""
+    out = []
+    small, room = round(LYRIC_MIN * lay.s), lay.width - SIDES
+    for ln in lines:
+        words = ln["words"]
+        if len(words) < 2 or text_width(ln["text"], small) <= room:
+            out.append(ln)
+            continue
+
+        def width(part: list[dict]) -> float:
+            return text_width(" ".join(w["text"] for w in part), small)
+
+        k = min(range(1, len(words)), key=lambda k: max(width(words[:k]), width(words[k:])))
+        halves = [
+            {
+                **ln,
+                "text": " ".join(w["text"] for w in part),
+                "start": part[0]["start"],
+                "end": part[-1]["end"],
+                "words": part,
+            }
+            for part in (words[:k], words[k:])
+        ]
+        out += _split_long(lay, halves)
+    return out
+
+
 def _fit(lay: _Layout, text: str) -> tuple[int, float]:
-    """(font size, width in px) of a line, shrunk to fit the screen."""
+    """(font size, width in px) of a line, shrunk to fit the screen, down to LYRIC_MIN."""
     size = lay.font
     w = text_width(text, size)
-    if w > lay.width - 80:
-        size = int(size * (lay.width - 80) / w)
+    room = lay.width - SIDES
+    if w > room:
+        size = max(round(LYRIC_MIN * lay.s), int(size * room / w))
         w = text_width(text, size)
     return size, w
 
@@ -207,6 +266,7 @@ def build_ass(lines: list[dict], width: int, height: int, title: str, count_in: 
         {**ln, "text": ln["text"].strip(), "start": ln["words"][0]["start"], "end": ln["words"][-1]["end"]}
         for ln in lines
     ]
+    lines = _split_long(lay, lines)
     events: list[Event] = []
     prev_end = 0.0
     for block in _blocks(lines):
@@ -227,7 +287,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Lyric,Arial,{font},{SUNG},&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,2,2,40,40,40,1
-Style: Title,Arial,{round(84 * s)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,3,5,40,40,40,1
+Style: Title,Arial,{round(TITLE_MAX * s)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,3,5,40,40,40,1
 Style: Countdown,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,7,0,0,0,1
 Style: Digit,Arial,{round(150 * s)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{round(6 * s)},0,5,0,0,0,1
 Style: Marker,Arial,20,{SUNG},{SUNG},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,5,0,0,0,1
