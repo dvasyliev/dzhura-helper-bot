@@ -32,6 +32,11 @@ describe("owner file", () => {
     expect(await loadOwner(dir)).toBeUndefined();
   });
 
+  it.each(["0", "-1", "1.5"])("reads the id %s as not bound", async (id) => {
+    await writeFile(join(dir, "owner.json"), `{"ownerId":${id}}`);
+    expect(await loadOwner(dir)).toBeUndefined();
+  });
+
   it("refuses the real data folder under Vitest", async () => {
     await expect(saveOwner("data", 1)).rejects.toThrow("real data/owner.json");
   });

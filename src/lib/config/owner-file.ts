@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { readJsonOrUndefined } from "../fs/json.ts";
 
-const ownerSchema = z.object({ ownerId: z.number() });
+const ownerSchema = z.object({ ownerId: z.number().int().positive() });
 
 const ownerFile = (dataDir: string) => join(dataDir, "owner.json");
 

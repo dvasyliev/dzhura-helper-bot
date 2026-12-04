@@ -195,3 +195,45 @@ describe("without an owner", () => {
     expect(sent.length).toBeGreaterThan(0);
   });
 });
+
+describe("a missing Python extra", () => {
+  const chat = { id: 7, type: "private", first_name: "O" };
+  const from = { id: 7, is_bot: false, first_name: "O" };
+
+  it("gives the hint for a sent PDF and starts no job", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const bot = createBot("1:test", new Set(["py-pdf"]));
+    await bot.handleUpdate(
+      update(3, {
+        message: {
+          message_id: 4,
+          date: 0,
+          chat,
+          from,
+          document: { file_id: "f", file_unique_id: "u", file_name: "a.pdf" },
+        },
+      }),
+    );
+    const methods = sent.map((s) => s.method);
+    expect(methods).not.toContain("getFile");
+    const messages = sent.filter((s) => s.method === "sendMessage");
+    expect(messages).toHaveLength(1);
+    expect(methods).not.toContain("sendDocument");
+    expect(String(messages[0]?.payload["text"])).toContain(
+      "uv sync --inexact --extra pdf",
+    );
+  });
+
+  it("gives the hint for a karaoke press and starts no job", async () => {
+    setOwnerId(7);
+    sent.length = 0;
+    const bot = createBot("1:test", new Set(["py-karaoke"]));
+    await bot.handleUpdate(press("karaoke:open:dQw4w9WgXcQ"));
+    const texts = sent
+      .filter((s) => s.method === "sendMessage")
+      .map((s) => String(s.payload["text"]));
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain("py-karaoke");
+  });
+});

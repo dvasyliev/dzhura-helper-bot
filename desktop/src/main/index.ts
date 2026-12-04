@@ -171,9 +171,17 @@ async function main(): Promise<void> {
       },
       changeToken: () => {
         void (async () => {
+          const { response } = await dialog.showMessageBox({
+            type: "warning",
+            message: "Forget the bot token and ask for a new one?",
+            buttons: ["Change token", "Cancel"],
+            defaultId: 1,
+            cancelId: 1,
+          });
+          if (response !== 0 || !(await confirmIdle(bot, "Restart"))) return;
           await secrets.clear();
           bot.token = undefined;
-          await restartBot(bot);
+          await bot.restart();
         })().catch(logFailure("Changing the token"));
       },
       quit: () => app.quit(),

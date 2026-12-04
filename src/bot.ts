@@ -5,11 +5,13 @@ import { ownerId, ownerIsSet } from "./lib/telegram/owner.ts";
 import { bindOwner, type Binding } from "./lib/telegram/bind-owner.ts";
 import { originOf, replyToOrigin, withOrigin } from "./lib/telegram/origin.ts";
 import { FEATURES, MENU, type MenuItem } from "./features/index.ts";
+import { karaoke } from "./features/karaoke/index.ts";
+import { summary } from "./features/summary/index.ts";
 import { label, menuCommands } from "./commands.ts";
 import { library, privateOnly } from "./features/library/index.ts";
 import { queue } from "./features/queue/index.ts";
 import { bold, code, escape, HTML } from "./lib/text/format.ts";
-import { receiveBook, type Input } from "./lib/input/input.ts";
+import { isBookFile, receiveBook, type Input } from "./lib/input/input.ts";
 import { bookSearch } from "./lib/input/search.ts";
 import { missingFor, type Tool } from "./lib/tools/tools.ts";
 
@@ -58,6 +60,8 @@ export function createBot(
 
   // A sent book, or a link some feature can use, gets one card with every feature's actions, before the features see the message.
   bot.on("message:document", async (ctx, next) => {
+    const isPdf = isBookFile(ctx.message.document.file_name ?? "") === "pdf";
+    if (isPdf && (await warnMissing(ctx, ["py-pdf"], missing))) return;
     if (!(await receiveBook(ctx, (input) => show(ctx, input, missing))))
       await next();
   });
@@ -65,6 +69,14 @@ export function createBot(
     const reply = await routeText(ctx.message.text, FEATURES);
     if (reply) await answer(ctx, reply, missing);
     else await next();
+  });
+
+  // A press that starts a YouTube job: with a missing tool, the hint and no job.
+  bot.callbackQuery(KARAOKE_PRESS, async (ctx, next) => {
+    if (!(await warnMissing(ctx, karaoke.needs, missing))) await next();
+  });
+  bot.callbackQuery(SUMMARY_PRESS, async (ctx, next) => {
+    if (!(await warnMissing(ctx, summary.needs, missing))) await next();
   });
 
   for (const feature of FEATURES)
@@ -114,23 +126,44 @@ async function answer(ctx: Context, reply: Card, missing: ReadonlySet<Tool>) {
   );
 }
 
-async function open(ctx: Context, item: MenuItem, missing: ReadonlySet<Tool>) {
+const KARAOKE_PRESS = /^karaoke:(open|make):/;
+const SUMMARY_PRESS = /^summary:(text|audio|voice):|^summary:[\w-]{11}$/;
+
+/** The ⚠️ hint for the missing tools of `needs`, or undefined when none is missing. */
+function missingHint(
+  needs: Tool[] | undefined,
+  missing: ReadonlySet<Tool>,
+): string | undefined {
   const tools = [
-    ...new Map(
-      item.features
-        .flatMap((f) => missingFor(f.needs, missing))
-        .map((t) => [t.tool, t]),
-    ).values(),
+    ...new Map(missingFor(needs, missing).map((t) => [t.tool, t])).values(),
   ];
-  if (tools.length)
-    await ctx.reply(
-      [
-        `⚠️ ${bold("Not installed on the Mac")}, so this may fail:`,
-        ...tools.map((t) => `• ${t.tool}: ${code(escape(t.install))}`),
-        "Install, then restart the bot.",
-      ].join("\n"),
-      HTML,
-    );
+  if (!tools.length) return undefined;
+  return [
+    `⚠️ ${bold("Not installed on the Mac")}, so this may fail:`,
+    ...tools.map((t) => `• ${t.tool}: ${code(escape(t.install))}`),
+    "Install, then restart the bot.",
+  ].join("\n");
+}
+
+/** Replies with the hint when a tool of `needs` is missing; true then, so the caller starts no job. */
+async function warnMissing(
+  ctx: Context,
+  needs: Tool[] | undefined,
+  missing: ReadonlySet<Tool>,
+): Promise<boolean> {
+  const hint = missingHint(needs, missing);
+  if (!hint) return false;
+  if (ctx.callbackQuery) await ctx.answerCallbackQuery();
+  await ctx.reply(hint, { ...HTML, ...replyToOrigin(ctx.chat!.id) });
+  return true;
+}
+
+async function open(ctx: Context, item: MenuItem, missing: ReadonlySet<Tool>) {
+  const hint = missingHint(
+    item.features.flatMap((f) => f.needs ?? []),
+    missing,
+  );
+  if (hint) await ctx.reply(hint, HTML);
   await ctx.reply(item.hint, HTML);
   await item.open?.(ctx);
 }
