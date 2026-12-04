@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from dzhura_helper_bot.karaoke import align as align_module
+from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
 from dzhura_helper_bot.karaoke.agree import hums_on_words, in_doubt, move_agreed, snap_lines
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.lyrics import Line
@@ -136,6 +137,21 @@ def test_tekhno_puts_a_line_the_model_did_not_hear_on_its_voice(monkeypatch: pyt
     _, lines = aligned("007_tekhno_zi_slozamy", monkeypatch)
 
     assert late_or_early(lines, {"Зі сльозами змішав": 28.35}) == {}
+
+
+def test_teresa_shares_the_intro_hums_between_their_two_lines(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Teresa & Maria 0:00-0:17: two lines «У-у-у, у-у-у-у-у, у-у-у, у-у-у-у-у» sung as one melody twice (0.5-7.6 and
+    # 7.7-17.3); no model hears a held «у», so the aligner put most of line 2's hums on line 1 and line 2 in 1.3 s
+    data, lines = placed("008_teresa_intro_hums", monkeypatch)
+    _, clip = load(SONGS / "008_teresa_intro_hums")
+
+    first, second, *_ = align_module.spread_crammed(lines, align_module.voiced_frames(clip.samples, SAMPLE_RATE))
+
+    span = [ln["words"][-1]["end"] - ln["words"][0]["start"] for ln in (first, second)]
+    assert first["words"][0]["start"] < 1.0
+    assert 6.5 < second["words"][0]["start"] < 9.0
+    assert second["words"][-1]["end"] <= 17.4
+    assert min(span) > 0.6 * max(span)
 
 
 def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green() -> None:

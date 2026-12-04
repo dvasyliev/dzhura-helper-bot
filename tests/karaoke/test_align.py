@@ -145,3 +145,12 @@ def test_join_unheard_letters_leaves_a_letter_that_ends_its_line() -> None:
     ]
 
     assert join_unheard_letters(lines) == lines
+
+
+def test_spread_crammed_keeps_a_laid_line_with_no_backing() -> None:
+    voiced = np.zeros(200, dtype=bool)
+    voiced[20:180] = True  # eight seconds of voice for one line squeezed into half a second
+    texts = ["раз", "два", "три", "чотири", "п'ять"]
+    lines = [{"text": " ".join(texts), "words": spread(texts, 1.0, 1.5)}]
+
+    assert pace(spread_crammed(lines, voiced)[0]) <= FAST

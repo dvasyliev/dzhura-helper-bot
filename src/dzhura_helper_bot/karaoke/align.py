@@ -144,9 +144,20 @@ def spread(texts: list[str], start: float, end: float) -> list[dict]:
     return words
 
 
+def is_vocalise(words: list[dict]) -> bool:
+    """«У-у-у-у», «м-м», «Ооо»: one letter held, no word Whisper writes down."""
+    texts = [re.sub(r"[^\w]", "", w["text"].lower()) for w in words]
+    return bool(texts) and all(len(t) >= 2 and len(set(t)) == 1 for t in texts)
+
+
+def _sung(word: dict) -> int:
+    """How many words' time a word takes: a held vocalise «у-у-у-у-у» one per part, like «у у у у у»."""
+    return len([p for p in word["text"].split("-") if p.strip(",.!?;:")]) if is_vocalise([word]) else 1
+
+
 def _pace(line: dict) -> float:
-    """Words a second."""
-    return len(line["words"]) / max(line["words"][-1]["end"] - line["words"][0]["start"], 0.01)
+    """Words a second, a vocalise counted by its parts."""
+    return sum(map(_sung, line["words"])) / max(line["words"][-1]["end"] - line["words"][0]["start"], 0.01)
 
 
 def lead(line: dict) -> dict:
@@ -218,6 +229,7 @@ def spread_crammed(lines: list[dict], voiced: np.ndarray) -> list[dict]:
     backing = [_backing_length(l["text"]) for l in lines]
     out = [lead(l) for l in lines]
     laid = [0] * len(out)
+    moved = [False] * len(out)
     i = 0
     while i < len(out):
         if not _crammed(lines[i], voiced):
@@ -226,13 +238,19 @@ def spread_crammed(lines: list[dict], voiced: np.ndarray) -> list[dict]:
         j = i
         while j + 1 < len(out) and _crammed(lines[j + 1], voiced):
             j += 1
+        # No model hears a held letter, so a vocalise next to the run is placed by guess too: it is laid with the run.
+        while i and is_vocalise(lead(lines[i - 1])["words"]):
+            i -= 1
+        while j + 1 < len(out) and is_vocalise(lead(lines[j + 1])["words"]):
+            j += 1
         room = _room(out, voiced, i, j)
         if room:
             i, j, frames = room
             out[i : j + 1] = _lay(out[i : j + 1], frames)
             laid[i : j + 1] = backing[i : j + 1]
+            moved[i : j + 1] = [True] * (j + 1 - i)
         i = j + 1
-    out = [line if n else kept for line, kept, n in zip(out, lines, laid, strict=True)]
+    out = [line if m else kept for line, kept, m in zip(out, lines, moved, strict=True)]
     _add_backing(out, laid, (np.flatnonzero(voiced)[-1] + 1) / 20 if voiced.any() else len(voiced) / 20)
     return out
 

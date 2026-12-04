@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
 
-from dzhura_helper_bot.karaoke.agree import in_doubt, is_vocalise, move_agreed, move_agreed_lines, snap_lines
+from dzhura_helper_bot.karaoke.agree import in_doubt, move_agreed, move_agreed_lines, snap_lines
+from dzhura_helper_bot.karaoke.align import is_vocalise
 
 
 def line(*words: tuple[str, float, float]) -> dict:

@@ -3,7 +3,7 @@
 import re
 from difflib import SequenceMatcher
 
-from dzhura_helper_bot.karaoke.align import lead, spread
+from dzhura_helper_bot.karaoke.align import is_vocalise, lead, spread
 
 WORD_TIME = 0.5  # a word's start or end may be this far from where it is sung (or, on the video, from the subtitles)
 MARK_REACH = 4.0  # the same word in another mark further than this is another repeat of it
@@ -102,12 +102,6 @@ def move_agreed_lines(lines: list[dict], second: list[dict], heard: list[dict]) 
 
 SNAP_REACH = 6.0  # Whisper's word this far from ours may still be the same word sung: a whole line placed one slot off
 HUM_MAX = 5.0  # a vocalise laid into a pause takes at most this much of it, ending at the next line
-
-
-def is_vocalise(words: list[dict]) -> bool:
-    """«У-у-у-у», «м-м», «Ооо»: one letter held, no word Whisper writes down."""
-    texts = [plain(w["text"]) for w in words]
-    return bool(texts) and all(len(t) >= 2 and len(set(t)) == 1 for t in texts)
 
 
 def same_word(a: str, b: str) -> bool:
