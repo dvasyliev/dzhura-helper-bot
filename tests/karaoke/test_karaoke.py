@@ -447,6 +447,12 @@ def no_pisni_nor_genius(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(karaoke_module.genius, "find_lyrics", lambda *_: None)
 
 
+@pytest.fixture(autouse=True)
+def no_claude(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test starts a real claude; a test that needs an answer patches ask_claude itself."""
+    monkeypatch.setattr(karaoke_module, "ask_claude", lambda *_: None)
+
+
 def test_matching_lyrics_from_mychords_when_lrclib_has_none(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = []
     monkeypatch.setattr(karaoke_module, "find_lyrics", lambda *_: "unreachable")
@@ -513,6 +519,73 @@ def test_matching_lyrics_judges_every_source_by_its_own_lines(monkeypatch: pytes
     labels = "\n".join(f"[Куплет 1, Співак{c}]:" for c in singers)  # words the singer never sings
     monkeypatch.setattr(karaoke_module.mychords, "find_lyrics", lambda *_: f"{labels}\n{KOMETY}")
     assert matching_lyrics(KOMETY_META, "uk", HEARD) is not None
+
+
+MIDDLE = "Комети. Я — ти.\nПро щось зовсім інше тут\nНаше майбутнє — суцільна чорна діра."
+
+
+def _two_sources(monkeypatch: pytest.MonkeyPatch, second: str) -> None:
+    monkeypatch.setattr(karaoke_module.pisni, "find_lyrics", lambda *_: KOMETY)
+    monkeypatch.setattr(karaoke_module, "find_lyrics", lambda *_: None)
+    monkeypatch.setattr(karaoke_module.mychords, "find_lyrics", lambda *_: second)
+
+
+def test_matching_lyrics_claude_picks_a_rival(monkeypatch: pytest.MonkeyPatch) -> None:
+    _two_sources(monkeypatch, MIDDLE)
+    asked = []
+    monkeypatch.setattr(karaoke_module, "ask_claude", lambda heard, texts: asked.append(texts) or 1)
+    found = matching_lyrics(KOMETY_META, "uk", HEARD)
+    assert found is not None and found[2] == "mychords, variant 1"
+    assert len(asked) == 1 and len(asked[0]) == 2
+
+
+def test_matching_lyrics_claude_none_keeps_the_coverage_winner(monkeypatch: pytest.MonkeyPatch) -> None:
+    _two_sources(monkeypatch, MIDDLE)
+    found = matching_lyrics(KOMETY_META, "uk", HEARD)
+    assert found is not None and found[2] == "pisni.in.ua, variant 1"
+
+
+def _count_asks(monkeypatch: pytest.MonkeyPatch) -> list:
+    asked: list = []
+    monkeypatch.setattr(karaoke_module, "ask_claude", lambda heard, texts: asked.append(texts) or 1)
+    return asked
+
+
+def test_matching_lyrics_variants_of_one_source_are_not_rivals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(karaoke_module, "find_lyrics", lambda *_: None)
+    monkeypatch.setattr(
+        karaoke_module.mychords, "find_lyrics", lambda *_: "Комети. Я — ти. x2\nНаше майбутнє — суцільна чорна діра."
+    )
+    asked = _count_asks(monkeypatch)
+    assert matching_lyrics(KOMETY_META, "uk", "комети я ти наше майбутнє суцільна чорна діра") is not None
+    assert asked == []
+
+
+def test_matching_lyrics_a_rival_far_behind_is_not_asked_about(monkeypatch: pytest.MonkeyPatch) -> None:
+    _two_sources(monkeypatch, "Комети. Я — ти.")
+    asked = _count_asks(monkeypatch)
+    heard = "комети я ти наше майбутнє суцільна чорна діра ти не лякайся мала це просто така гра ще слова"
+    matching_lyrics(KOMETY_META, "uk", heard)
+    assert asked == []
+
+
+def test_matching_lyrics_the_same_text_is_not_asked_about(monkeypatch: pytest.MonkeyPatch) -> None:
+    _two_sources(monkeypatch, KOMETY)
+    asked = _count_asks(monkeypatch)
+    matching_lyrics(KOMETY_META, "uk", HEARD)
+    assert asked == []
+
+
+def test_matching_lyrics_the_answer_is_cached_in_the_work_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _two_sources(monkeypatch, MIDDLE)
+    asked = _count_asks(monkeypatch)
+    first = matching_lyrics(KOMETY_META, "uk", HEARD, str(tmp_path))
+    second = matching_lyrics(KOMETY_META, "uk", HEARD, str(tmp_path))
+    assert len(asked) == 1
+    assert first is not None and second is not None and first[2] == second[2] == "mychords, variant 1"
+    assert (tmp_path / "lyrics-choice.json").exists()
 
 
 def test_coverage_ignores_what_was_not_heard() -> None:

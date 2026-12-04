@@ -35,6 +35,7 @@ from dzhura_helper_bot.karaoke.align import (  # noqa: E402
     voiced_frames,
 )
 from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, backing_spans, mix_backing, split_backing  # noqa: E402
+from dzhura_helper_bot.karaoke.choose import ask_claude  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
 from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
@@ -162,11 +163,35 @@ def _fits(lines: list[Line], heard: str) -> bool:
     return match_score(text, heard) >= MATCH_THRESHOLD and not too_short(text, heard)
 
 
-def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], str, str] | None:
+CLAUDE_MARGIN = (
+    0.15  # a source within this coverage of the best is a rival; Комети 0.84 vs 0.81, Небо нахилю four at 0.58
+)
+SAME_TEXT = 0.9  # rivals this close to a text already in the running are the same text: no judge needed
+
+
+def _choose(work: str | None, heard: str, texts: list[str]) -> int | None:
+    """Claude's pick among the texts (0-based, None for none), remembered in lyrics-choice.json for the same texts."""
+    key, path = step_key(texts, heard), os.path.join(work or "", "lyrics-choice.json")
+    if work and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        if saved.get("key") == key:
+            return saved["pick"]
+    pick = ask_claude(heard, texts)
+    if work:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"key": key, "pick": pick}, f)
+    return pick
+
+
+def matching_lyrics(
+    meta: dict, language: str, heard: str, work: str | None = None
+) -> tuple[list[Line], str, str] | None:
     """The lines that cover the most of what was heard, from every site in SITES whose text matches it (a text with
     repeat markers counts once for each way of reading them); within COVERAGE_TIE of the best, the one first in SITES
-    wins. With the language they are in and where they came from; None when no site has lyrics that match what was
-    heard (or none answers)."""
+    wins. When another site within CLAUDE_MARGIN has a really different text, Claude picks among them (the coverage
+    winner stands when it fails). With the language they are in and where they came from; None when no site has
+    lyrics that match what was heard (or none answers)."""
     candidates = [
         (source, drop_unheard_edges(lines, heard)) for site in SITES for source, lines in site(meta, language)
     ]
@@ -174,7 +199,17 @@ def matching_lyrics(meta: dict, language: str, heard: str) -> tuple[list[Line], 
     if not scored:
         return None
     best = max(score for score, _, _ in scored)
-    _, source, lines = next(c for c in scored if c[0] >= best - COVERAGE_TIE)
+    winner = next(c for c in scored if c[0] >= best - COVERAGE_TIE)
+    running = [winner]
+    for score, source, lines in scored:
+        site = source.split(", variant")[0]
+        if score >= best - CLAUDE_MARGIN and site not in {r[1].split(", variant")[0] for r in running}:
+            if all(closeness(lines, "\n".join(ln["text"] for ln in r[2])) < SAME_TEXT for r in running):
+                running.append((score, source, lines))
+    if len(running) > 1:
+        pick = _choose(work, heard, ["\n".join(ln["text"] for ln in r[2]) for r in running])
+        winner = running[pick] if pick is not None else winner
+    _, source, lines = winner
     return lines, text_language("\n".join(ln["text"] for ln in lines)) or language, source
 
 
@@ -324,7 +359,7 @@ def run(job: Job) -> None:
     emit({"step": "lyrics"})
     if own:
         lines, source = own_lines(own, heard["text"])
-    elif found := matching_lyrics(meta, language, heard["text"]):
+    elif found := matching_lyrics(meta, language, heard["text"], work):
         lines, language, source = found
     else:
         source = "transcript"
