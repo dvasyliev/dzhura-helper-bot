@@ -13,9 +13,20 @@ cases = {
     "Глава XII": "Глава дванадцята",
     "Розділ 2": "Розділ другий",
     "Я і ти": "Я і ти",
+    "Розділ ХІІ": "Розділ дванадцятий",
+    "Частина ХХII": "Частина двадцять друга",
+    "Глава ХІ\u0301І": "Глава дванадцята",
+    "Книга і сім": "Книга і сім",
+    "Книга ІІ": "Книга друга",
 }
 
 
 @pytest.mark.parametrize(("given", "expected"), cases.items())
 def test_numbers_to_words(given: str, expected: str) -> None:
     assert numbers_to_words(given) == expected
+
+
+def test_lone_numeral_line() -> None:
+    lines = numbers_to_words("І\nТекст\nХІ\u0301І\nЇ ось").split("\n")
+    assert lines == ["Перший", "Текст", "Дванадцятий", "Ї ось"]
+    assert numbers_to_words("С. Верн") == "С. Верн"

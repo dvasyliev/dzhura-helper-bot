@@ -2,7 +2,7 @@
 
 import re
 
-from dzhura_helper_bot.audiobook.uk.numbers import ROMAN, ordinal, roman
+from dzhura_helper_bot.audiobook.uk.numbers import ROMAN_LETTERS, is_roman, ordinal, roman
 
 FIXED = {
     "і т. д.": "і так далі",
@@ -63,7 +63,7 @@ def expand_abbreviations(text: str) -> str:
 
     # «у XIX ст.» → «у дев'ятнадцятому столітті», «кінця XIX ст.» → «кінця дев'ятнадцятого століття».
     def century(m: re.Match) -> str:
-        n = roman(m[2]) if m[2][0] in ROMAN else int(m[2])
+        n = roman(m[2]) if is_roman(m[2]) else int(m[2])
         return f"{m[1]}{ordinal(n, 'loc')} столітті" if m[1] else f"{ordinal(n, 'gen')} століття"
 
-    return re.sub(r"(?<!\w)([уУвВ]\s+)?\b([IVXLC]+|\d+)\s?(?:ст\.|столітт[яі])", century, text)
+    return re.sub(rf"(?<!\w)([уУвВ]\s+)?\b([{ROMAN_LETTERS}]+|\d+)\s?(?:ст\.|столітт[яі])", century, text)

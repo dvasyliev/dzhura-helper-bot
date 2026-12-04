@@ -8,6 +8,10 @@ MONTHS = "січня|лютого|березня|квітня|травня|че�
 # Heading word → gender of the ordinal that follows it («Розділ перший», «Частина перша»).
 HEADINGS = {"розділ": "m", "частина": "f", "глава": "f", "книга": "f", "том": "m", "дія": "f", "сцена": "f"}
 ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+# Latin plus the Cyrillic lookalikes І, Х, С that Ukrainian texts often use.
+ROMAN_LETTERS = "IVXLCІХС"
+STRESS = "\u0301"
+CYRILLIC_TO_LATIN = str.maketrans("ІХС", "IXC")
 
 
 def cardinal(n: int) -> str:
@@ -28,18 +32,30 @@ def ordinal(n: int, form: str = "m") -> str:
     return stem + endings[form]
 
 
+def is_roman(s: str) -> bool:
+    return bool(s) and all(c in ROMAN_LETTERS for c in s)
+
+
 def roman(s: str) -> int:
-    values = [ROMAN[c] for c in s]
+    values = [ROMAN[c] for c in s.replace(STRESS, "").translate(CYRILLIC_TO_LATIN)]
     return sum(-v if i + 1 < len(values) and v < values[i + 1] else v for i, v in enumerate(values))
 
 
 def numbers_to_words(text: str) -> str:
     heading = "|".join(HEADINGS)
     text = re.sub(
-        rf"\b({heading})\s+([IVXLC]+|\d+)\b",
-        lambda m: f"{m[1]} {ordinal(roman(m[2]) if m[2][0] in ROMAN else int(m[2]), HEADINGS[m[1].lower()])}",
+        rf"\b((?i:{heading}))\s+([{ROMAN_LETTERS}{STRESS}]+|\d+)\b",
+        lambda m: (
+            f"{m[1]} {ordinal(roman(m[2]) if is_roman(m[2].replace(STRESS, '')) else int(m[2]), HEADINGS[m[1].lower()])}"
+        ),
         text,
-        flags=re.IGNORECASE,
+    )
+    # A line that is only a numeral («ХІІ», «ІІ.») is a chapter number.
+    text = re.sub(
+        rf"^([{ROMAN_LETTERS}{STRESS}]+)(\.?)$",
+        lambda m: ordinal(roman(m[1]), "m").capitalize() + m[2],
+        text,
+        flags=re.MULTILINE,
     )
     text = re.sub(rf"\b(\d+)(?=\s+(?:{MONTHS})\b)", lambda m: ordinal(int(m[1]), "gen"), text)
     text = re.sub(r"\b(\d+)(?=\s+року\b)", lambda m: ordinal(int(m[1]), "gen"), text)
