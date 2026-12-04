@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { jobSignal, StoppedError } from "../jobs/stop.ts";
@@ -7,6 +7,17 @@ import { jobSignal, StoppedError } from "../jobs/stop.ts";
 const IDLE_MS = 60 * 60_000;
 /** How long a stopped script has to exit before it is killed. */
 const KILL_GRACE_MS = 10_000;
+
+/** The scripts running now, so the bot can stop them when it stops. */
+const running = new Set<ChildProcess>();
+
+/** Stops every running script (SIGTERM, then SIGKILL after the grace time), so none outlives the bot. */
+export function killPython(): void {
+  for (const child of running) {
+    child.kill("SIGTERM");
+    setTimeout(() => child.kill("SIGKILL"), KILL_GRACE_MS).unref();
+  }
+}
 
 /**
  * Runs a Python module (`dzhura_helper_bot.<unit>.<script>`) through uv as `python -m`, with `input` as JSON on stdin,
@@ -34,11 +45,16 @@ export async function* runPython<S extends z.ZodType>(
     ? ["taskpolicy", "-c", "utility", ...uv]
     : uv;
   const child = spawn(command!, args, { stdio: ["pipe", "pipe", "inherit"] });
+  running.add(child);
   let closed = false;
   const exited = new Promise<number | null>((resolve, reject) => {
-    child.on("error", reject);
+    child.on("error", (error) => {
+      running.delete(child);
+      reject(error);
+    });
     child.on("close", (code: number | null) => {
       closed = true;
+      running.delete(child);
       resolve(code);
     });
   });

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runPython } from "./python.ts";
+import { killPython, runPython } from "./python.ts";
 
 describe("runPython", () => {
   afterEach(() => {
@@ -108,6 +108,27 @@ describe("runPython", () => {
       await new Promise((r) => setTimeout(r, 100));
     expect(alive()).toBe(false);
   }, 30_000);
+
+  it("ends a running script when killPython is called", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "python-"));
+    await writeFile(
+      join(dir, "long.py"),
+      "import time\nprint('{\"step\": 1}', flush=True)\ntime.sleep(60)\n",
+    );
+    vi.stubEnv("PYTHONPATH", dir);
+    const started = Date.now();
+    await expect(
+      (async () => {
+        for await (const _line of runPython(
+          "long",
+          {},
+          { schema: z.object({ step: z.number() }) },
+        ))
+          killPython(); // the bot is stopping: the script must not outlive it
+      })(),
+    ).rejects.toThrow(/^long exited with code/);
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 20_000);
 
   it("yields the lines that fit the schema", async () => {
     expect(

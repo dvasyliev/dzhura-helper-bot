@@ -13,6 +13,7 @@ import { setOwnerId } from "./lib/telegram/owner.ts";
 import { createAppLink } from "./lib/app-link/index.ts";
 import { parentLink } from "./lib/app-link/ipc.ts";
 import { createBot } from "./bot.ts";
+import { killPython } from "./lib/python/python.ts";
 import { missingTools } from "./lib/tools/tools.ts";
 import { syncKaraoke } from "./lib/library/karaoke.ts";
 import { watchKaraoke } from "./lib/library/karaoke.watch.ts";
@@ -72,8 +73,10 @@ const stop = async () => {
   stopped = true; // a stop during startup keeps the bot from starting after it
   stopWatching?.();
   await bot.stop();
+  killPython();
   server?.stop();
 };
+process.on("exit", killPython); // whatever way the bot ends, no script outlives it
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 link?.onDisconnect(() => void stop()); // the app quit
