@@ -109,7 +109,7 @@ The bot uploads each finished karaoke in full quality to the channel as unlisted
 
 The Google app is in "Testing" status, so a sign-in lasts 7 days: when it expires, the bot sends a code for google.com/device. Enter it from any device and the upload continues. The sign-in and the list of uploaded videos are in `data/youtube.json`.
 
-Python tests: `uv run pytest tests/karaoke`.
+Python tests: `uv run pytest tests/karaoke`. The mistakes found on real songs are checked on song snapshots, cut by [snapshot.py](../src/dzhura_helper_bot/karaoke/snapshot.py): a stretch of what the models saw there, with no sound ([karaoke-checks.md](karaoke-checks.md)).
 
 ## How a YouTube video is summarised
 
