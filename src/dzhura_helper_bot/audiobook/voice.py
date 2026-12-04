@@ -36,7 +36,7 @@ warnings.filterwarnings("ignore")
 
 from dzhura_helper_bot.audiobook.qa import SAMPLES, Voiced, check, duration, long_silences  # noqa: E402
 from dzhura_helper_bot.audiobook.tts import holos, kokoro  # noqa: E402
-from dzhura_helper_bot.audiobook.tts.audio import master  # noqa: E402
+from dzhura_helper_bot.audiobook.tts.audio import join_wav, master  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.cache import SentenceCache  # noqa: E402
 from dzhura_helper_bot.audiobook.tts.tags import tag  # noqa: E402
 from dzhura_helper_bot.audiobook.uk.prepare import apply_dictionary, load_stress, prepare_file, write_report  # noqa: E402
@@ -153,8 +153,7 @@ def voice_one(
         prepared = apply_dictionary(prepared, load_stress(job.dictionary))
     parts, starts = voice_chapter(prepared, job.voice)
     if job.one_file and len(parts) > 1:
-        # mp3 frames join as they are; the master pass below re-encodes them into one clean file.
-        parts = [b"".join(parts)]
+        parts = [join_wav(parts)]  # joined before the master pass, so the one mp3 encode covers the whole chapter
     parts = tag_parts([master(p, job.tempo) for p in parts], chapter, job, cover)
     silences = [[k, round(start, 1), round(length, 1)] for k, p in enumerate(parts) for start, length in silences_of(p)]
     files = save(parts, job.audio_dir, chapter.name)

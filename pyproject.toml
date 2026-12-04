@@ -15,7 +15,6 @@ dependencies = [
     "holos-tts-mlx>=0.1",
     "huggingface-hub>=2.4.0",
     "ipa-uk",
-    "lameenc>=1.9.0",
     "librosa>=1.0.1",
     "misaki[en]>=0.9.4",
     "mlx>=0.32.4",

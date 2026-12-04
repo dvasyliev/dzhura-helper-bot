@@ -65,11 +65,19 @@ def test_line_starts_count_from_the_chapter_start(monkeypatch: pytest.MonkeyPatc
     )
 
 
-def test_assemble_makes_mp3() -> None:
+def test_assemble_makes_lossless_wav_so_master_is_the_only_mp3_encode() -> None:
     parts, starts = audio.assemble("One. Two.", speak, 24000)
     assert len(parts) == 1
     assert starts == [0]
-    assert parts[0][:3] == b"ID3" or parts[0][0] == 0xFF, "mp3 frame or tag"
+    assert parts[0][:4] == b"RIFF", "not mp3: the master pass does the one lossy encode"
+
+
+def test_join_wav_makes_one_wav_of_all_parts() -> None:
+    rate = 24000
+    one = audio.to_wav([np.zeros(rate, dtype=np.float32)], rate)
+    joined = audio.join_wav([one, one, one])
+    assert joined[:4] == b"RIFF"
+    assert mp3_seconds(joined) == pytest.approx(3 * mp3_seconds(one), abs=0.01)
 
 
 def test_english_text() -> None:
@@ -111,20 +119,20 @@ def rms_db(data: bytes) -> float:
 def test_master_levels_two_tracks_of_different_loudness() -> None:
     rate = 24000
     tone = np.sin(2 * np.pi * 220 * np.arange(3 * rate) / rate).astype(np.float32)
-    quiet, loud = (audio.master(audio.encode([tone * amp], rate), 1.0) for amp in (0.01, 0.5))
+    quiet, loud = (audio.master(audio.to_wav([tone * amp], rate), 1.0) for amp in (0.01, 0.5))
     assert abs(rms_db(quiet) - rms_db(loud)) < 1.5
     assert mp3_rate(quiet) == rate, "the output keeps the input's sample rate"
 
 
 def test_master_keeps_a_silent_track_and_still_speeds_it_up() -> None:
     rate = 24000
-    silence = audio.encode([np.zeros(2 * rate, dtype=np.float32)], rate)
+    silence = audio.to_wav([np.zeros(2 * rate, dtype=np.float32)], rate)
     assert mp3_seconds(audio.master(silence, 1.0)) == pytest.approx(mp3_seconds(silence), abs=0.15)
     assert mp3_seconds(audio.master(silence, 1.25)) == pytest.approx(mp3_seconds(silence) / 1.25, abs=0.15)
 
 
 def test_master_speeds_up() -> None:
     rate = 24000
-    two_seconds = audio.encode([np.sin(np.linspace(0, 2000, 2 * rate)).astype(np.float32) * 0.3], rate)
+    two_seconds = audio.to_wav([np.sin(np.linspace(0, 2000, 2 * rate)).astype(np.float32) * 0.3], rate)
     # An mp3 encoder adds a few dozen ms of padding each time.
     assert mp3_seconds(audio.master(two_seconds, 1.25)) == pytest.approx(mp3_seconds(two_seconds) / 1.25, abs=0.15)

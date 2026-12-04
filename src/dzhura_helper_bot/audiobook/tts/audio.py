@@ -1,9 +1,11 @@
-"""A chapter's text into mp3 parts, whichever model speaks it: pauses, loudness over the whole track, a new file every 90 min."""
+"""A chapter's text into wav parts (`master` makes the mp3), whichever model speaks it: pauses, loudness over the whole track, a new file every 90 min."""
 
+import io
 import json
 import math
 import re
 import subprocess
+import wave
 from collections.abc import Callable
 
 import numpy as np
@@ -58,23 +60,38 @@ def timeline(text: str, speak: Speak, rate: int) -> tuple[list[list[np.ndarray]]
     return parts, starts
 
 
-def encode(samples: list[np.ndarray], rate: int) -> bytes:
-    import lameenc
-
-    encoder = lameenc.Encoder()
-    encoder.set_bit_rate(64)
-    encoder.set_in_sample_rate(rate)
-    encoder.set_channels(1)
+def to_wav(samples: list[np.ndarray], rate: int) -> bytes:
+    """The sound as a lossless 16-bit mono wav: `master` is the only lossy (mp3) encode."""
     pcm = (np.clip(np.concatenate(samples), -1, 1) * 32767).astype(np.int16)
-    return bytes(encoder.encode(pcm.tobytes()) + encoder.flush())
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm.tobytes())
+    return out.getvalue()
 
 
-def master(mp3: bytes, tempo: float) -> bytes:
-    """The mp3 levelled to one loudness over the whole track (ffmpeg loudnorm, two passes) and played `tempo`
+def join_wav(parts: list[bytes]) -> bytes:
+    """Wav parts of one rate as one wav."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        for k, part in enumerate(parts):
+            with wave.open(io.BytesIO(part)) as r:
+                if k == 0:
+                    w.setframerate(r.getframerate())
+                w.writeframes(r.readframes(r.getnframes()))
+    return out.getvalue()
+
+
+def master(wav: bytes, tempo: float) -> bytes:
+    """The wav levelled to one loudness over the whole track (ffmpeg loudnorm, two passes) and played `tempo`
     times faster, its pitch kept (atempo)."""
     first = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", "pipe:0", "-af", f"{LOUDNESS}:print_format=json", "-f", "null", "-"],
-        input=mp3,
+        input=wav,
         capture_output=True,
         check=True,
         timeout=TEMPO_TIMEOUT,
@@ -94,7 +111,7 @@ def master(mp3: bytes, tempo: float) -> bytes:
         + (["-filter:a", filters] if filters else [])
         + (["-ar", rate.group(1)] if rate else [])  # loudnorm resamples internally; keep the input's rate
         + ["-c:a", "libmp3lame", "-b:a", "64k", "-ac", "1", "-f", "mp3", "pipe:1"],
-        input=mp3,
+        input=wav,
         capture_output=True,
         check=True,
         timeout=TEMPO_TIMEOUT,
@@ -102,6 +119,6 @@ def master(mp3: bytes, tempo: float) -> bytes:
 
 
 def assemble(text: str, speak: Speak, rate: int) -> tuple[list[bytes], list[float]]:
-    """The chapter as mp3 files, in order, and when each of its lines starts (see `timeline`)."""
+    """The chapter as wav parts (see `to_wav`), in order, and when each of its lines starts (see `timeline`)."""
     parts, starts = timeline(text, speak, rate)
-    return [encode(part, rate) for part in parts], starts
+    return [to_wav(part, rate) for part in parts], starts

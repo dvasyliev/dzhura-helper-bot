@@ -23,7 +23,7 @@ def decode(data: bytes) -> np.ndarray:
 def tone() -> bytes:
     """One second of a 440 Hz tone, as an mp3."""
     t = np.arange(RATE) / RATE
-    return audio.encode([(0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)], RATE)
+    return audio.master(audio.to_wav([(0.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)], RATE), 1.0)
 
 
 def test_tag_writes_the_fields() -> None:
