@@ -19,6 +19,7 @@ from dzhura_helper_bot.karaoke.agree import (
     start_hums_at_voice,
 )
 from dzhura_helper_bot.karaoke.backing import split_backing
+from dzhura_helper_bot.karaoke.held import fit_held_hums, held_notes
 from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
 from dzhura_helper_bot.karaoke.singers import TOGETHER, assign
@@ -258,3 +259,23 @@ def test_shovkovytsia_shows_the_chorus_line_without_the_words_not_sung(monkeypat
     texts = [ln["text"] for ln in cut_unsung(lines, data["heard"])]
 
     assert "Ой, зацвіла шовковиця" in texts and "Ой, зацвіла шовковиця на околицях" not in texts
+
+
+def test_shovkovytsia_holds_each_oi_as_long_as_its_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 0:00-0:43: each «Ой» of «Ой, йо-йо-йой» is one note held 1.6-1.9 s, and «йо-йо-йой» begins where the
+    # pitch leaves it; «Ой» was lit in 0.6-0.8 s (0:06, 0:33, 0:39) and the first «йо-йо-йой» began 0.3 s late
+    data, lines = placed("016_shovkovytsia_held_oi", monkeypatch)
+    _, clip = load(SONGS / "016_shovkovytsia_held_oi")
+    voiced = align_module.voiced_frames(clip.samples, SAMPLE_RATE)  # the snapshot starts at the song's start
+
+    fitted = fit_held_hums(place_hums(lines, data["heard"], voiced), held_notes(data["pitch"], data["from"]))
+
+    oi = [ln["words"] for ln in fitted if ln["text"] == "Ой, йо-йо-йой"]
+    assert [w[0]["end"] for w in oi] == [
+        pytest.approx(2.13, abs=0.2),
+        pytest.approx(7.58, abs=0.2),
+        pytest.approx(34.38, abs=0.2),
+        pytest.approx(39.93, abs=0.2),
+    ]
+    assert [w[1]["start"] for w in oi] == [pytest.approx(w[0]["end"], abs=0.05) for w in oi]
+    assert oi[3][0]["start"] == pytest.approx(38.0, abs=0.2)

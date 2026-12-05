@@ -1,8 +1,8 @@
 """Snapshots of song stretches for the regression tests: what the models saw there, with no sound kept.
 
 A snapshot `tests/karaoke/fixtures/songs/NNN_<song>_<case>.json` holds the stretch's lyric lines and Whisper's and the
-second aligner's words; its `.npz` the alignment model's emissions (each letter's odds per 20 ms) and the voice's
-loudness per 5 ms. The tests run the real code on them, so a change is checked on what the songs gave the models.
+second aligner's words; its `.npz` the alignment model's emissions (each letter's odds per 20 ms), the voice's
+loudness per 5 ms and its pitch (held.pitch). The tests run the real code on them, so a change is checked on what the songs gave the models.
 
 Cut one from a song made before (its folder in data/karaoke, the stretch in seconds of the song, the next number):
     uv run python -m dzhura_helper_bot.karaoke.snapshot "IVAN LIULENOV - ІКОНА" 160 190 001_ikona_outro
@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE, _Clip, _load_clip
+from dzhura_helper_bot.karaoke.held import pitch
 
 SONGS = Path("tests/karaoke/fixtures/songs")
 BLOCK = SAMPLE_RATE // 200  # samples per loudness value
@@ -33,11 +34,14 @@ class _Letters:
 
 
 def load(path: Path) -> tuple[dict, _Clip]:
-    """A snapshot's lines and words (`<path>.json`), and the clip the aligner sees, starting at the stretch's start."""
+    """A snapshot's lines and words (`<path>.json`) with the voice's pitch (`pitch`, when cut with it), and the clip the
+    aligner sees, starting at the stretch's start."""
     import torch
 
     data = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     saved = np.load(path.with_suffix(".npz"))
+    if "pitch" in saved:
+        data["pitch"] = saved["pitch"].astype(np.float32)
     samples = np.repeat(saved["loud"].astype(np.float32), BLOCK)
     emissions = torch.from_numpy(saved["emissions"].astype(np.float32))
     return data, _Clip(emissions, _Letters(), float(saved["stride"]), data["aligner_language"], samples)
@@ -75,6 +79,7 @@ def cut(folder: str, start: float, end: float, name: str, *, singers: bool = Fal
         "emissions": clip.emissions[first:last].cpu().numpy().astype(np.float16),
         "stride": clip.stride,
         "loud": np.sqrt((sound**2).mean(axis=1)).astype(np.float16),
+        "pitch": pitch(clip.samples[int(start * SAMPLE_RATE) : int(end * SAMPLE_RATE)]).astype(np.float16),
     }
     if singers:
         data["voices"], arrays["voices"] = _voices(work, aligned, start, end)

@@ -39,6 +39,7 @@ karaoke = [
     "pillow>=13.0.0",
     "scikit-learn>=1.9.1",
     "soundfile>=0.14.0",
+    "swift-f0>=0.3.0",
     "torch>=2.15.0",
 ]
 summary = [

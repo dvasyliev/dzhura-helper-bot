@@ -26,8 +26,8 @@ from dzhura_helper_bot.karaoke.align import (
     lead,
     voiced_frames,
 )
-from dzhura_helper_bot.karaoke import agree, unsung
-from dzhura_helper_bot.karaoke.agree import WORD_TIME, hums_off, hums_on_words, in_doubt, nearest, plain, repeats_off
+from dzhura_helper_bot.karaoke import agree, held, unsung
+from dzhura_helper_bot.karaoke.agree import WORD_TIME, hums_on_words, in_doubt, nearest, plain, repeats_off
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
@@ -51,7 +51,7 @@ AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is l
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
     # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice,
-    # hum-on-words, hum-time, repeat-time, unsung
+    # hum-on-words, hum-time, repeat-time, unsung, held-note
     at: float
     text: str
 
@@ -459,10 +459,7 @@ def check_timing(work: str) -> list[Problem]:
     shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
     pause = _count_in(work)["pause"]
     hums = [Problem("hum-on-words", at + pause, text) for at, text in hums_on_words(shown, heard)]
-    hums += [Problem("hum-time", at + pause, text) for at, text in hums_off(shown, heard)]
-    for k, begin in agree.hums_late(shown, heard, voiced_frames(vocals(work), SAMPLE_RATE)).items():
-        note = f"«{shown[k]['text']}» lit at {shown[k]['words'][0]['start']:.2f}, its voice begins at {begin:.2f}"
-        hums.append(Problem("hum-time", shown[k]["words"][0]["start"] + pause, note))
+    hums += [Problem(check, at + pause, text) for check, at, text in held.voice_notes(shown, heard, vocals(work))]
     hums += [Problem("unsung", at + pause, text) for at, text in unsung.unsung_notes(shown, heard)]
     if not in_doubt(shown, heard):
         return hums

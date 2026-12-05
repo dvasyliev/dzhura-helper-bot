@@ -161,6 +161,7 @@ def test_hums_off_flags_a_vocalise_lit_away_from_where_its_letter_is_heard() -> 
 
     assert [at for at, _ in hums_off(lines, heard)] == [36.9]
     assert hums_off(lines, [{**heard[0], "start": 36.6}]) == []
+    assert hums_off(lines, heard, skip={0}) == []  # a line on its held note: the note times it (held.py)
 
 
 def test_a_line_split_over_two_repeats_joins_the_part_the_other_model_agrees_with() -> None:

@@ -36,6 +36,7 @@ missing here.
 | `013_tekhno_late_end` | ТЕХНО 1:20: «танцював» held 1 s past where both other models end it |
 | `014_shovkovytsia_late_hum` | ШОВКОВИЦЯ 0:08: the second «Ой, йо-йо-йой», which Whisper does not hear, lit 2 s after its voice begins |
 | `015_shovkovytsia_unsung_tail` | ШОВКОВИЦЯ 2:20: sung «Ой, зацвіла шовковиця» and at once «не заспокоїться», the lyrics' «…на околицях» lit in 0.8 s |
+| `016_shovkovytsia_held_oi` | ШОВКОВИЦЯ 0:00–0:43: each «Ой» of «Ой, йо-йо-йой» held 1.6–1.9 s on one note, lit in 0.6–0.8 s (0:06, 0:33, 0:39); the first «йо-йо-йой» 0.3 s late. Its `.npz` also has the voice's pitch |
 
 ### steps/
 

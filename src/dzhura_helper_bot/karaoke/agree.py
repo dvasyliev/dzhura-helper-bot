@@ -1,6 +1,7 @@
 """Where Whisper's word times and ours agree: the other marks are read only for a song where they differ."""
 
 import re
+from collections.abc import Container
 from difflib import SequenceMatcher
 from itertools import combinations
 from statistics import median
@@ -458,13 +459,13 @@ def _cut(line: dict, at: float) -> dict:
     return {**line, "words": [*line["words"][:-1], {**last, "end": at}]}
 
 
-def hums_off(lines: list[dict], heard: list[dict]) -> list[tuple[float, str]]:
-    """(start, note) of each shown vocalise whose start is over WORD_TIME off the vocalise Whisper hears for it.
-    `lines` without backing."""
+def hums_off(lines: list[dict], heard: list[dict], skip: Container[int] = ()) -> list[tuple[float, str]]:
+    """(start, note) of each shown vocalise whose start is over WORD_TIME off the vocalise Whisper hears for it, but
+    the lines numbered in `skip`. `lines` without backing."""
     return [
         (lines[k]["words"][0]["start"], f"«{lines[k]['text']}» lit at a vocalise heard at {hum['start']:.2f}")
         for k, hum in heard_hums(lines, heard).items()
-        if abs(lines[k]["words"][0]["start"] - hum["start"]) > WORD_TIME
+        if k not in skip and abs(lines[k]["words"][0]["start"] - hum["start"]) > WORD_TIME
     ]
 
 
