@@ -332,10 +332,12 @@ async function follow(
   };
   // The videos come one per version, in the order of job.versions.
   let made = 0;
+  let guessed = false; // the video is made from recognised lyrics, which no site confirmed
   for await (const event of runKaraoke(job)) {
     if ("step" in event) {
       await status(event.step);
     } else if ("guessedLyrics" in event) {
+      guessed = true;
       // The last song made from the recognised lyrics, re-run with the lyrics the owner sends. Set when its lyrics are
       // guessed, not when a job starts: a job from the queue may start right after it and must not take its lyrics.
       setPending("awaiting", {
@@ -358,7 +360,7 @@ async function follow(
         { file: event.full, title: name, original: job.url },
         () => status("upload"),
       );
-      const spent = `\n\n${spentText({ ms: Date.now() - started })}`;
+      const spent = `${guessed ? "\n(lyrics recognised, not checked)" : ""}\n\n${spentText({ ms: Date.now() - started })}`;
       const inLibrary = (await syncKaraoke(ctx.api))?.link(
         `${path.basename(path.dirname(event.video))}/song`,
       );

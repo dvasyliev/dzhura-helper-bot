@@ -83,3 +83,14 @@ def test_made_up_lines_are_dropped_from_the_transcript() -> None:
     assert tidy_lines(["Дякую за перегляд!", "Субтитры сделал DimaTorzok", "Продолжение следует...", "Гей, гей!"]) == [
         "Гей, гей!"
     ]
+
+
+def test_a_line_repeated_in_a_row_over_the_limit_is_a_whisper_loop_and_kept_once() -> None:
+    loop = ["Hello, hello!"] * 273
+    assert tidy_lines(["Intro line", *loop, "Last line"]) == ["Intro line", "Hello, hello!", "Last line"]
+
+
+def test_a_sung_repeat_of_four_stays() -> None:
+    # No Pretty Privileges ends on «And I like who I became» four times, and it is sung so
+    lines = ["Had to learn", *["And I like who I became"] * 4]
+    assert tidy_lines(lines) == lines

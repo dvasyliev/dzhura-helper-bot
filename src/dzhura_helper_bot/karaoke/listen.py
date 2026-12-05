@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from itertools import groupby
 from pathlib import Path
 from typing import cast
 
@@ -18,6 +19,7 @@ CYRILLIC = ("uk", "ru")
 # songs' transcripts; one became an ad-lib line in Teresa & Maria.
 MADE_UP = ("дякую за перегляд", "субтитры сделал dimatorzok", "субтитры создавал dimatorzok", "продолжение следует")
 _MADE_UP = re.compile("|".join(rf"{re.escape(p)}[.!]*" for p in MADE_UP), re.I)
+MAX_RUN = 5  # measured: a real chorus ends a transcript with the same line 4 times; a loop runs to hundreds
 JOIN_GAP = 0.05  # seconds; a part starting with «-» this close to the word before is the rest of it («Грі» «-о,»)
 
 
@@ -116,9 +118,15 @@ def tidy_words(words: list[dict]) -> list[dict]:
 
 
 def tidy_lines(lines: list[str]) -> list[str]:
-    """The transcript's lines without Whisper's made-up phrases; a line left with no word is dropped."""
+    """The transcript's lines without Whisper's made-up phrases; a line left with no word is dropped. A line repeated
+    in a row over MAX_RUN times is a Whisper loop (273 in a row once), kept once."""
     cleaned = [_MADE_UP.sub("", line).strip() for line in lines]
-    return [line for line in cleaned if any(c.isalpha() for c in line)]
+    kept = [line for line in cleaned if any(c.isalpha() for c in line)]
+    out: list[str] = []
+    for _, group in groupby(kept, key=_plain):
+        run = list(group)
+        out += run[:1] if len(run) > MAX_RUN else run
+    return out
 
 
 def words_of(result: dict) -> list[dict]:

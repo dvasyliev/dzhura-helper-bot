@@ -66,3 +66,5 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | Anything else that looks broken | `other` | storyboard | none; listed under the video | — |
 
 Known: singing that is not in the lyrics (ІКОНА's «у…» at 0:00 and 0:04, an ad-lib in Генгста at 0:40) is not shown: the lyrics are the original. It stays listed under the video as `no-text`, with the words Whisper heard there.
+| Whisper loops on a song with no lyrics: one line 273 times in a row | (test) `test_listen.py` | words | a transcript line repeated in a row over 5 times is kept once ([listen.py](../src/dzhura_helper_bot/karaoke/listen.py), `tidy_lines`); a sung repeat of 4 stays (measured on No Pretty Privileges) | reels-magician #75 |
+| A video made from the recognised lyrics looks like one made from checked lyrics | (test) `index.test.ts` | bot | the done message says «(lyrics recognised, not checked)» ([index.ts](../src/features/karaoke/index.ts)); the owner is also sent the lyrics to fix | none yet |

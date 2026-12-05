@@ -267,6 +267,36 @@ describe("karaoke done message", () => {
     vi.mocked(syncKaraoke).mockResolvedValue(undefined);
   });
 
+  it("says the lyrics were recognised and not checked when the video was made from them", async () => {
+    vi.mocked(runKaraoke).mockImplementationOnce(async function* () {
+      yield { guessedLyrics: "la la" };
+      yield {
+        video: "/k/Song/Song (Karaoke).mp4",
+        full: "/k/Song/Song (Karaoke).mp4",
+        title: "Song",
+        duration: 1,
+        width: 1,
+        height: 1,
+      };
+    });
+    vi.mocked(syncKaraoke).mockResolvedValue({
+      changed: [],
+      link: () => "https://t.me/c/1/2/3",
+    });
+    const api = fakeApi();
+    await pressMake(api, "karaoke:make:dQw4w9WgXcQ:music");
+    await vi.waitFor(() =>
+      expect(api.sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.stringMatching(
+          /Done: Karaoke Music[\s\S]*\n\(lyrics recognised, not checked\)\n\n⏱/,
+        ),
+        { parse_mode: "HTML" },
+      ),
+    );
+    vi.mocked(syncKaraoke).mockResolvedValue(undefined);
+  });
+
   it("names each video of a job with both versions by its own version", async () => {
     const video = (name: string) => ({
       video: `/k/Song/${name}.mp4`,
