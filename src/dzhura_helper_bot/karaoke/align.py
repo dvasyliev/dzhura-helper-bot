@@ -17,6 +17,7 @@ LOST = (
 )
 UNHEARD = -1.0  # a line whose every word scores below this was not heard by the model: its place is a guess
 CRAMMED = 0.5  # a line sung in less than this share of its LRC time is squeezed into the wrong place: re-aligned
+PRESSED = 0.15  # a re-aligned line starting this close to its window's start was cut off by it: the full pass stays
 VOICE_GAP = 0.3  # a silence longer than this ends the line's voice
 BREAK = 2.0  # a silence longer than this is a break between verses: a re-aligned line does not reach past it
 MIN_WORD = 0.1  # seconds a word needs at least: a narrower window between neighbours is not re-aligned into
@@ -425,10 +426,14 @@ def _realign_line(clip: _Clip, aligned: list[dict], lines: list[Line], i: int, o
     words = clip.words_in(l["text"], first, last, "edges")
     if words is None:  # the window is too short for the line: keep the full pass's timing
         return
-    a["words"] = words
-    print(f"re-aligned: {l['text']}", file=sys.stderr)
     drift = abs(words[0]["start"] - l["lrc_start"] - offset)
     unheard = MAX_DRIFT < drift <= LOST and max(w["score"] for w in words) < UNHEARD
+    # pressed against the window's start (a second before the LRC time, or the previous line's end): the line is sung
+    # earlier or the window cut into the line before, and the full pass's timing is the better guess
+    if words[0]["start"] - first * clip.frame < PRESSED and not (drift > LOST or unheard):
+        return
+    a["words"] = words
+    print(f"re-aligned: {l['text']}", file=sys.stderr)
     if drift > LOST or unheard:
         start = l["lrc_start"] + offset - 0.5
         if unheard and i:  # the voice before it is the previous line's

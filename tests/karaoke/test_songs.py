@@ -193,6 +193,15 @@ def test_teresa_lays_an_unheard_chorus_as_its_heard_repeat(monkeypatch: pytest.M
     ]
 
 
+def test_onlifans_keeps_a_partly_timed_line_off_the_end_of_the_line_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Онліфанс 0:17: LRCLIB times «А ти роками робиш всім лате» but not the two lines before it. Aligned again inside
+    # its LRC window, the line was pressed against the window's start (just after «позор», placed late) and «А», «ти»,
+    # «роками» lit 0.6–0.8 s after both other models hear them (the second aligner from 17.72)
+    data, lines = aligned("024_onlifans_partly_timed_verse", monkeypatch)
+
+    assert starts(lines, "А ти роками робиш всім лате") == [pytest.approx(18.28, abs=0.1)]
+
+
 def test_shovkovytsia_lays_a_line_stretched_after_its_first_word(monkeypatch: pytest.MonkeyPatch) -> None:
     # ШОВКОВИЦЯ 1:32: «Рана» was held 4 s and the rest of the line lit 3.8 s after both other models hear it; the
     # move was undone, as it left a hum the lyrics lack with no line, and «Ой, йо-йо-йой» was not taken for a hum

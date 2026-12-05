@@ -44,6 +44,7 @@ missing here.
 | `021_shovkovytsia_together_chorus` | ШОВКОВИЦЯ 0:09–0:35: «Ой, що це коїться» is sung by both together (green); Genius has no text for it, so its `voices` hold the owner's `lyrics.txt` with `[Приспів: IVAN LIULENOV & DAMNITSKYI]` headers |
 | `022_shovkovytsia_verse_one` | ШОВКОВИЦЯ 0:44–1:10: verse 1 is IVAN LIULENOV's alone (`[Куплет 1: IVAN LIULENOV]` in the owner's lyrics) |
 | `023_shovkovytsia_verse_two` | ШОВКОВИЦЯ 1:40–2:10: the «Ой, йо-йо-йой» is IVAN LIULENOV's, verse 2 is DAMNITSKYI's alone |
+| `024_onlifans_partly_timed_verse` | Онліфанс 0:08–0:32: LRCLIB times «А ти роками робиш всім лате» but not the two lines before it; aligned again by its LRC time it was pressed against the end of the line before and lit 0.6–0.8 s after both other models hear it |
 
 ### steps/
 
