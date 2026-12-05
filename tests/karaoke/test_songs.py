@@ -20,6 +20,7 @@ from dzhura_helper_bot.karaoke.agree import (
 )
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.held import fit_held_hums, held_notes
+from dzhura_helper_bot.karaoke.hums import end_adlib_hums, place_voice_hums
 from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
 from dzhura_helper_bot.karaoke.singers import TOGETHER, assign
@@ -279,3 +280,60 @@ def test_shovkovytsia_holds_each_oi_as_long_as_its_note(monkeypatch: pytest.Monk
     ]
     assert [w[1]["start"] for w in oi] == [pytest.approx(w[0]["end"], abs=0.05) for w in oi]
     assert oi[3][0]["start"] == pytest.approx(38.0, abs=0.2)
+
+
+def test_shovkovytsia_lays_the_last_hums_over_their_voice(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 3:00: the last two «Ой, йо-йо-йой» were lit in 1.25 s (180.8-182.0) while the voice sings them to
+    # 184.2; Whisper hears nothing there
+    data, lines = placed("017_shovkovytsia_outro_hums", monkeypatch)
+    _, clip = load(SONGS / "017_shovkovytsia_outro_hums")
+    silence = np.zeros(int(data["from"] * 20), bool)  # the snapshot starts at 160 s
+    voiced = np.concatenate([silence, align_module.voiced_frames(clip.samples, SAMPLE_RATE)])
+
+    oi = [ln["words"] for ln in place_voice_hums(lines, data["heard"], voiced) if ln["text"] == "Ой, йо-йо-йой"]
+
+    assert [w[0]["start"] for w in oi] == [pytest.approx(180.75, abs=0.2), pytest.approx(182.4, abs=0.2)]
+    assert oi[0][1]["end"] == pytest.approx(182.25, abs=0.2)
+    assert oi[1][1]["end"] == pytest.approx(184.2, abs=0.2)
+
+
+def test_shovkovytsia_ends_heard_hums_with_their_voice(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 0:35 and 0:40: Whisper hears both «Ой, йо-йо-йой», but «йо-йо-йой» was lit to 35.56 and 41.06 while
+    # its notes are sung to 36.75 and 42.25
+    data, lines = placed("018_shovkovytsia_heard_hums", monkeypatch)
+    _, clip = load(SONGS / "018_shovkovytsia_heard_hums")
+    silence = np.zeros(int(data["from"] * 20), bool)  # the snapshot starts at 26 s
+    voiced = np.concatenate([silence, align_module.voiced_frames(clip.samples, SAMPLE_RATE)])
+
+    laid = fit_held_hums(place_voice_hums(lines, data["heard"], voiced), held_notes(data["pitch"], data["from"]))
+
+    oi = [ln["words"] for ln in laid if ln["text"] == "Ой, йо-йо-йой"]
+    assert [w[0]["start"] for w in oi] == [pytest.approx(32.42, abs=0.2), pytest.approx(38.0, abs=0.2)]
+    # the voice of the cut ends up to 0.2 s later than that of the whole song
+    assert [w[1]["end"] for w in oi] == [pytest.approx(36.75, abs=0.25), pytest.approx(42.25, abs=0.25)]
+
+
+def test_shovkovytsia_ends_a_backing_hum_with_its_voice() -> None:
+    # ШОВКОВИЦЯ 1:34: the backing «Ой, йо-йо-йой» the ad-lib round lays from Whisper's words was lit to 95.5 while its
+    # notes are sung to 96.25; the lines are those the song was made with
+    data, clip = load(SONGS / "019_shovkovytsia_backing_hums")
+    silence = np.zeros(int(data["from"] * 20), bool)  # the snapshot starts at 84 s
+    voiced = np.concatenate([silence, align_module.voiced_frames(clip.samples, SAMPLE_RATE)])
+    words = [("Рана", 89.96, 90.2), ("ніяк", 90.3, 90.74), ("не", 90.82, 90.86), ("загоїться", 90.98, 91.68)]
+    lines = [
+        {"text": "Рана ніяк не загоїться", "words": [{"text": t, "start": a, "end": b} for t, a, b in words]},
+        {
+            "text": "Ой, йо-йо-йой",
+            "adlib": True,
+            "words": [
+                {"text": "Ой,", "start": 91.76, "end": 93.824},
+                {"text": "йо-йо-йой", "start": 93.824, "end": 95.5},
+            ],
+        },
+        {"text": "Ой, йо-йо-йой", "words": [{"text": "Ой,", "start": 97.06, "end": 99.264}]},
+    ]
+
+    laid = end_adlib_hums(lines, data["heard"], voiced)
+
+    assert laid[1]["words"][0] == lines[1]["words"][0]
+    assert laid[1]["words"][1]["end"] == pytest.approx(96.25, abs=0.25)

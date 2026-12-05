@@ -37,6 +37,9 @@ missing here.
 | `014_shovkovytsia_late_hum` | ШОВКОВИЦЯ 0:08: the second «Ой, йо-йо-йой», which Whisper does not hear, lit 2 s after its voice begins |
 | `015_shovkovytsia_unsung_tail` | ШОВКОВИЦЯ 2:20: sung «Ой, зацвіла шовковиця» and at once «не заспокоїться», the lyrics' «…на околицях» lit in 0.8 s |
 | `016_shovkovytsia_held_oi` | ШОВКОВИЦЯ 0:00–0:43: each «Ой» of «Ой, йо-йо-йой» held 1.6–1.9 s on one note, lit in 0.6–0.8 s (0:06, 0:33, 0:39); the first «йо-йо-йой» 0.3 s late. Its `.npz` also has the voice's pitch |
+| `017_shovkovytsia_outro_hums` | ШОВКОВИЦЯ 2:40–3:05: the last two «Ой, йо-йо-йой», which no model hears, lit in 1.25 s (3:00.8–3:02.0) while the voice sings them to 3:04.2 |
+| `018_shovkovytsia_heard_hums` | ШОВКОВИЦЯ 0:26–0:50: Whisper hears both «Ой, йо-йо-йой», but «йо-йо-йой» lit to 0:35.6 and 0:41.1 while its notes are sung to 0:36.75 and 0:42.25. Its `.npz` also has the voice's pitch |
+| `019_shovkovytsia_backing_hums` | ШОВКОВИЦЯ 1:24–1:40: the backing «Ой, йо-йо-йой» the ad-lib round lays from Whisper's words lit to 1:35.5 while it is sung to 1:36.25 |
 
 ### steps/
 

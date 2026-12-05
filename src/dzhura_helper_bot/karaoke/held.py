@@ -6,6 +6,7 @@ from swift_f0 import FRAME_PERIOD, SwiftF0
 
 from dzhura_helper_bot.karaoke.agree import WORD_TIME, hums_late, hums_off
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE, is_hum, lead, voiced_frames
+from dzhura_helper_bot.karaoke.hums import early_notes
 
 CONFIDENT = 0.5  # SwiftF0's confidence that a voice sounds in a frame
 STEADY = 0.8  # semitones: a held note stays this near its middle
@@ -87,13 +88,15 @@ def fit_held_hums(lines: list[dict], held: list[tuple[float, float]]) -> list[di
 
 def voice_notes(lines: list[dict], heard: list[dict], samples: np.ndarray) -> list[tuple[str, float, str]]:
     """(check, time, note) of each sung-sound line lit off the vocalise Whisper hears (hum-time, agree.hums_off; not for
-    a line on a held note, which times it better) or late inside its voice (hum-time, agree.hums_late), or with its
-    first word off its held note (held-note, held_hums). `lines` without backing, `samples` the vocal stem."""
+    a line on a held note, which times it better), late inside its voice (hum-time, agree.hums_late) or ending long
+    before it (hum-time, hums.hums_early), or with its first word off its held note (held-note, held_hums). `lines` without backing, `samples` the vocal stem."""
     held = held_notes(pitch(samples))
     notes = [("hum-time", at, note) for at, note in hums_off(lines, heard, sung_on(lines, held))]
-    for k, begin in hums_late(lines, heard, voiced_frames(samples, SAMPLE_RATE)).items():
+    voiced = voiced_frames(samples, SAMPLE_RATE)
+    for k, begin in hums_late(lines, heard, voiced).items():
         note = f"«{lines[k]['text']}» lit at {lines[k]['words'][0]['start']:.2f}, its voice begins at {begin:.2f}"
         notes.append(("hum-time", lines[k]["words"][0]["start"], note))
+    notes += [("hum-time", at, note) for at, note in early_notes(lines, heard, voiced)]
     for k, (start, end) in held_hums(lines, held).items():
         first, second = lines[k]["words"][:2]
         note = (

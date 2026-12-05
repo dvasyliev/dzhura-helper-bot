@@ -1301,6 +1301,7 @@ def test_adlib_round_writes_and_returns_the_lines_with_an_ad_lib(tmp_path, monke
     out = [*aligned, {"text": "а", "adlib": True, "words": []}]
     monkeypatch.setattr(karaoke_module, "no_text_spans", lambda *_: [(8.0, 14.0)])
     monkeypatch.setattr(karaoke_module, "vocals", lambda _work: np.zeros(1))
+    monkeypatch.setattr(karaoke_module, "voiced_frames", lambda *_: np.zeros(400, bool))
     monkeypatch.setattr(karaoke_module, "add_adlibs", lambda *_: out)
     written: list = []
     assert karaoke_module.adlib_round(str(tmp_path), aligned, 0.0, [], written.append) is out
@@ -1312,6 +1313,7 @@ def test_adlib_round_writes_nothing_when_no_ad_lib_is_added(tmp_path, monkeypatc
     aligned = [{"text": "Раз", "words": [{"text": "Раз", "start": 1.0, "end": 1.4}]}]
     monkeypatch.setattr(karaoke_module, "no_text_spans", lambda *_: [])
     monkeypatch.setattr(karaoke_module, "vocals", lambda _work: np.zeros(1))
+    monkeypatch.setattr(karaoke_module, "voiced_frames", lambda *_: np.zeros(400, bool))
     written: list = []
     assert karaoke_module.adlib_round(str(tmp_path), aligned, 0.0, [], written.append) is aligned
     assert written == []

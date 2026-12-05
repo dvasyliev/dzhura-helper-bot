@@ -32,7 +32,6 @@ from dzhura_helper_bot.karaoke.agree import (
     join_split,
     move_agreed,
     move_agreed_lines,
-    place_hums,
     snap_lines,
     split_at,
     start_at_voice,
@@ -71,6 +70,7 @@ from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks  # noqa: E402
 from dzhura_helper_bot.karaoke.held import fit_held_hums, held_notes, pitch  # noqa: E402
+from dzhura_helper_bot.karaoke.hums import end_adlib_hums, place_voice_hums  # noqa: E402
 from dzhura_helper_bot.karaoke.unsung import cut_unsung  # noqa: E402
 from dzhura_helper_bot.karaoke.verify import (  # noqa: E402
     Problem,
@@ -305,7 +305,7 @@ def fix_round(work: str, aligned: list[dict], problems: list[Problem]) -> list[d
 def timing_round(
     work: str, aligned: list[dict], problems: list[Problem], write_song: Callable[[list[dict]], None]
 ) -> tuple[list[dict], list[Problem]]:
-    """Joins each line the aligner split over two repeats where the second aligner has it, starts each word begun over silence where it does, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held (else where its voice begins) with its first sound as long as its held note, then each line squeezed in before its singing and each
+    """Joins each line the aligner split over two repeats where the second aligner has it, starts each word begun over silence where it does, puts each line a whole slot off where Whisper hears it and each vocalise where Whisper hears its letter held (else where its voice begins, and over its voice when that goes on after it) with its first sound as long as its held note, then each line squeezed in before its singing and each
     word both other models put elsewhere where they put it; kept only when the song has no more problems than before, else written back as it was. The inputs come back when nothing moved."""
     heard = heard_marks(work)
     if heard is None:
@@ -316,7 +316,7 @@ def timing_round(
     voiced = voiced_frames(samples, SAMPLE_RATE)
     silent = voiced if "silent-word" in checks else None
     joined = start_at_voice(join_split(aligned, second), second, silent) if second else aligned
-    hums = fit_held_hums(place_hums(snap_lines(joined, heard), heard, voiced), held_notes(pitch(samples)))
+    hums = fit_held_hums(place_voice_hums(snap_lines(joined, heard), heard, voiced), held_notes(pitch(samples)))
     snapped = cut_unsung(hums, heard)
     doubt = in_doubt(split_backing(snapped), heard)
     if snapped is aligned and not doubt:
@@ -340,12 +340,13 @@ def timing_round(
 def adlib_round(
     work: str, aligned: list[dict], pause: float, heard: list[dict], write_song: Callable[[list[dict]], None]
 ) -> list[dict]:
-    """The lines with a line of Whisper's words for each stretch of singing with no line, its held sound as long as
-    its note (fit_held_hums); `aligned` itself when there is none."""
+    """The lines with a line of Whisper's words for each stretch of singing with no line, a sung sound lit as long as
+    its voice (end_adlib_hums), its first sound as its note (fit_held_hums); `aligned` itself when there is none."""
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
     samples = vocals(work)
     spans = no_text_spans(ass, samples, pause, backing_spans(split_backing(aligned)))
-    out = fit_held_hums(add_adlibs(aligned, spans, heard), held_notes(pitch(samples)))
+    added = end_adlib_hums(add_adlibs(aligned, spans, heard), heard, voiced_frames(samples, SAMPLE_RATE))
+    out = fit_held_hums(added, held_notes(pitch(samples)))
     if out is not aligned:
         write_song(out)
     return out
