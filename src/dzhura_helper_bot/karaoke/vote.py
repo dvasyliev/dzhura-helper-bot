@@ -1,23 +1,29 @@
 """Each shown word's time as the vote of every mark that has it, and where the marks disagree.
 
-The marks are our own word times (MMS, with the fixes made since), the second aligner's and Whisper's, all in song time.
-The vote is the median start and end; the spread is the widest gap between the marks' starts or ends. The `vote` check
-is a note only: `vote_notes` is printed by the verify command and decides nothing (no fix or exit code reads it).
+The marks are the two CTC aligners as one (the mean of our own word times, MMS with the fixes made since, and the second
+aligner's), Whisper's words, and for the start only the vocal onset nearest it and the LRCLIB time of a word an LRC line
+starts on (its offset removed), all in song time. The vote is the median start and end; the spread is the widest gap
+between the marks' starts or ends. The `vote` check is a note only: `vote_notes` is printed by the verify command and
+decides nothing (no fix or exit code reads it).
 """
 
 import json
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from statistics import median
+from statistics import mean, median
+
+import numpy as np
 
 from dzhura_helper_bot.karaoke.agree import WORD_TIME, nearest, plain
 from dzhura_helper_bot.karaoke.backing import split_backing
+from dzhura_helper_bot.karaoke.lrc_times import CACHE, word_times
+from dzhura_helper_bot.karaoke.lyrics import parse_lrc
+from dzhura_helper_bot.karaoke.sounding import voice_of
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks
-from dzhura_helper_bot.karaoke.verify import Problem
+from dzhura_helper_bot.karaoke.verify import Problem, vocals
 
 UNSURE = 0.3  # the marks of a word spread over more than this: the word is unsure
-MIN_MARKS = 3  # the check needs this many marks, ours included
+MIN_MARKS = 3  # the check needs this many marks at the start, the CTC one included
 
 
 @dataclass(frozen=True)
@@ -26,20 +32,33 @@ class Vote:
     start: float  # the median start of the marks that have it
     end: float
     spread: float
-    marks: int
+    marks: int  # marks at the start
 
 
-def votes(words: list[dict], others: Sequence[list[dict]]) -> list[Vote]:
-    """The vote of each word of `words` with a letter in it, over itself and the nearest same word of every list in
-    `others` (a mark of another repeat of the word, 4 s away or more, does not count)."""
+def votes(
+    words: list[dict],
+    second: list[dict],
+    heard: list[dict],
+    onsets: np.ndarray | None = None,
+    lrc: dict[int, float] | None = None,
+) -> list[Vote]:
+    """The vote of each word of `words` with a letter in it: the CTC mark (the word averaged with the second aligner's
+    nearest same word), Whisper's nearest same word (a mark of another repeat of the word, 4 s away or more, does not
+    count), and at the start the onset within WORD_TIME nearest it and its LRCLIB time (`lrc`, by the word's index)."""
     out = []
-    for word in words:
+    for n, word in enumerate(words):
         if not plain(word["text"]):
             continue
-        found = [word, *filter(None, (nearest(m, word["text"], word["start"]) for m in others))]
+        other = nearest(second, word["text"], word["start"])
+        ctc = {k: mean([word[k], other[k]]) if other else word[k] for k in ("start", "end")}
+        found = [ctc, *filter(None, [nearest(heard, word["text"], word["start"])])]
         starts, ends = [m["start"] for m in found], [m["end"] for m in found]
+        if onsets is not None and len(near := onsets[np.abs(onsets - word["start"]) <= WORD_TIME]):
+            starts.append(float(near[np.argmin(np.abs(near - word["start"]))]))
+        if lrc and n in lrc:
+            starts.append(lrc[n])
         spread = max(max(starts) - min(starts), max(ends) - min(ends))
-        out.append(Vote(word, median(starts), median(ends), spread, len(found)))
+        out.append(Vote(word, median(starts), median(ends), spread, len(starts)))
     return out
 
 
@@ -57,9 +76,19 @@ def off_median(all_votes: list[Vote]) -> list[Vote]:
     ]
 
 
-def vote_notes(shown: list[dict], second: list[dict], heard: list[dict], pause: float) -> list[Problem]:
-    """A note for each shown word of `shown` (song time) the other marks put over WORD_TIME away, in video time."""
-    words = [w for line in shown for w in line["words"]]
+def vote_notes(
+    shown: list[dict],
+    second: list[dict],
+    heard: list[dict],
+    pause: float,
+    onsets: np.ndarray | None = None,
+    lrc: dict[tuple[int, int], float] | None = None,
+) -> list[Problem]:
+    """A note for each shown word of `shown` (song time) the other marks put over WORD_TIME away, in video time; `lrc`
+    is lrc_times.word_times of these lines."""
+    keys = [(i, j) for i, line in enumerate(shown) for j in range(len(line["words"]))]
+    words = [shown[i]["words"][j] for i, j in keys]
+    by_index = {n: lrc[key] for n, key in enumerate(keys) if lrc and key in lrc}
     return [
         Problem(
             "vote",
@@ -67,7 +96,7 @@ def vote_notes(shown: list[dict], second: list[dict], heard: list[dict], pause: 
             f"«{v.word['text']}» is {v.word['start'] - v.start:+.1f} s at the start and {v.word['end'] - v.end:+.1f} s "
             f"at the end off the median of {v.marks} marks",
         )
-        for v in off_median(votes(words, [second, heard]))
+        for v in off_median(votes(words, second, heard, onsets, by_index))
     ]
 
 
@@ -78,4 +107,7 @@ def work_notes(work: str) -> list[Problem]:
         return []
     shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
     pause = json.loads(Path(work, "countin.json").read_text(encoding="utf-8"))["pause"]
-    return vote_notes(shown, second_marks(work), heard, pause)
+    onsets = voice_of(vocals(work)).onsets
+    cache = Path(work, CACHE)
+    synced = parse_lrc(json.loads(cache.read_text(encoding="utf-8"))["synced"]) if cache.exists() else []
+    return vote_notes(shown, second_marks(work), heard, pause, onsets, word_times(shown, synced, onsets))

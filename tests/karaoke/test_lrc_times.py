@@ -1,11 +1,15 @@
 import json
+
 from pathlib import Path
+
+import numpy as np
+import pytest
 
 import responses
 
 from dzhura_helper_bot.karaoke.align import _realign_by_lrc
 from dzhura_helper_bot.karaoke.karaoke import find_lyrics
-from dzhura_helper_bot.karaoke.lrc_times import MIN_SHARE, add_times, match_times
+from dzhura_helper_bot.karaoke.lrc_times import MIN_SHARE, add_times, lrc_offset, match_times, word_anchors, word_times
 from dzhura_helper_bot.karaoke.lyrics import LRCLIB, Line, parse_lrc
 from dzhura_helper_bot.karaoke.verify import check_lines
 
@@ -23,6 +27,27 @@ def test_match_times_gives_each_matching_line_its_lrclib_start_and_keeps_the_tex
 
     assert [l["lrc_start"] for l in timed] == [10.0, 14.0, 18.0, 22.0]
     assert [l["text"] for l in timed] == [l["text"] for l in lines]
+
+
+def test_match_times_times_lines_split_differently_by_the_word_each_lrc_line_starts_on() -> None:
+    # ТЕХНО: Genius writes «Вона любила техно» as one line, LRCLIB as «Вона любила» and «Техно»
+    synced = parse_lrc(
+        "[00:00.09] Вона любила\n[00:01.69] Техно\n[00:04.07] А ми з хлопцями\n[00:05.50] не знали що це"
+    )
+    lines = untimed("Вона любила техно", "А ми з хлопцями не знали що це")
+
+    anchors, share = word_anchors([ln["text"].split() for ln in lines], synced)
+
+    assert anchors == {(0, 0): 0.09, (0, 2): 1.69, (1, 0): 4.07, (1, 4): 5.5}
+    assert share == 1.0
+    assert [ln["lrc_start"] for ln in match_times(lines, synced)] == [0.09, 4.07]
+
+
+def test_word_anchors_leave_a_lone_common_word() -> None:
+    # «А» alone in the middle of another text matches nothing: a run of two words or more is needed
+    anchors, _ = word_anchors([["Зовсім", "інше", "А", "далі"]], parse_lrc("[00:01.00] А\n[00:02.00] Своє"))
+
+    assert anchors == {}
 
 
 def test_match_times_a_repeat_written_out_in_only_one_text() -> None:
@@ -136,3 +161,22 @@ def test_check_lines_checks_the_lines_that_have_an_lrc_time_when_others_have_non
     problems = check_lines(lines, lrc)
 
     assert [p.check for p in problems] == ["lrc-drift"] and "«d»" in problems[0].text
+
+
+def test_lrc_offset_is_the_median_gap_from_lrclib_to_the_onsets_by_our_words() -> None:
+    onsets = np.array([1.2, 5.3, 9.1])
+    anchored = [(1.0, 1.25), (5.0, 5.2), (9.0, 9.0), (12.0, 12.4)]  # the last word has no onset near: its own start
+
+    assert lrc_offset(anchored, onsets) == pytest.approx(0.25)
+
+
+def test_word_times_move_the_anchors_by_the_offset() -> None:
+    shown = [
+        {
+            "text": "Раз два",
+            "words": [{"text": "Раз", "start": 10.3, "end": 10.6}, {"text": "два", "start": 10.7, "end": 11.0}],
+        }
+    ]
+    synced = parse_lrc("[00:10.00] Раз\n[00:10.50] два")
+
+    assert word_times(shown, synced, np.array([10.3, 10.8])) == {(0, 0): 10.3, (0, 1): 10.8}
