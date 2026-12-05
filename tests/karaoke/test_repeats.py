@@ -221,3 +221,8 @@ def test_label_with_a_times_marker_repeats_its_block() -> None:
 @pytest.mark.parametrize("row", ["Я Адам x2.", "Я Адам - x2", "Я Адам(x2)", "Я Адам 2 р."])
 def test_variants_write_out_every_marker_form(row: str) -> None:
     assert lines(variants(row)[1]) == ["Я Адам", "Я Адам"]
+
+
+def test_parse_plain_drops_the_bold_and_italic_marks_of_a_genius_text() -> None:
+    text = "[Приспів: A, <b>A & B</b>]\n<b>Ой, що це коїться?</b>\n<i>Ой, ой, ой!</i>"
+    assert [ln["text"] for ln in parse_plain(text)] == ["Ой, що це коїться?", "Ой, ой, ой!"]

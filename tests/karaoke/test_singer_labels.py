@@ -104,3 +104,24 @@ def test_a_note_tells_where_the_voice_and_the_site_disagree() -> None:
     )
     assert [(n.check, n.at) for n in notes] == [("singer", 12.0), ("singer", 22.0)]
     assert "site" in notes[0].text and "voice" in notes[0].text
+
+
+def test_bold_and_italic_lines_take_the_names_the_header_gives_those_marks() -> None:
+    # ШОВКОВИЦЯ on Genius: bold lines are sung by both, italic ones by DAMNITSKYI alone, the rest by IVAN LIULENOV
+    text = (
+        "[Приспів: IVAN LIULENOV, <b>IVAN LIULENOV & DAMNITSKYI</b>, <i>DAMNITSKYI</i>]\n"
+        "<b>Ой, що це коїться?</b>\n"
+        "Ой, зацвіла шовковиця\n"
+        "<i>Ой, ой, ой!</i>\n"
+        "<b>Рана ніяк не загоїться</b>\n"
+        "[Куплет: IVAN LIULENOV]\n"
+        "<b>Переглядаю фото</b>"
+    )
+    sections = parse_sections(text)
+    assert [(s.names, s.lines) for s in sections] == [
+        (["IVAN LIULENOV", "DAMNITSKYI"], ["Ой, що це коїться?"]),
+        (["IVAN LIULENOV"], ["Ой, зацвіла шовковиця"]),
+        (["DAMNITSKYI"], ["Ой, ой, ой!"]),
+        (["IVAN LIULENOV", "DAMNITSKYI"], ["Рана ніяк не загоїться"]),
+        (["IVAN LIULENOV"], ["Переглядаю фото"]),  # a mark the header gives no names keeps the header's own
+    ]

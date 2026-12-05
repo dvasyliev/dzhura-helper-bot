@@ -9,11 +9,13 @@ from pathlib import Path
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from dzhura_helper_bot.karaoke.lyrics import STYLE_MARK
 from dzhura_helper_bot.karaoke.singers import MAX_SINGERS, TOGETHER
 from dzhura_helper_bot.karaoke.verify import Problem
 from dzhura_helper_bot.shared.genius import normalise
 
 _HEADER = re.compile(r"^\[([^\]]*)\]$")
+_MARKED = re.compile(r"<([bi])>(.*?)</\1>", re.I)
 _NAMES = re.compile(r"\s*(?:,|&|\sx\s|\bfeat\.|\bfeaturing\b)\s*", re.I)
 _WORD = re.compile(r"[^\W\d_]+")
 
@@ -23,28 +25,42 @@ class Section(NamedTuple):
     lines: list[str]
 
 
-def _names(header: str) -> list[str]:
-    """«Приспів: A & B» → ["A", "B"]; a header with no colon names nobody."""
-    _, colon, rest = header.partition(":")
-    if not colon:
-        return []
-    clean = "".join(c for c in rest if unicodedata.category(c) != "Cf")  # the site hides marks inside names
+def _split(names: str) -> list[str]:
+    """«A & B» → ["A", "B"]."""
+    clean = "".join(c for c in names if unicodedata.category(c) != "Cf")  # the site hides marks inside names
     return [n for n in (p.strip() for p in _NAMES.split(clean)) if n]
 
 
+def _names(header: str) -> dict[str, list[str]]:
+    """«Приспів: A, <b>A & B</b>, <i>B</i>» → {"": ["A"], "b": ["A", "B"], "i": ["B"]}: the singers of the plain lines
+    under it and of the lines Genius sets in bold or italics. A header with no colon names nobody."""
+    _, colon, rest = header.partition(":")
+    if not colon:
+        return {"": []}
+    marked = {m.group(1).lower(): _split(m.group(2)) for m in _MARKED.finditer(rest)}
+    return {"": _split(_MARKED.sub("", rest)), **marked}
+
+
 def parse_sections(text: str) -> list[Section]:
-    """The parts of a Genius text: each header opens a part with the singers it names, the lines under it follow."""
+    """The parts of a Genius text: each header opens a part with the singers it names, the lines under it follow. A
+    bold or italic line opens a part of its own with the singers the header gives that mark (ШОВКОВИЦЯ: bold lines
+    sung by both, italic ones by one), or the header's own when it gives none."""
     sections: list[Section] = []
+    names: dict[str, list[str]] = {"": []}
+    opened = True
     for raw in text.splitlines():
         line = raw.strip()
         header = _HEADER.match(line)
         if header:
-            sections.append(Section(_names(header.group(1)), []))
+            names, opened = _names(header.group(1)), True
         elif line:
-            if not sections:
-                sections.append(Section([], []))
-            sections[-1].lines.append(line)
-    return [s for s in sections if s.lines]  # the title line «[Текст пісні ...]» opens a part with no lines
+            mark = _MARKED.fullmatch(line)
+            singers = names.get(mark.group(1).lower(), names[""]) if mark else names[""]
+            if opened or sections[-1].names != singers:
+                sections.append(Section(singers, []))
+                opened = False
+            sections[-1].lines.append(STYLE_MARK.sub("", line).strip())
+    return sections
 
 
 def _words(text: str) -> list[str]:

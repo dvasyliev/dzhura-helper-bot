@@ -16,6 +16,8 @@ DURATION_TOLERANCE = 10.0
 MATCH_THRESHOLD = 0.37  # measured: right lyrics 0.59 (uk), 0.75 (ru), 0.98 (en); UA lyrics on the RU clip 0.15
 SHORT = 0.3  # measured: right lyrics have 0.75-2.75 of the words heard, a stub 0.03
 UNHEARD = 0.5  # measured on Комети: the spoken dialogue around the song 0.00-0.33, the sung edge lines 1.00
+# Genius's bold and italic marks, which the owner's pasted text keeps: they say who sings a line (singer_labels)
+STYLE_MARK = re.compile(r"</?[bi]>", re.I)
 
 
 class Line(TypedDict):
@@ -35,10 +37,10 @@ def parse_lrc(lrc: str) -> list[Line]:
 
 
 def parse_plain(text: str) -> list[Line]:
-    """Lyrics typed or pasted by the owner: one line per line; labels like «[Приспів]», «Куплет 2:», tab rows, repeat markers and numbering are dropped."""
+    """Lyrics typed or pasted by the owner: one line per line; labels like «[Приспів]», «Куплет 2:», tab rows, repeat markers, numbering and bold or italic marks are dropped."""
     lines: list[Line] = []
     for raw in text.splitlines():
-        line = re.sub(r"^\s*\d+[.)]\s*", "", raw).strip()
+        line = re.sub(r"^\s*\d+[.)]\s*", "", STYLE_MARK.sub("", raw)).strip()
         if line and not is_label(line):
             lines.append({"text": strip_end_mark(line), "lrc_start": None})
     return lines
