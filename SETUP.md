@@ -149,6 +149,9 @@ BUNNY_API_KEY=
 
 # Who sings each line of a karaoke duet (optional; https://genius.com/api-clients → Generate Access Token)
 GENIUS_CLIENT_ACCESS_TOKEN=
+
+# Gemini hears where disputed karaoke words start, for `npm run karaoke:judge-probe` (optional; https://aistudio.google.com/apikey)
+GEMINI_API_KEY=
 ```
 
 ### Where things live
