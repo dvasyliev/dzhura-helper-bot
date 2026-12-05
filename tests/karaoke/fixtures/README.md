@@ -47,6 +47,8 @@ missing here.
 | `024_onlifans_partly_timed_verse` | Онліфанс 0:08–0:32: LRCLIB times «А ти роками робиш всім лате» but not the two lines before it; aligned again by its LRC time it was pressed against the end of the line before and lit 0.6–0.8 s after both other models hear it |
 | `025_tekhno_late_a` | ТЕХНО 0:00–0:22: «А» starting a line lit 0.4–0.5 s after it is sung (0:04, 0:10), the words of «А ми з хлопцями не знали що це» lit for a flash |
 | `026_tekhno_held_end` | ТЕХНО 0:22–0:44: «змішав» held 28.78–30.69 with nothing lit, then lit for a flash |
+| `027_shovkovytsia_chorus_bold_line` | ШОВКОВИЦЯ 0:08–0:34: the second half of the first chorus is sung by both (`<b>` lines in the owner's `lyrics.txt`); «Ой, зацвіла шовковиця на околицях» lacked the mark and was blue |
+| `028_shovkovytsia_post_chorus_hums` | ШОВКОВИЦЯ 1:22–1:48: «Ой, йо-йо-йой (йо-йо-йой)» laid to where Whisper hears the next hum while «Ой, йо-йо-йой» stayed earlier; the overlap made the timing round drop every hum it laid. «Рана ніяк не загоїться» is lit 3 s late over the first hum |
 
 ### steps/
 

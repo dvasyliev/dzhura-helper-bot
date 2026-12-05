@@ -264,6 +264,13 @@ def test_shovkovytsia_colours_the_chorus_both_singers_sing_in_green() -> None:
     assert sung["Ой, що це коїться"] == [TOGETHER] * len(sung["Ой, що це коїться"])
 
 
+def test_shovkovytsia_colours_each_bold_chorus_line_in_green() -> None:
+    # ШОВКОВИЦЯ 0:21-0:32: the second half of the first chorus is sung by both; «Ой, зацвіла шовковиця на околицях»
+    # was blue while it lacked the `<b>` mark the lines around it have in the owner's lyrics
+    sung = sung_by("027_shovkovytsia_chorus_bold_line")
+    assert sung["Ой, зацвіла шовковиця на околицях"][-1] == TOGETHER
+
+
 def test_shovkovytsia_colours_verse_one_by_ivan_alone() -> None:
     # ШОВКОВИЦЯ 0:44-1:10: «[Куплет 1: IVAN LIULENOV]» in the owner's lyrics
     sung = sung_by("022_shovkovytsia_verse_one")
@@ -393,6 +400,36 @@ def test_shovkovytsia_ends_a_backing_hum_with_its_voice() -> None:
 
     assert laid[1]["words"][0] == lines[1]["words"][0]
     assert laid[1]["words"][1]["end"] == pytest.approx(96.25, abs=0.25)
+
+
+def post_chorus_hums(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    """ШОВКОВИЦЯ 1:22-1:48 (snapshot 028) as the timing round lays its hums."""
+    data, lines = placed("028_shovkovytsia_post_chorus_hums", monkeypatch)
+    _, clip = load(SONGS / "028_shovkovytsia_post_chorus_hums")
+    silence = np.zeros(int(data["from"] * 20), bool)  # the snapshot starts at 82 s
+    voiced = np.concatenate([silence, align_module.voiced_frames(clip.samples, SAMPLE_RATE)])
+    return place_voice_hums(lines, data["heard"], voiced)
+
+
+def test_shovkovytsia_ends_a_heard_hum_before_the_line_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 1:40: «Ой, йо-йо-йой (йо-йо-йой)» was laid to 100.38, where Whisper hears the next hum, but
+    # «Ой, йо-йо-йой» stays at 99.9, under 0.5 s from it; the overlap made the timing round drop every hum it laid
+    laid = post_chorus_hums(monkeypatch)
+
+    first, second = (ln["words"] for ln in laid if ln["text"].startswith("Ой, йо-йо-йой"))
+    assert first[-1]["end"] <= second[0]["start"]
+
+
+def test_shovkovytsia_lays_each_post_chorus_hum_where_whisper_hears_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ 1:31-1:43: Whisper hears three hums, at 91.76, 97.06 and 100.38, one for each line; «Рана» held
+    # 4 s over the first one kept it out of reach
+    laid = post_chorus_hums(monkeypatch)
+
+    assert [ln["words"][0]["start"] for ln in laid if ln["text"].startswith(("Ой, йо", "Ой, ой"))] == [
+        pytest.approx(91.76, abs=0.3),
+        pytest.approx(97.06, abs=0.3),
+        pytest.approx(100.38, abs=0.3),
+    ]
 
 
 def sung(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict], dict]:

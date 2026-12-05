@@ -370,12 +370,12 @@ def heard_hums(lines: list[dict], heard: list[dict]) -> dict[int, dict]:
     for run in _runs(lines):
         starts = [lead(lines[k])["words"][0]["start"] for k in run]
         letters = {plain(lead(lines[k])["words"][0]["text"])[:1] for k in run}
-        near = [
-            h
-            for h in hums
-            if plain(h["text"])[:1] in letters and starts[0] - SNAP_REACH <= h["start"] <= starts[-1] + SNAP_REACH
-        ]
-        if len(near) <= len(run):  # fewer heard than shown: each heard hum goes to the line nearest it, in order
+        low = min(starts[0] - SNAP_REACH, lines[run[0] - 1]["words"][0]["start"] if run[0] else 0.0)
+        near = [h for h in hums if plain(h["text"])[:1] in letters and low <= h["start"] <= starts[-1] + SNAP_REACH]
+        if len(near) == len(run):  # as many heard as shown: in order
+            found.update(dict(zip(run, near, strict=True)))
+            continue
+        if len(near) < len(run):  # fewer heard than shown: each heard hum goes to the line nearest it, in order
             picks = [min(range(len(run)), key=lambda i, h=h: abs(starts[i] - h["start"])) for h in near]
             if picks == sorted(set(picks)):
                 found.update({run[i]: h for i, h in zip(picks, near, strict=True)})
@@ -389,19 +389,19 @@ def heard_hums(lines: list[dict], heard: list[dict]) -> dict[int, dict]:
 
 def place_hums(lines: list[dict], heard: list[dict], voiced: np.ndarray | None = None) -> list[dict]:
     """Each hum line laid over the hum Whisper hears for it (heard_hums), when its start is over WORD_TIME off, between
-    the lines next to it as they are laid; a word line's last word held into the hum ends where the hum starts. Given
-    `voiced`, then each hum Whisper does not hear started where its voice begins (start_hums_at_voice).
-    `lines` itself when none moves."""
+    the lines next to it as they are laid (ШОВКОВИЦЯ 1:40: up to where the next hum line stays, when it is too near its
+    hum to move); a word line's last word held into the hum ends where the hum starts. Given `voiced`, then each hum
+    Whisper does not hear started where its voice begins (start_hums_at_voice). `lines` itself when none moves."""
     found = heard_hums(lines, heard)
+    moves = {k for k, hum in found.items() if abs(lead(lines[k])["words"][0]["start"] - hum["start"]) > WORD_TIME}
     out = list(lines)
-    for k, hum in found.items():
-        if abs(lead(lines[k])["words"][0]["start"] - hum["start"]) <= WORD_TIME:
-            continue
+    for k in sorted(moves):
+        hum = found[k]
         if k and k - 1 not in found:
             out[k - 1] = _cut(out[k - 1], hum["start"])
         start = max(hum["start"], out[k - 1]["words"][-1]["end"] if k else 0.0)
         nxt = (
-            found[k + 1]["start"] if k + 1 in found else lines[k + 1]["words"][0]["start"] if k + 1 < len(out) else None
+            found[k + 1]["start"] if k + 1 in moves else lines[k + 1]["words"][0]["start"] if k + 1 < len(out) else None
         )
         end = min(hum["end"], nxt) if nxt is not None else hum["end"]
         if end - start >= MIN_HUM:
@@ -452,11 +452,14 @@ def start_hums_at_voice(lines: list[dict], heard: list[dict], voiced: np.ndarray
 
 
 def _cut(line: dict, at: float) -> dict:
-    """The line with its last word ending by `at`, when that word starts before it; else the line itself."""
-    last = line["words"][-1]
-    if not last["start"] + MIN_HUM <= at < last["end"]:
-        return line
-    return {**line, "words": [*line["words"][:-1], {**last, "end": at}]}
+    """The line with its last word ending by `at`, when that word starts before it; its words spread up to `at` when
+    a word before held over it (ШОВКОВИЦЯ 1:32: «Рана» held 4 s over the hum after it); else the line itself."""
+    last, start = line["words"][-1], line["words"][0]["start"]
+    if last["start"] + MIN_HUM <= at < last["end"]:
+        return {**line, "words": [*line["words"][:-1], {**last, "end": at}]}
+    if start + MIN_HUM * len(lead(line)["words"]) <= at < last["end"]:
+        return _shifted(line, 0.0, start, at)
+    return line
 
 
 def hums_off(lines: list[dict], heard: list[dict], skip: Container[int] = ()) -> list[tuple[float, str]]:
