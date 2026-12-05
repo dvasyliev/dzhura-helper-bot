@@ -67,6 +67,7 @@ from dzhura_helper_bot.karaoke.lyrics import (
 from dzhura_helper_bot.karaoke.render import render  # noqa: E402
 from dzhura_helper_bot.karaoke.repeats import variants  # noqa: E402
 from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, step_key  # noqa: E402
+from dzhura_helper_bot.karaoke.sounding import MEASURES  # noqa: E402
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks  # noqa: E402
@@ -469,8 +470,9 @@ def run(job: Job) -> None:
         with open(os.path.join(work, f"{name} - verify.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join([*info, *map(str, left)] if left else [*info, "OK"]))
         print(f"verify {name}: {len(left)} problems", *left, sep="\n", file=sys.stderr)
+        shown = [p for p in left if p.check not in MEASURES]  # the measures go to verify.txt only
         if k == 0:
-            emit_storyboard(work, os.path.join(work, os.path.basename(full)), split_backing(aligned), pause, left)
+            emit_storyboard(work, os.path.join(work, os.path.basename(full)), split_backing(aligned), pause, shown)
         emit(
             {
                 "video": out,
@@ -479,7 +481,7 @@ def run(job: Job) -> None:
                 "duration": duration,
                 "width": width,
                 "height": height,
-                "problems": [str(p) for p in left],
+                "problems": [str(p) for p in shown],
             }
         )
 

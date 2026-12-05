@@ -32,6 +32,7 @@ from dzhura_helper_bot.karaoke.ass_read import events, lyrics
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
+from dzhura_helper_bot.karaoke.sounding import voice_problems
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD, SIDES, text_width
 from dzhura_helper_bot.karaoke.timing import fill_times, heard_marks, heard_words, second_marks
@@ -52,7 +53,7 @@ AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is l
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
     # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice,
-    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer
+    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer, flash, unlit-voice, late-start
     at: float
     text: str
 
@@ -429,15 +430,17 @@ def check_song(work: str) -> list[Problem]:
 
 
 def check_timing(work: str) -> list[Problem]:
-    """check_word_times on a song folder, against the marks of timing (cached; a non-Ukrainian song has none). The
-    second aligner loads only when Whisper alone puts a shown word off (agree.in_doubt): otherwise nothing is reported."""
-    heard = heard_marks(work)
-    if heard is None:
-        return []
+    """The voice checks of `sounding` on every song, then check_word_times on a song folder, against the marks of
+    timing (cached; a non-Ukrainian song has none). The second aligner loads only when Whisper alone puts a shown word off (agree.in_doubt): otherwise nothing is reported."""
     shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
     pause = _count_in(work)["pause"]
-    hums = [Problem("hum-on-words", at + pause, text) for at, text in hums_on_words(shown, heard)]
-    hums += [Problem(check, at + pause, text) for check, at, text in held.voice_notes(shown, heard, vocals(work))]
+    samples = vocals(work)
+    sung = [Problem(check, at + pause, text) for check, at, text in voice_problems(shown, samples)]
+    heard = heard_marks(work)
+    if heard is None:
+        return sung
+    hums = [*sung, *(Problem("hum-on-words", at + pause, text) for at, text in hums_on_words(shown, heard))]
+    hums += [Problem(check, at + pause, text) for check, at, text in held.voice_notes(shown, heard, samples)]
     hums += [Problem("unsung", at + pause, text) for at, text in unsung.unsung_notes(shown, heard)]
     if not in_doubt(shown, heard):
         return hums
