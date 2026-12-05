@@ -54,8 +54,7 @@ HELD = 0.5  # share of voiced frames past the other marks' end that makes a late
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
     # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice,
-    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer, flash, unlit-voice, late-start,
-    # etalon (check_all only)
+    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer, flash, unlit-voice, late-start, etalon
     at: float
     text: str
 
@@ -153,8 +152,7 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
 
 
 def check_ass(ass: str, lines: list[dict]) -> list[Problem]:
-    """Every countdown bar has all its digits; every line after a pause has its marker; no line shows up too early
-    or stays too long."""
+    """Every countdown bar has all its digits; every line after a pause has its marker; no line shows early or stays long."""
     shown = events(ass)
     problems = []
     for start, end, style, text in shown:

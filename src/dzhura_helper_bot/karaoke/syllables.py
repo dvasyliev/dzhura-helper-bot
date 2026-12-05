@@ -16,7 +16,7 @@ from dzhura_helper_bot.karaoke.lrc_times import cached_synced, word_times
 from dzhura_helper_bot.karaoke.sounding import REACH, Voice, _runs, voice_of
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks
 from dzhura_helper_bot.karaoke.verify import Problem, check_song, vocals
-from dzhura_helper_bot.karaoke.vote import line_votes
+from dzhura_helper_bot.karaoke.vote import MIN_MARKS, line_votes
 from dzhura_helper_bot.karaoke.word_syllables import SYLLABLE
 
 JUMP = 1.0  # semitones off the running pitch that start a new note
@@ -29,6 +29,7 @@ TAIL_SKIP = 2.0  # cost of an unsung note after the line's last syllable, joined
 GAP = 0.12  # notes this close are one stretch of voice: skipping one of them costs
 MIN_PIECE = 0.03  # a note clipped shorter than this to the line's reach is left out
 LATER = 1.0  # how far after the line's last word its last note may end
+PAST = 3.0  # cost per second of a syllable held on past the line's voted end
 
 
 @dataclass(frozen=True)
@@ -90,9 +91,9 @@ def _joined(cand: list[tuple[float, float]], n: int) -> bool:
     return cand[n + 1][0] - cand[n][1] < GAP
 
 
-def _match(sy: list[_Syllable], cand: list[tuple[float, float]]) -> dict[int, list[int]]:
+def _match(sy: list[_Syllable], cand: list[tuple[float, float]], until: float) -> dict[int, list[int]]:
     """The notes of each syllable at the least cost: each syllable starts on a note near its expected time and may
-    hold on over the next notes or share the note before."""
+    hold on over the next notes (the longer past `until`, the line's voted end, the dearer) or share the note before."""
     size, count = len(sy), len(cand)
     cost = np.full((size, count), np.inf)
     back: dict[tuple[int, int], tuple[int, int] | None] = {}
@@ -107,7 +108,8 @@ def _match(sy: list[_Syllable], cand: list[tuple[float, float]]) -> dict[int, li
             if s and n:
                 moves.append((cost[s - 1, n - 1] + abs(cand[n][0] - sy[s].expected) / SIGMA, (s - 1, n - 1)))
             if n:
-                moves.append((cost[s, n - 1] + MELISMA, (s, n - 1)))
+                past = PAST * max(0.0, cand[n][1] - max(cand[n][0], until))
+                moves.append((cost[s, n - 1] + MELISMA + past, (s, n - 1)))
             if s:
                 moves.append((cost[s - 1, n] + (0.0 if sy[s].free else SHARE), (s - 1, n)))
             for c, step in moves:
@@ -155,7 +157,7 @@ def fit_line(
     cand = [n for n in cand if n[1] - n[0] >= MIN_PIECE]
     if not sy or not cand:
         return None
-    times = _times(sy, cand, _match(sy, cand))
+    times = _times(sy, cand, _match(sy, cand, prior[-1][1]))
     out = []
     for k, word in enumerate(words):
         mine = [times[s] for s in range(len(sy)) if sy[s].word == k]
@@ -166,7 +168,8 @@ def fit_line(
 
 def fit_words(lines: list[dict], voice: Voice, midi: np.ndarray, priors: list[list[tuple[float, float]]]) -> list[dict]:
     """The shown lines with their words timed by the notes, each line within REACH before its first word and LATER after
-    its last, never before the line before ends; a line no note reaches keeps its times."""
+    its last, never before the line before ends nor past where the next line starts (as placed or voted); a line no
+    note reaches keeps its times."""
     sung = notes(voice, midi)
     out: list[dict] = []
     for i, line in enumerate(lines):
@@ -178,7 +181,7 @@ def fit_words(lines: list[dict], voice: Voice, midi: np.ndarray, priors: list[li
         for before in (lines[i - 1]["words"] if i else [], out[-1]["words"] if out else []):
             lo = max(lo, before[-1]["end"] if before else lo)
         nxt = lines[i + 1]["words"] if i + 1 < len(lines) else []
-        hi = min(nxt[0]["start"] if nxt else np.inf, words[-1]["end"] + LATER)
+        hi = min(min(nxt[0]["start"], priors[i + 1][0][0]) if nxt else np.inf, words[-1]["end"] + LATER)
         fitted = fit_line(words, priors[i], sung, lo, hi)
         out.append({**line, "words": fitted if fitted else [_without_syllables(w) for w in words]})
     return out
@@ -187,8 +190,10 @@ def fit_words(lines: list[dict], voice: Voice, midi: np.ndarray, priors: list[li
 def vote_priors(
     lines: list[dict], second: list[dict], heard: list[dict], onsets: np.ndarray, lrc: dict[tuple[int, int], float]
 ) -> list[list[tuple[float, float]]]:
-    """The voted (start, end) of each word of the shown lines; a word with no vote (no letter) keeps its own."""
-    voted = {id(v.word): (v.start, max(v.end, v.start + 0.05)) for v in line_votes(lines, second, heard, onsets, lrc)}
+    """The voted (start, end) of each word of the shown lines; a word with no vote (no letter) or a vote of fewer than
+    MIN_MARKS marks at the start keeps its own."""
+    all_votes = line_votes(lines, second, heard, onsets, lrc)
+    voted = {id(v.word): (v.start, max(v.end, v.start + 0.05)) for v in all_votes if v.marks >= MIN_MARKS}
     return [[voted.get(id(w), (w["start"], w["end"])) for w in line["words"]] for line in lines]
 
 

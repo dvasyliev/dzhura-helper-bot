@@ -8,7 +8,7 @@ def w(text: str, start: float, end: float) -> dict:
     return {"text": text, "start": start, "end": end}
 
 
-def test_the_two_ctc_aligners_vote_as_one_mark() -> None:
+def test_the_two_ctc_aligners_vote_as_one_mark_at_the_start_and_two_at_the_end() -> None:
     ours = [w("слово", 10.0, 10.6)]
     second = [w("слово", 10.2, 10.8)]
     heard = [w("слово", 10.5, 11.0)]
@@ -16,7 +16,14 @@ def test_the_two_ctc_aligners_vote_as_one_mark() -> None:
     (vote,) = votes(ours, second, heard)
 
     assert vote.marks == 2
-    assert (vote.start, vote.end) == (pytest.approx(10.3), pytest.approx(10.85))
+    assert (vote.start, vote.end) == (pytest.approx(10.3), pytest.approx(10.8))
+
+
+def test_the_second_aligner_and_whisper_outvote_our_end() -> None:
+    # Комети 1:27: we hold «Комети» to the next line at 93.78; both other marks end it at 91.7
+    (vote,) = votes([w("Комети", 87.24, 93.78)], [w("Комети", 87.26, 91.7)], [w("Комети.", 90.88, 91.7)])
+
+    assert vote.end == pytest.approx(91.7)
 
 
 def test_the_onset_and_the_lrclib_time_vote_at_the_start() -> None:
@@ -28,6 +35,22 @@ def test_the_onset_and_the_lrclib_time_vote_at_the_start() -> None:
 
     assert vote.marks == 4
     assert vote.start == pytest.approx(3.89)
+
+
+def test_the_onset_nearest_whisper_votes_when_whisper_is_near_our_word() -> None:
+    # ТЕХНО 0:10: «А» is sung at 10.37; the CTC aligners put it at 10.73
+    (vote,) = votes([w("А", 10.74, 10.8)], [w("А", 10.72, 10.74)], [w("А", 10.32, 10.8)], np.array([10.37, 10.69]))
+
+    assert vote.start == pytest.approx(10.37)
+
+
+def test_the_onset_nearest_our_word_votes_when_whisper_is_far() -> None:
+    # ШОВКОВИЦЯ 1:30: Whisper puts «Рана» 0.7 s early; it is sung at 89.96
+    (vote,) = votes(
+        [w("Рана", 89.96, 90.2)], [w("Рана", 89.96, 90.2)], [w("Рана", 89.24, 90.2)], np.array([89.7, 89.92])
+    )
+
+    assert vote.start == pytest.approx(89.92)
 
 
 def test_an_onset_over_half_a_second_away_does_not_vote() -> None:

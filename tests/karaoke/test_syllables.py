@@ -3,7 +3,7 @@ import pytest
 from swift_f0 import FRAME_PERIOD
 
 from dzhura_helper_bot.karaoke.sounding import FRAME, Voice
-from dzhura_helper_bot.karaoke.syllables import fit_line, notes
+from dzhura_helper_bot.karaoke.syllables import fit_line, notes, vote_priors
 from dzhura_helper_bot.karaoke.word_syllables import pieces
 
 
@@ -88,3 +88,15 @@ def test_fit_line_keeps_the_voted_time_of_syllables_sharing_one_note() -> None:
 
 def test_fit_line_gives_nothing_without_a_note_in_reach() -> None:
     assert fit_line([w("А", 4.34, 4.44)], [(4.34, 4.44)], [(10.0, 11.0)], 3.7, 5.4) is None
+
+
+def test_vote_priors_trust_a_vote_of_three_marks_and_not_of_two() -> None:
+    # Teresa & Maria 0:34: Whisper missed «У-у-у-у-у», and the CTC mark and an onset alone pulled it 0.35 s early
+    lines = [{"words": [w("Так", 10.0, 10.4)]}, {"words": [w("так", 20.0, 20.4)]}]
+    second = [w("Так", 10.2, 10.6), w("так", 19.6, 19.9)]
+    heard = [w("Так", 10.2, 10.6)]
+
+    assert vote_priors(lines, second, heard, np.array([10.2]), {}) == [
+        [pytest.approx((10.2, 10.6))],
+        [(20.0, 20.4)],
+    ]

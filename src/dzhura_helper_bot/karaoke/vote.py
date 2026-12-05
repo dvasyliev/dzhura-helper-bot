@@ -41,19 +41,25 @@ def votes(
     onsets: np.ndarray | None = None,
     lrc: dict[int, float] | None = None,
 ) -> list[Vote]:
-    """The vote of each word of `words` with a letter in it: the CTC mark (the word averaged with the second aligner's
-    nearest same word), Whisper's nearest same word (a mark of another repeat of the word, 4 s away or more, does not
-    count), and at the start the onset within WORD_TIME nearest it and its LRCLIB time (`lrc`, by the word's index)."""
+    """The vote of each word of `words` with a letter in it: the CTC mark (at the start, the word averaged with the
+    second aligner's nearest same word; at the end, each of the two on its own), Whisper's nearest same word (a mark of
+    another repeat of the word, 4 s away or more, does not count), and at the start the onset within WORD_TIME nearest
+    Whisper's start (the word's own when Whisper is over WORD_TIME from it) and its LRCLIB time (`lrc`, by the word's
+    index)."""
     out = []
     for n, word in enumerate(words):
         if not plain(word["text"]):
             continue
         other = nearest(second, word["text"], word["start"])
-        ctc = {k: mean([word[k], other[k]]) if other else word[k] for k in ("start", "end")}
-        found = [ctc, *filter(None, [nearest(heard, word["text"], word["start"])])]
-        starts, ends = [m["start"] for m in found], [m["end"] for m in found]
+        whisper = nearest(heard, word["text"], word["start"])
+        starts = [
+            mean([word["start"], other["start"]]) if other else word["start"],
+            *([whisper["start"]] if whisper else []),
+        ]
+        ends = [m["end"] for m in filter(None, [word, other, whisper])]
         if onsets is not None and len(near := onsets[np.abs(onsets - word["start"]) <= WORD_TIME]):
-            starts.append(float(near[np.argmin(np.abs(near - word["start"]))]))
+            to = whisper["start"] if whisper and abs(whisper["start"] - word["start"]) <= WORD_TIME else word["start"]
+            starts.append(float(near[np.argmin(np.abs(near - to))]))
         if lrc and n in lrc:
             starts.append(lrc[n])
         spread = max(max(starts) - min(starts), max(ends) - min(ends))

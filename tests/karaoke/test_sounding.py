@@ -36,6 +36,13 @@ def test_flashes_leaves_a_short_word_sung_short() -> None:
     assert flashes(lines, voice([(1.0, 1.4)], [1.0, 1.1])) == []
 
 
+def test_flashes_counts_a_word_with_no_vowel_after_it_as_its_tail() -> None:
+    # ТЕХНО 0:04: «ми з» is sung as one syllable, «ми» lit 0.13 s and «з» 0.1 s on the vowel of «ми» held 0.23 s
+    lines = [line(("ми", 4.54, 4.67), ("з", 4.67, 4.77), ("хлопцями", 4.77, 5.29))]
+
+    assert flashes(lines, voice([(4.54, 5.29)], [4.54, 4.77])) == []
+
+
 def test_unlit_finds_voice_inside_a_line_with_no_word_lit() -> None:
     # «змішав» held 28.78-30.69 with nothing lit, the word itself lit late at 30.70
     lines = [line(("сльозами", 28.0, 28.78), ("змішав", 30.7, 30.85))]

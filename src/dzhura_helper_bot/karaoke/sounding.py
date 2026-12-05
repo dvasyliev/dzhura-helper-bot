@@ -82,11 +82,14 @@ def _sound_end(voice: Voice, start: float, syllables: int) -> float:
 
 
 def flashes(lines: list[dict], voice: Voice) -> list[tuple[float, str]]:
-    """Words lit shorter than FLASH while the voice sounds their syllables for FLASH or longer."""
+    """Words lit shorter than FLASH while the voice sounds their syllables for FLASH or longer. A word with no vowel
+    right after a word is sung on that word's vowel («ми з»), so it counts as lit with it."""
     found = []
     for line in lines:
-        for w in line["words"]:
-            lit = w["end"] - w["start"]
+        words = line["words"]
+        for k, w in enumerate(words):
+            tail = words[k + 1] if k + 1 < len(words) and not vowels(words[k + 1]["text"]) else None
+            lit = (tail["end"] if tail and tail["start"] <= w["end"] else w["end"]) - w["start"]
             if lit >= FLASH:
                 continue
             sound = _sound_end(voice, w["start"], max(vowels(w["text"]), 1)) - w["start"]

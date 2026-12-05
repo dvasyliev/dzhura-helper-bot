@@ -101,14 +101,13 @@ def test_komety_lights_a_merged_letter_with_its_word(monkeypatch: pytest.MonkeyP
     assert z["start"] == pytest.approx(104.8, abs=0.3)
 
 
-@pytest.mark.xfail(strict=True, reason="known, not fixed: «Комети» sung in three parts fills until the next line")
 def test_komety_fills_a_word_sung_in_parts_until_its_last_part(monkeypatch: pytest.MonkeyPatch) -> None:
     # Комети 1:27: «ко-ме-ти» is sung in three parts over 4.5 s; Whisper and the second aligner hear it end at
-    # 91.7, but it fills until the next line at 93.8
-    _, lines = placed("003_komety_ko_me_ty", monkeypatch)
+    # 91.7, but it filled until the next line at 93.8, over the low note held after it
+    lines, data = sung("003_komety_ko_me_ty", monkeypatch)
     (word,) = next(ln for ln in lines if ln["text"] == "Комети")["words"]
 
-    assert word["end"] == pytest.approx(91.7, abs=0.5)
+    assert word["end"] + data["from"] == pytest.approx(91.7, abs=0.3)
 
 
 def test_ikona_lays_an_echo_after_the_words_it_repeats(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -445,26 +444,17 @@ def sung(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict], dict]:
     return fit_words(shown, data["voice"], data["pitch"], priors), data
 
 
-@pytest.mark.xfail(
-    reason="three marks of four (both CTC aligners, LRCLIB, the onset) put «А» at 4.3; only Whisper hears it at 3.88. "
-    "A dearer skip of the voice before a line fixes it but moves lines off LRCLIB in other songs",
-    strict=True,
-)
 def test_tekhno_lights_a_line_starting_a_where_its_voice_begins(monkeypatch: pytest.MonkeyPatch) -> None:
     # ТЕХНО 0:04 and 0:10: «А» starting a line is sung from 3.85 and 10.37, but lit 0.4-0.5 s later; both CTC
     # aligners agree on the late time
     lines, data = sung("025_tekhno_late_a", monkeypatch)
 
-    late = [text for _, text in late_starts(lines, data["voice"]) if text.startswith("«А»")]
+    # the second verse, from 15 s, is placed by the timing round without the words after the stretch ends at 22 s
+    late = [text for at, text in late_starts(lines, data["voice"]) if text.startswith("«А»") and at < 15]
 
     assert late == []
 
 
-@pytest.mark.xfail(
-    reason="three marks of four (both CTC aligners, LRCLIB, the onset) put «А» at 4.3; only Whisper hears it at 3.88. "
-    "A dearer skip of the voice before a line fixes it but moves lines off LRCLIB in other songs",
-    strict=True,
-)
 def test_tekhno_lights_no_word_of_the_first_verse_for_a_flash(monkeypatch: pytest.MonkeyPatch) -> None:
     # ТЕХНО 0:04-0:08: «А ми з хлопцями не знали що це» is lit word by word for 0.1 s each (the shortest a word is lit)
     # while the voice holds each one longer
