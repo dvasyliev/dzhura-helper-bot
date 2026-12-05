@@ -404,10 +404,14 @@ def _realign_line(clip: _Clip, aligned: list[dict], lines: list[Line], i: int, o
     """Aligns line `i` again inside its LRC window when it is drifted or crammed; puts it on the voice if still lost,
     or still drifted and not heard by the model."""
     a, l = aligned[i], lines[i]
-    assert l["lrc_start"] is not None  # checked by the caller for every line
-    next_lrc = (lines[i + 1]["lrc_start"] if i + 1 < len(lines) else None) or l["lrc_start"] + 11
+    if l["lrc_start"] is None:  # a line LRCLIB's lyrics do not have: the full pass's timing stays
+        return
+    following = lines[i + 1]["lrc_start"] if i + 1 < len(lines) else None
+    next_lrc = following or l["lrc_start"] + 11
     drifted = abs(a["words"][0]["start"] - l["lrc_start"] - offset) > MAX_DRIFT
-    crammed = a["words"][-1]["end"] - a["words"][0]["start"] < CRAMMED * (next_lrc - l["lrc_start"])
+    # an untimed line after this one shares its stretch, so the line's span says nothing about being crammed
+    crammed = following is not None or i + 1 == len(lines)
+    crammed = crammed and a["words"][-1]["end"] - a["words"][0]["start"] < CRAMMED * (next_lrc - l["lrc_start"])
     if not (drifted or crammed):
         return
     # not before the previous line's last word has had a moment: windows of neighbours overlap
@@ -437,7 +441,11 @@ def _realign_line(clip: _Clip, aligned: list[dict], lines: list[Line], i: int, o
 
 def _realign_by_lrc(clip: _Clip, aligned: list[dict], lines: list[Line]) -> None:
     """Re-aligns the lines that are far from the LRC timing, once the clip's own offset is allowed for."""
-    drifts = sorted(a["words"][0]["start"] - l["lrc_start"] for a, l in zip(aligned, lines, strict=True))
+    drifts = sorted(
+        a["words"][0]["start"] - l["lrc_start"]
+        for a, l in zip(aligned, lines, strict=True)
+        if l["lrc_start"] is not None
+    )
     offset = drifts[len(drifts) // 2]  # the clip's intro may be longer or shorter than the album's
     for i in range(len(lines)):
         _realign_line(clip, aligned, lines, i, offset)
@@ -472,7 +480,7 @@ def align(vocals_wav: str, lines: list[Line], language: str) -> list[dict]:
     """[{"text", "words": [{"text", "start", "end", "score"}]}] per line, in seconds of the clip."""
     clip = _load_clip(vocals_wav, language)
     aligned = _full_pass(clip, lines)
-    if all(l["lrc_start"] is not None for l in lines):
+    if any(l["lrc_start"] is not None for l in lines):
         _realign_by_lrc(clip, aligned, lines)
     for i, j in silent_runs(aligned, clip.samples, SAMPLE_RATE):
         _realign_run(clip, aligned, i, j)

@@ -40,7 +40,8 @@ from dzhura_helper_bot.karaoke.align import ALIGNER_LANGUAGE, SAMPLE_RATE, align
 from dzhura_helper_bot.karaoke.backing import BACKING_VOCALS, backing_spans, mix_backing, split_backing  # noqa: E402
 from dzhura_helper_bot.karaoke.choose import FAILED, ask_claude  # noqa: E402
 from dzhura_helper_bot.karaoke.countin import SOON, count_in, delay  # noqa: E402
-from dzhura_helper_bot.karaoke.fetch import fetch, outputs  # noqa: E402
+from dzhura_helper_bot.karaoke.fetch import fetch, finished, outputs  # noqa: E402
+from dzhura_helper_bot.karaoke.lrc_times import add_times  # noqa: E402
 from dzhura_helper_bot.karaoke.frame import wide_size, widen_filter  # noqa: E402
 from dzhura_helper_bot.karaoke.listen import listen  # noqa: E402
 from dzhura_helper_bot.karaoke.poster import save_poster  # noqa: E402
@@ -249,17 +250,6 @@ class Job(BaseModel):
     one_colour: bool = False  # every line one singer, when the colours the voices were split into look wrong
 
 
-def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]] | None:
-    """(video, full-quality video) of each version made before, or None when one of them is missing."""
-    made = []
-    for name, _ in outputs(meta, versions):
-        video, hq = (os.path.join(work, f"{name}{end}") for end in (".mp4", " (HQ).mp4"))
-        if not os.path.exists(video):
-            return None
-        made.append((video, hq if os.path.exists(hq) else video))
-    return made
-
-
 def place_words(
     work: str, vocals_wav: str, lines: list[Line], language: str, meta: dict, token: str | None
 ) -> list[dict]:
@@ -399,6 +389,7 @@ def run(job: Job) -> None:
             emit({"guessed_lyrics": transcript})
     if not lines:
         return emit({"error": "The lyrics are empty."})
+    lines = add_times(work, lines, lambda: find_lyrics(meta, language))  # LRCLIB's line times under any text
     print(f"lyrics: {source}, coverage {coverage(lines, heard['text']):.2f}", file=sys.stderr)
     with open(os.path.join(work, "lyrics.json"), "w", encoding="utf-8") as f:
         json.dump(lines, f, ensure_ascii=False, indent=1)

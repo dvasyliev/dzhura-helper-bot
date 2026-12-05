@@ -123,10 +123,16 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
             a, b = line["words"][at - 1 : at + 1]
             note = f"«{line['text']}» split: «{a['text']}» {a['end']:.2f}, «{b['text']}» {b['start']:.2f}"
             problems.append(Problem("split-line", a["end"], note))
-    if lrc and all(l["lrc_start"] is not None for l in lrc):
-        drifts = [a["words"][0]["start"] - l["lrc_start"] for a, l in zip(lines, lrc, strict=True)]
-        offset = sorted(drifts)[len(drifts) // 2]
+    if any(l["lrc_start"] is not None for l in lrc):  # some lines may have no time (LRCLIB matched only part)
+        drifts = [
+            None if l["lrc_start"] is None else a["words"][0]["start"] - l["lrc_start"]
+            for a, l in zip(lines, lrc, strict=True)
+        ]
+        seen = sorted(d for d in drifts if d is not None)
+        offset = seen[len(seen) // 2]
         for i, (line, d) in enumerate(zip(lines, drifts, strict=True)):
+            if d is None:
+                continue
             start = line["words"][0]["start"]
             if abs(d - offset) > MAX_DRIFT:
                 problems.append(Problem("lrc-drift", start, f"«{line['text']}» {d - offset:+.1f} s from its LRC time"))

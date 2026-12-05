@@ -55,6 +55,17 @@ def outputs(meta: dict, versions: list[str]) -> list[tuple[str, bool]]:
     return [(video_name(meta, v == "vocals"), v == "vocals") for v in versions]
 
 
+def finished(work: str, meta: dict, versions: list[str]) -> list[tuple[str, str]] | None:
+    """(video, full-quality video) of each version made before, or None when one of them is missing."""
+    made = []
+    for name, _ in outputs(meta, versions):
+        video, hq = (os.path.join(work, f"{name}{end}") for end in (".mp4", " (HQ).mp4"))
+        if not os.path.exists(video):
+            return None
+        made.append((video, hq if os.path.exists(hq) else video))
+    return made
+
+
 def find_song(data_dir: str, video_id: str) -> str | None:
     """The folder of a clip fetched before, found by the YouTube id in its meta.json."""
     for meta_path in glob.glob(os.path.join(glob.escape(data_dir), "*", "meta.json")):
