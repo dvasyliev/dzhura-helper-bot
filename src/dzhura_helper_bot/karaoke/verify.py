@@ -28,6 +28,7 @@ from dzhura_helper_bot.karaoke.align import (
 )
 from dzhura_helper_bot.karaoke import agree, held, unsung
 from dzhura_helper_bot.karaoke.agree import WORD_TIME, hums_on_words, in_doubt, nearest, plain, repeats_off
+from dzhura_helper_bot.karaoke.ass_read import events, lyrics
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
@@ -142,52 +143,23 @@ def check_lines(lines: list[dict], lrc: list[dict]) -> list[Problem]:
     return problems
 
 
-def _events(ass: str) -> list[tuple[float, float, str, str]]:
-    def secs(t: str) -> float:
-        h, m, s = t.split(":")
-        return int(h) * 3600 + int(m) * 60 + float(s)
-
-    out = []
-    for row in ass.split("[Events]")[1].splitlines():
-        if row.startswith("Dialogue:"):
-            parts = row.split(",", 9)
-            out.append((secs(parts[1]), secs(parts[2]), parts[3], parts[9]))
-    return out
-
-
-def _lyrics(ass: str) -> list[tuple[float, float, list[tuple[str, float, float]]]]:
-    """Each lyric line's show and hide time and its words' fill times, read from the \\k waits and \\kf fills."""
-    out = []
-    for show, hide, style, text in _events(ass):
-        if style != "Lyric":
-            continue
-        t, words = show, []
-        for tag, centis, word in re.findall(r"\{\\(kf|k)(\d+)\}([^{]*)", text):
-            if tag == "kf":
-                words.append((word.strip(), t, t + int(centis) / 100))
-            t += int(centis) / 100
-        if words:
-            out.append((show, hide, words))
-    return out
-
-
 def check_ass(ass: str, lines: list[dict]) -> list[Problem]:
     """Every countdown bar has all its digits; every line after a pause has its marker; no line shows up too early
     or stays too long."""
-    events = _events(ass)
+    shown = events(ass)
     problems = []
-    for start, end, style, text in events:
+    for start, end, style, text in shown:
         if style == "Countdown" and "\\clip" in text:
-            digits = [e for e in events if e[2] == "Digit" and start - 0.01 <= e[0] < end + 0.5]
+            digits = [e for e in shown if e[2] == "Digit" and start - 0.01 <= e[0] < end + 0.5]
             if len(digits) < DIGITS:
                 problems.append(Problem("countdown", start, f"countdown shows {len(digits)} digits, not {DIGITS}"))
-    markers = [e[1] for e in events if e[2] == "Marker"]
+    markers = [e[1] for e in shown if e[2] == "Marker"]
     for prev, line in zip([None, *lines], lines, strict=False):
         start = line["words"][0]["start"]
         gap = start - (prev["words"][-1]["end"] if prev else 0.0)
         if gap >= MARKER_GAP and not any(abs(m - start - 0.05) < 0.1 for m in markers):
             problems.append(Problem("marker", start, f"«{line['text']}» after a {gap:.1f} s pause has no marker"))
-    for show, hide, words in _lyrics(ass):
+    for show, hide, words in lyrics(ass):
         text, sung_from, sung_to = " ".join(w[0] for w in words), words[0][1], words[-1][2]
         if sung_from - show > SHOW_AHEAD + SLACK:
             problems.append(
@@ -210,7 +182,7 @@ def no_text_spans(
     db = 20 * np.log10(np.sqrt((samples[: n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-9)
     loud = db > max(float(np.percentile(db, 95)) - 18, -60)
     shown = np.zeros(n, dtype=bool)
-    for show, hide, _ in _lyrics(ass):
+    for show, hide, _ in lyrics(ass):
         shown[max(0, int(np.floor((show - pause) * 10))) : max(0, int(np.ceil((hide - pause) * 10)))] = True
     for start, end in backing:
         shown[max(0, int(np.floor(start * 10))) : max(0, int(np.ceil(end * 10)))] = True
@@ -263,7 +235,7 @@ def check_voice_in_line(
 def check_labels(ass: str) -> list[Problem]:
     """A label or a repeat marker on screen as a line: «Приспів:», «Я Адам x2»."""
     problems = []
-    for _, _, words in _lyrics(ass):
+    for _, _, words in lyrics(ass):
         text = " ".join(w[0] for w in words)
         if is_label(text) or ends_with_marker(text):
             problems.append(Problem("lyrics-label", words[0][1], f"a label on screen: «{text}»"))
@@ -278,7 +250,7 @@ def check_fit(ass: str) -> list[Problem]:
     room = int(frame.group(1)) - SIDES
     sizes = dict(re.findall(r"Style: (\w+),[^,]*,(\d+)", ass))
     problems = []
-    for show, _, style, text in _events(ass):
+    for show, _, style, text in events(ass):
         if style not in ("Title", "Lyric"):
             continue
         fs = re.search(r"\\fs(\d+)", text)
@@ -296,7 +268,7 @@ def check_entities(ass: str) -> list[Problem]:
     """HTML code a lyrics site left in the text, on screen as a word: «&quot;де»."""
     return [
         Problem("html-entity", start, f"HTML code on screen: «{text}»")
-        for _, _, words in _lyrics(ass)
+        for _, _, words in lyrics(ass)
         for text, start, _ in words
         if _ENTITY.search(text)
     ]
@@ -307,7 +279,7 @@ def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: flo
     in song time), on the same side. A word Whisper hears inside ours is a stretched one, heard only in part. Where the two others disagree with each other (a long «у-у-у», an echo) nothing
     is settled, so nothing is reported."""
     problems = []
-    for _, _, words in _lyrics(ass):
+    for _, _, words in lyrics(ass):
         for text, start, end in words:
             if not plain(text):
                 continue
@@ -484,12 +456,19 @@ def verify(work: str, video: str) -> list[Problem]:
 
 
 def main() -> None:
+    from dzhura_helper_bot.karaoke.ass_checks import ass_notes  # here: ass_checks imports this module
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("song", help="the song's folder")
     parser.add_argument("video", help="the karaoke video's file name in that folder")
     args = parser.parse_args()
     problems = verify(args.song, args.video)
     print("\n".join(map(str, problems)) or "OK", file=sys.stderr)
+    notes = ass_notes(
+        Path(args.song, "karaoke.ass").read_text(encoding="utf-8")
+    )  # reported only: the exit code ignores them
+    if notes:
+        print("Subtitle notes (not problems):", *notes, sep="\n", file=sys.stderr)
     sys.exit(1 if problems else 0)
 
 
