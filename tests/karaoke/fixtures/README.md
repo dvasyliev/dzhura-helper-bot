@@ -45,6 +45,8 @@ missing here.
 | `022_shovkovytsia_verse_one` | ШОВКОВИЦЯ 0:44–1:10: verse 1 is IVAN LIULENOV's alone (`[Куплет 1: IVAN LIULENOV]` in the owner's lyrics) |
 | `023_shovkovytsia_verse_two` | ШОВКОВИЦЯ 1:40–2:10: the «Ой, йо-йо-йой» is IVAN LIULENOV's, verse 2 is DAMNITSKYI's alone |
 | `024_onlifans_partly_timed_verse` | Онліфанс 0:08–0:32: LRCLIB times «А ти роками робиш всім лате» but not the two lines before it; aligned again by its LRC time it was pressed against the end of the line before and lit 0.6–0.8 s after both other models hear it |
+| `025_tekhno_late_a` | ТЕХНО 0:00–0:22: «А» starting a line lit 0.4–0.5 s after it is sung (0:04, 0:10), the words of «А ми з хлопцями не знали що це» lit for a flash |
+| `026_tekhno_held_end` | ТЕХНО 0:22–0:44: «змішав» held 28.78–30.69 with nothing lit, then lit for a flash |
 
 ### steps/
 

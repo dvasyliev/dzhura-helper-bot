@@ -2,7 +2,7 @@
 
 A snapshot `tests/karaoke/fixtures/songs/NNN_<song>_<case>.json` holds the stretch's lyric lines and Whisper's and the
 second aligner's words; its `.npz` the alignment model's emissions (each letter's odds per 20 ms), the voice's
-loudness per 5 ms and its pitch (held.pitch). The tests run the real code on them, so a change is checked on what the songs gave the models.
+loudness per 5 ms, its pitch (held.pitch) and its onset strength and loudness per 10 ms (sounding.voice_frames). The tests run the real code on them, so a change is checked on what the songs gave the models.
 
 Cut one from a song made before (its folder in data/karaoke, the stretch in seconds of the song, the next number):
     uv run python -m dzhura_helper_bot.karaoke.snapshot "IVAN LIULENOV - ІКОНА" 160 190 001_ikona_outro
@@ -16,6 +16,7 @@ import numpy as np
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE, _Clip, _load_clip
 from dzhura_helper_bot.karaoke.held import pitch
+from dzhura_helper_bot.karaoke.sounding import FRAME, voice_frames, voice_from
 
 SONGS = Path("tests/karaoke/fixtures/songs")
 BLOCK = SAMPLE_RATE // 200  # samples per loudness value
@@ -34,14 +35,16 @@ class _Letters:
 
 
 def load(path: Path) -> tuple[dict, _Clip]:
-    """A snapshot's lines and words (`<path>.json`) with the voice's pitch (`pitch`, when cut with it), and the clip the
-    aligner sees, starting at the stretch's start."""
+    """A snapshot's lines and words (`<path>.json`) with the voice's pitch (`pitch`) and its onsets and voiced frames
+    (`voice`, a sounding.Voice), when cut with them, and the clip the aligner sees, starting at the stretch's start."""
     import torch
 
     data = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     saved = np.load(path.with_suffix(".npz"))
     if "pitch" in saved:
         data["pitch"] = saved["pitch"].astype(np.float32)
+    if "flux" in saved:
+        data["voice"] = voice_from(saved["flux"].astype(np.float32), saved["level"].astype(np.float32))
     samples = np.repeat(saved["loud"].astype(np.float32), BLOCK)
     emissions = torch.from_numpy(saved["emissions"].astype(np.float32))
     return data, _Clip(emissions, _Letters(), float(saved["stride"]), data["aligner_language"], samples)
@@ -61,6 +64,8 @@ def cut(folder: str, start: float, end: float, name: str, *, singers: bool = Fal
     first, last = int(start / clip.frame), int(end / clip.frame)
     sound = clip.samples[int(start * SAMPLE_RATE) : int(end * SAMPLE_RATE)]
     sound = sound[: len(sound) // BLOCK * BLOCK].reshape(-1, BLOCK)
+    flux, level = voice_frames(clip.samples)
+    frames = slice(round(start / FRAME), round(end / FRAME))
 
     def inside(words: list[dict]) -> list[dict]:
         return [{k: w[k] for k in ("text", "start", "end")} for w in words if start <= w["start"] < end]
@@ -80,6 +85,8 @@ def cut(folder: str, start: float, end: float, name: str, *, singers: bool = Fal
         "stride": clip.stride,
         "loud": np.sqrt((sound**2).mean(axis=1)).astype(np.float16),
         "pitch": pitch(clip.samples[int(start * SAMPLE_RATE) : int(end * SAMPLE_RATE)]).astype(np.float16),
+        "flux": flux[frames].astype(np.float16),
+        "level": level[frames].astype(np.float16),
     }
     if singers:
         data["voices"], arrays["voices"] = _voices(work, aligned, start, end)

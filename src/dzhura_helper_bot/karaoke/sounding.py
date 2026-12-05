@@ -39,20 +39,28 @@ def vowels(text: str) -> int:
 def voice_of(samples: np.ndarray) -> Voice:
     """The voice of a vocal stem decoded at SAMPLE_RATE: onsets by onset strength (backtracked to where the sound
     starts rising), voiced frames by loudness."""
+    flux, level = voice_frames(samples)
+    return voice_from(flux, level)
+
+
+def voice_frames(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per frame, the onset strength scaled to 0-1 and the loudness as a share of the loudest frame, over the whole
+    stem: a snapshot keeps a stretch of these and gets the same voice from it."""
     hop = round(SAMPLE_RATE * FRAME)
     strength = librosa.onset.onset_strength(y=samples, sr=SAMPLE_RATE, hop_length=hop)
-    onsets = librosa.onset.onset_detect(
-        onset_envelope=strength, sr=SAMPLE_RATE, hop_length=hop, backtrack=True, units="time"
-    )
     rms = librosa.feature.rms(y=samples, frame_length=4 * hop, hop_length=hop)[0]
-    return Voice(_loud(rms), np.asarray(onsets))
+    span, peak = float(np.ptp(strength)) if len(strength) else 0.0, float(rms.max()) if len(rms) else 0.0
+    flux = (strength - strength.min()) / span if span > 0 else np.zeros_like(strength)
+    return flux, rms / peak if peak > 0 else np.zeros_like(rms)
 
 
-def _loud(rms: np.ndarray) -> np.ndarray:
-    peak = float(rms.max()) if len(rms) else 0.0
-    if peak <= 0:
-        return np.zeros(len(rms), dtype=bool)
-    return 20 * np.log10(np.maximum(rms, 1e-10) / peak) > QUIET
+def voice_from(flux: np.ndarray, level: np.ndarray) -> Voice:
+    """The voice from the frames of `voice_frames`."""
+    hop = round(SAMPLE_RATE * FRAME)
+    onsets = librosa.onset.onset_detect(
+        onset_envelope=flux, sr=SAMPLE_RATE, hop_length=hop, backtrack=True, units="time", normalize=False
+    )
+    return Voice(20 * np.log10(np.maximum(level, 1e-10)) > QUIET, np.asarray(onsets))
 
 
 def _sound_end(voice: Voice, start: float, syllables: int) -> float:
