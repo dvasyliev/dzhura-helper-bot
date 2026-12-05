@@ -6,6 +6,7 @@ import pytest
 import responses
 
 from dzhura_helper_bot.karaoke import singers
+from dzhura_helper_bot.karaoke.lyrics import parse_plain
 from dzhura_helper_bot.shared import genius
 from dzhura_helper_bot.karaoke.singers import (
     TOGETHER,
@@ -220,6 +221,28 @@ def test_mark_singers_takes_the_sites_labels_over_the_voice(tmp_path, monkeypatc
     mark_singers(str(tmp_path), "v.wav", lines, meta("А & Б", "S"), None)
     saved = json.loads((tmp_path / "singers.json").read_text())
     assert [ln["singer"] for ln in lines] == [0, 1] and saved["labels"] == [0, 1] and saved["voice"] == [0, 1]
+
+
+def test_mark_singers_takes_the_owners_part_labels_before_the_sites(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(singers, "singer_count", lambda *_: 2)
+    monkeypatch.setattr(singers, "line_embedder", lambda _: rows([1, 0], [0, 1]))
+    monkeypatch.setattr(singers, "site_sections", lambda _: "[Куплет: Б]\nраз два\n[Куплет: А]\nтри чотири")
+    (tmp_path / "lyrics.txt").write_text("[Куплет: А]\nраз два\nтри чотири\n", encoding="utf-8")
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    mark_singers(str(tmp_path), "v.wav", lines, meta("А & Б", "S"), None)
+    saved = json.loads((tmp_path / "singers.json").read_text())
+    assert [ln["singer"] for ln in lines] == [0, 0] and saved["labels"] == [0, 0]
+
+
+def test_part_text_ignores_own_lyrics_that_name_nobody(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(singers, "site_sections", lambda _: "from the site")
+    (tmp_path / "lyrics.txt").write_text("[Приспів]\nраз два\n", encoding="utf-8")
+    assert singers.part_text(str(tmp_path), meta("А & Б", "S")) == "from the site"
+
+
+def test_the_owners_part_headers_are_never_shown() -> None:
+    own = "[Приспів: А & Б]\nраз два\n\n[Куплет 2: Б]\nтри чотири\n"
+    assert [ln["text"] for ln in parse_plain(own)] == ["раз два", "три чотири"]
 
 
 def test_mark_singers_writes_json(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:

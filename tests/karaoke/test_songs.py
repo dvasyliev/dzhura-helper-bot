@@ -246,11 +246,24 @@ def test_teresa_colours_a_line_by_the_singers_the_site_names_for_its_part() -> N
     assert chorus == [TOGETHER, TOGETHER]
 
 
-@pytest.mark.xfail(strict=True, reason="known, not fixed: Genius has no text for ШОВКОВИЦЯ, so nothing says who sings")
 def test_shovkovytsia_colours_the_chorus_both_singers_sing_in_green() -> None:
-    # ШОВКОВИЦЯ 0:09-0:35: «Ой, що це коїться» is sung by IVAN LIULENOV and DAMNITSKYI together
+    # ШОВКОВИЦЯ 0:09-0:35: «Ой, що це коїться» is sung by IVAN LIULENOV and DAMNITSKYI together; Genius has no text, so
+    # the owner's lyrics.txt names the singers in its part headers
     sung = sung_by("021_shovkovytsia_together_chorus")
     assert sung["Ой, що це коїться"] == [TOGETHER] * len(sung["Ой, що це коїться"])
+
+
+def test_shovkovytsia_colours_verse_one_by_ivan_alone() -> None:
+    # ШОВКОВИЦЯ 0:44-1:10: «[Куплет 1: IVAN LIULENOV]» in the owner's lyrics
+    sung = sung_by("022_shovkovytsia_verse_one")
+    assert {s for text, v in sung.items() if text.startswith(("Переглядаю", "Never")) for s in v} == {0}
+
+
+def test_shovkovytsia_colours_verse_two_by_damnitskyi_alone() -> None:
+    # ШОВКОВИЦЯ 1:40-2:10: «[Куплет 2: DAMNITSKYI]» in the owner's lyrics; IVAN LIULENOV, heard first at 1:40, is 0
+    sung = sung_by("023_shovkovytsia_verse_two")
+    verse = {s for text, v in sung.items() if text.startswith(("Це щось", "Обіймай", "Ти та")) for s in v}
+    assert verse == {1}
 
 
 def test_tekhno_starts_a_word_where_its_voice_begins(monkeypatch: pytest.MonkeyPatch) -> None:

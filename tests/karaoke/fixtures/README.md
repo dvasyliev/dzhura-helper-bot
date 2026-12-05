@@ -41,7 +41,9 @@ missing here.
 | `018_shovkovytsia_heard_hums` | ШОВКОВИЦЯ 0:26–0:50: Whisper hears both «Ой, йо-йо-йой», but «йо-йо-йой» lit to 0:35.6 and 0:41.1 while its notes are sung to 0:36.75 and 0:42.25. Its `.npz` also has the voice's pitch |
 | `019_shovkovytsia_backing_hums` | ШОВКОВИЦЯ 1:24–1:40: the backing «Ой, йо-йо-йой» the ad-lib round lays from Whisper's words lit to 1:35.5 while it is sung to 1:36.25 |
 | `020_teresa_singers_by_labels` | Teresa & Maria 0:20–0:56: verse 1 is alyona alyona's alone and the chorus from 0:51 is sung by both; the voice alone made the verse partly green and the chorus one colour. Its `voices` hold the Genius text with the `[Приспів: A & B]` headers |
-| `021_shovkovytsia_together_chorus` | ШОВКОВИЦЯ 0:09–0:35: «Ой, що це коїться» is sung by both together (green); Genius has no text for it, so the test is `xfail` |
+| `021_shovkovytsia_together_chorus` | ШОВКОВИЦЯ 0:09–0:35: «Ой, що це коїться» is sung by both together (green); Genius has no text for it, so its `voices` hold the owner's `lyrics.txt` with `[Приспів: IVAN LIULENOV & DAMNITSKYI]` headers |
+| `022_shovkovytsia_verse_one` | ШОВКОВИЦЯ 0:44–1:10: verse 1 is IVAN LIULENOV's alone (`[Куплет 1: IVAN LIULENOV]` in the owner's lyrics) |
+| `023_shovkovytsia_verse_two` | ШОВКОВИЦЯ 1:40–2:10: the «Ой, йо-йо-йой» is IVAN LIULENOV's, verse 2 is DAMNITSKYI's alone |
 
 ### steps/
 

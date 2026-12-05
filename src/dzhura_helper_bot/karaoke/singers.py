@@ -11,7 +11,7 @@ from sklearn.cluster import AgglomerativeClustering
 from sklearn.metrics import silhouette_score
 
 from dzhura_helper_bot.karaoke.align import is_vocalization as vocalization
-from dzhura_helper_bot.karaoke.lyrics import split_title
+from dzhura_helper_bot.karaoke.lyrics import own_lyrics, split_title
 from dzhura_helper_bot.karaoke.voice import line_embedder
 from dzhura_helper_bot.shared.genius import find_artists
 
@@ -217,6 +217,17 @@ def site_sections(meta: dict) -> str | None:
     return None
 
 
+def part_text(work: str, meta: dict) -> str | None:
+    """The text whose «[Приспів: A & B]» headers say who sings: the owner's own lyrics when they name singers in a
+    header, else the lyrics site's text."""
+    from dzhura_helper_bot.karaoke.singer_labels import parse_sections
+
+    own = own_lyrics(work, None)
+    if own and any(s.names for s in parse_sections(own)):
+        return own
+    return site_sections(meta)
+
+
 def mark_singers(work: str, vocals_wav: str, aligned: list[dict], meta: dict, token: str | None) -> bool:
     """Sets each aligned line's `singer` and keeps the split in singers.json: the lyrics site's labels where it has
     them, the voice elsewhere; on any failure every line is singer 0 and it returns False."""
@@ -227,7 +238,7 @@ def mark_singers(work: str, vocals_wav: str, aligned: list[dict], meta: dict, to
         k = singer_count(meta, token)
         if k > 1:
             voice, sure = assign_with_margins(aligned, line_embedder(vocals_wav), k)
-            text = site_sections(meta)
+            text = part_text(work, meta)
             sections = parse_sections(text) if text else []
             if any(s.names for s in sections):
                 split = by_labels(aligned, sections, voice, sure)
