@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.28.0 (2026-12-05)
+
+### Features
+
+- take singer labels from the owner's own lyrics first (43e29c2)
+- time lines by LRCLIB under any lyrics text (eb81c14)
+- colour singers by the lyrics site's part headers (dfeedbf)
+- guard songs made from recognised lyrics (a5e317c)
+- vote on each word's time (79ca1ea)
+- check the fill in the subtitle file (ee601b4)
+- check every song in one command (9bd60a9)
+
+### Fixes
+
+- keep the full pass when an LRC window cuts a line off (700ea08)
+- end sung sounds with the voice that sings them (a3c2424)
+- light a held «Ой» as long as its note is sung (76bfc14)
+
 ## 0.27.0 (2026-12-04)
 
 ### Features
