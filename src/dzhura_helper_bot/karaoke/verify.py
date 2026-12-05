@@ -54,7 +54,8 @@ HELD = 0.5  # share of voiced frames past the other marks' end that makes a late
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
     # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice,
-    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer, flash, unlit-voice, late-start
+    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer, flash, unlit-voice, late-start,
+    # etalon (check_all only)
     at: float
     text: str
 

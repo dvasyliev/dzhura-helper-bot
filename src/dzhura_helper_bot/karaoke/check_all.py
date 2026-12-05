@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from dzhura_helper_bot.karaoke.countin import delay
+from dzhura_helper_bot.karaoke.etalon import errors, off, score
 from dzhura_helper_bot.karaoke.frame import wide_size
 from dzhura_helper_bot.karaoke.karaoke import adlib_round, timing_round
 from dzhura_helper_bot.karaoke.backing import split_backing
@@ -102,8 +103,9 @@ def _writer(song: str, scratch: str) -> Callable[[list[dict]], None]:
     return write
 
 
-def replay_song(song: str, scratch: str) -> list[Problem]:
-    """The problems of a song after the timing, ad-lib and syllable rounds, replayed in `scratch` on the cached inputs."""
+def replay_song(song: str, scratch: str) -> tuple[list[Problem], list[float | None]]:
+    """The problems of a song after the timing, ad-lib and syllable rounds, replayed in `scratch` on the cached inputs,
+    and how far each etalon point of the song is from its word."""
     scratch_copy(song, scratch)
     write = _writer(song, scratch)
     pause = json.loads(Path(song, "countin.json").read_text(encoding="utf-8"))["pause"]
@@ -114,12 +116,17 @@ def replay_song(song: str, scratch: str) -> list[Problem]:
         line.setdefault("singer", 0)
     with_adlibs = adlib_round(scratch, moved, pause, heard_marks(song) or [], write)
     syllable_round(scratch, with_adlibs, check_song(scratch), write)
-    return [*check_song(scratch), *check_timing(scratch)]
+    found = errors(
+        os.path.basename(os.path.normpath(song)), json.loads(Path(scratch, "aligned.json").read_text("utf-8"))
+    )
+    return [*check_song(scratch), *check_timing(scratch), *off(found)], [e for _, e in found]
 
 
-def check_all(root: str) -> Results:
-    """The replayed problems of every song folder under `root`, one song at a time; a folder with no full cache is skipped."""
+def check_all(root: str) -> tuple[Results, list[float | None]]:
+    """The replayed problems of every song folder under `root`, one song at a time (a folder with no full cache is
+    skipped), and how far each etalon point is from its word."""
     results: Results = {}
+    etalon: list[float | None] = []
     for name in sorted(os.listdir(root)):
         song = os.path.join(root, name)
         if not os.path.isdir(song):
@@ -129,11 +136,13 @@ def check_all(root: str) -> Results:
             print(f"skip {name}: no {', '.join(missing)}", flush=True)
             continue
         with tempfile.TemporaryDirectory() as scratch:
-            results[name] = _found(replay_song(song, scratch))
+            problems, found = replay_song(song, scratch)
+        results[name] = _found(problems)
+        etalon += found
         print(f"{name}: {len(results[name])}", flush=True)
         for p in results[name]:
             print(f"  {p['check']} {p['at']} {p['text']}", flush=True)
-    return results
+    return results, etalon
 
 
 def main() -> None:
@@ -142,8 +151,9 @@ def main() -> None:
     parser.add_argument("--save", help="write the result to this JSON file")
     parser.add_argument("--compare", help="print only the songs that changed against this saved run")
     args = parser.parse_args()
-    results = check_all(args.root)
+    results, etalon = check_all(args.root)
     print(_format_totals(results))
+    print(score(etalon))
     if args.save:
         Path(args.save).write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     if args.compare:
