@@ -29,6 +29,9 @@ A personal Telegram bot (grammY, TypeScript on Node via `tsx`) that answers only
 
 - Run long commands (checks, all tests, benchmarks, a push) in the background and keep talking. Never chain a commit or push after a check behind `| tail`: the pipe hides a failure.
 - Once the owner agrees to a fix, fix everything the checks find and report once at the end. Ask only about a push, publishing or deleting the owner's data.
+- Subagent-driven work: start implementer and fix-wave agents as `sdd-implementer`, reviewers as `sdd-reviewer`, never as `general-purpose` (it starts at 54k tokens, these at 8–20k). One session per feature or plan.
+- Karaoke sheets (`storyboard.py`, `src/features/karaoke/review.md`, the `karaoke-review` skill): a subagent looks at the `sheet-0N.jpg` images and answers in text; the main session does not Read them.
+- Bash calls: no `cd <repo> &&` prefix (the shell is already in the repo), read files with Read and a line range instead of `cat`/`sed`, use `git status -sb`.
 - Fix a broken tool (wrong Node version, a failing hook) where it breaks, without asking.
 - Stop processes no longer needed (left from an earlier run, your own helpers) and say so in one line. Never stop the running bot or a job it waits on.
 - Never play sound or video in the owner's app or browser while checking: read the code, or mute the page first.
