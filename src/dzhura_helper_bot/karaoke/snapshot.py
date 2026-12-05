@@ -90,9 +90,9 @@ def cut(folder: str, start: float, end: float, name: str, *, singers: bool = Fal
 
 
 def _voices(work: Path, aligned: list[dict], start: float, end: float) -> tuple[dict, np.ndarray]:
-    """Every line of the song as the singer split sees it, with the voice model's vector of each line it compares: the
-    split takes the whole song. Lines outside [start, end) keep only their times and whether they are a vocalise."""
-    from dzhura_helper_bot.karaoke.singers import clusterable, is_vocalization
+    """Every line of the song as the singer split sees it, with the voice model's vector of each line it compares and
+    the lyrics site's text with its singer headers: the split takes the whole song. Lines outside [start, end) keep only their times and whether they are a vocalise."""
+    from dzhura_helper_bot.karaoke.singers import site_sections, clusterable, is_vocalization
     from dzhura_helper_bot.karaoke.voice import line_embedder
 
     def shown(ln: dict) -> dict:
@@ -105,8 +105,10 @@ def _voices(work: Path, aligned: list[dict], start: float, end: float) -> tuple[
         }
 
     found = json.loads((work / "singers.json").read_text(encoding="utf-8"))
+    site = site_sections(json.loads((work / "meta.json").read_text(encoding="utf-8")))
     vectors = line_embedder(str(work / "stems" / "vocals.wav"))([ln for ln in aligned if clusterable(ln)])
-    return {"count": found["count"], "lines": [shown(ln) for ln in aligned]}, vectors.astype(np.float16)
+    voices = {"count": found["count"], "lines": [shown(ln) for ln in aligned], "site": site}
+    return voices, vectors.astype(np.float16)
 
 
 def main() -> None:

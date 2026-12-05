@@ -23,7 +23,8 @@ from dzhura_helper_bot.karaoke.held import fit_held_hums, held_notes
 from dzhura_helper_bot.karaoke.hums import end_adlib_hums, place_voice_hums
 from dzhura_helper_bot.karaoke.listen import tidy_words
 from dzhura_helper_bot.karaoke.lyrics import Line
-from dzhura_helper_bot.karaoke.singers import TOGETHER, assign
+from dzhura_helper_bot.karaoke.singer_labels import by_labels, parse_sections
+from dzhura_helper_bot.karaoke.singers import TOGETHER, assign, assign_with_margins
 from dzhura_helper_bot.karaoke.snapshot import load
 from dzhura_helper_bot.karaoke.unsung import cut_unsung
 
@@ -219,6 +220,37 @@ def test_z_yakoho_poverkhu_neba_fills_lines_two_singers_sing_together_in_green()
         start for start in sung if 134 <= start < 135 or 149 <= start < 184
     ]
     assert sung[max(sung)] != TOGETHER
+
+
+def sung_by(name: str) -> dict[str, list[int]]:
+    """The singer each line of a `--singers` snapshot gets by the whole split (site labels first, then the voice), by text."""
+    data = load(SONGS / name)[0]
+    voices = data["voices"]
+    vectors = np.load(SONGS / f"{name}.npz")["voices"].astype(np.float32)
+    voice, sure = assign_with_margins(voices["lines"], lambda _lines: vectors, voices["count"])
+    sections = parse_sections(voices["site"]) if voices["site"] else []
+    final = by_labels(voices["lines"], sections, voice, sure).final if sections else voice
+    sung: dict[str, list[int]] = {}
+    for ln, singer in zip(voices["lines"], final, strict=True):
+        if data["from"] <= ln["words"][0]["start"] < data["to"]:
+            sung.setdefault(ln["text"], []).append(singer)
+    return sung
+
+
+def test_teresa_colours_a_line_by_the_singers_the_site_names_for_its_part() -> None:
+    # Teresa & Maria 0:20-0:56: the verse is alyona alyona's alone, the chorus from 0:51 is sung by both (green)
+    sung = sung_by("020_teresa_singers_by_labels")
+    verse = [s for text, singers in sung.items() for s in singers if text.startswith(("Що би", "Мані-мані"))]
+    chorus = sung["З нами мама Тереза й Діва Марія"] + sung["Босі, ніби по лезу, йшли по землі"]
+    assert TOGETHER not in verse
+    assert chorus == [TOGETHER, TOGETHER]
+
+
+@pytest.mark.xfail(strict=True, reason="known, not fixed: Genius has no text for ШОВКОВИЦЯ, so nothing says who sings")
+def test_shovkovytsia_colours_the_chorus_both_singers_sing_in_green() -> None:
+    # ШОВКОВИЦЯ 0:09-0:35: «Ой, що це коїться» is sung by IVAN LIULENOV and DAMNITSKYI together
+    sung = sung_by("021_shovkovytsia_together_chorus")
+    assert sung["Ой, що це коїться"] == [TOGETHER] * len(sung["Ой, що це коїться"])
 
 
 def test_tekhno_starts_a_word_where_its_voice_begins(monkeypatch: pytest.MonkeyPatch) -> None:

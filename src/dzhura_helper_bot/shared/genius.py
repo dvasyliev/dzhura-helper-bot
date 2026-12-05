@@ -4,6 +4,7 @@ found strictly by its title and one of its artists."""
 import json
 import re
 import sys
+from collections.abc import Iterator
 from html.parser import HTMLParser
 
 import requests
@@ -156,7 +157,8 @@ def page_lyrics(html: str) -> str:
     return "\n".join(b for b in parser.blocks if b)
 
 
-def _site_song(names: list[str], artist_names: list[str], title: str) -> str | None:
+def _site_songs(names: list[str], artist_names: list[str], title: str) -> Iterator[str]:
+    """The page of every hit with this title and one of these artists, in the order the site lists them."""
     want = normalise(title)
     for query in [*(f"{a} {title}" for a in artist_names), title]:
         for section in json.loads(get_page(SITE_SEARCH, q=query))["response"]["sections"]:
@@ -164,23 +166,21 @@ def _site_song(names: list[str], artist_names: list[str], title: str) -> str | N
                 song = _SiteSong.model_validate(hit["result"])
                 artist = normalise(song.primary_artist_names)
                 if normalise(song.title) == want and any(n in artist for n in names):
-                    return song.url
-    return None
+                    yield song.url
 
 
 def find_lyrics(artist_names: list[str], title: str) -> str | None:
-    """The lyrics of the song from the Genius site, or None when no song has both this title and one of these
-    artists."""
+    """The lyrics of the song from the Genius site, with its «[Приспів: A & B]» marks, or None when no song has both
+    this title and one of these artists, or none of those pages has lyrics yet."""
     names = [n for n in (normalise(a) for a in artist_names) if n]
     if not names:
         return None
     try:
-        url = _site_song(names, artist_names, title)
-        if url is None:
-            return None
-        lyrics = page_lyrics(get_page(url))
+        for url in _site_songs(names, artist_names, title):
+            lyrics = page_lyrics(get_page(url))
+            if lyrics:
+                return lyrics
     except (RequestException, ValueError, KeyError) as error:
         # The caller tries the next site.
         print(f"genius: {type(error).__name__} looking up lyrics of {title!r}", file=sys.stderr)
-        return None
-    return lyrics or None
+    return None

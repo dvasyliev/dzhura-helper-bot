@@ -151,48 +151,99 @@ def _cluster(vectors: np.ndarray, n: int) -> np.ndarray:
     return refine(vectors, AgglomerativeClustering(n_clusters=n, linkage="ward").fit_predict(vectors), n)
 
 
-def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int) -> list[int]:
-    """The singer of each line, numbered in order of first appearance; `embed` gets only the clusterable lines.
+def margins(vectors: np.ndarray, labels: np.ndarray, k: int) -> np.ndarray:
+    """How clearly each line is nearer its own voice's mean than any other voice's (cosine): small is unsure."""
+    means = np.stack([vectors[labels == j].mean(axis=0) for j in range(k)])
+    means /= np.linalg.norm(means, axis=1, keepdims=True)
+    near = np.sort(vectors @ means.T, axis=1)
+    return near[:, -1] - near[:, -2]
+
+
+def assign_with_margins(
+    lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int
+) -> tuple[list[int], list[float | None]]:
+    """The singer of each line, numbered in order of first appearance, and how sure the voice is of it (None for a line
+    that took a neighbour's singer or where the voice split nothing); `embed` gets only the clusterable lines.
     `k` is the most singers the credits allow: it keeps the number of voices (2..k) that split most clearly, and
     all 0 when even that split is not clear."""
     picked = [i for i, ln in enumerate(lines) if clusterable(ln)]
     if k < 2 or len(picked) < k:
-        return [0] * len(lines)
+        return [0] * len(lines), [None] * len(lines)
     vectors = embed([lines[i] for i in picked])
     vectors = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
     both = np.zeros(len(picked), bool)
     if len(picked) == k:  # a line per voice: the score is undefined (sklearn needs fewer voices than lines)
         labels = _cluster(vectors, k)
+        voices = k
     else:
         splits = [_cluster(vectors, n) for n in range(2, k + 1)]
         scores = [silhouette_score(vectors, labels, metric="cosine") for labels in splits]
         best = scores.index(max(scores))  # a tie goes to the fewer voices
         if scores[best] < SEPARATION:
-            return [0] * len(lines)
+            return [0] * len(lines), [None] * len(lines)
         labels = splits[best]
+        voices = best + 2
         if scores[best] >= CLEAR:
-            both = together(vectors, labels, best + 2)
+            both = together(vectors, labels, voices)
+    sure = margins(vectors, labels, voices)
     order: dict[int, int] = {}
     singer = {
         i: TOGETHER if two else order.setdefault(int(label), len(order))
         for i, label, two in zip(picked, labels, both, strict=True)
     }
-    return [singer[i] if i in singer else singer[_nearest(lines, i, picked)] for i in range(len(lines))]
+    sureness = dict(zip(picked, (float(m) for m in sure), strict=True))
+    near = [i if i in singer else _nearest(lines, i, picked) for i in range(len(lines))]
+    return [singer[j] for j in near], [sureness[i] if i in sureness else None for i in range(len(lines))]
+
+
+def assign(lines: list[dict], embed: Callable[[list[dict]], np.ndarray], k: int) -> list[int]:
+    """The singer of each line by its voice alone (see assign_with_margins)."""
+    return assign_with_margins(lines, embed, k)[0]
+
+
+def site_sections(meta: dict) -> str | None:
+    """Genius's text of the song with its «[Приспів: A & B]» headers, or None when the site has none."""
+    from dzhura_helper_bot.shared.genius import find_lyrics
+
+    first = (meta["artist"] or "").split(",")[0].strip()
+    for artist, track in dict.fromkeys(t for t in [(first, meta["track"])] if all(t)):
+        try:
+            text = find_lyrics([artist], track)
+        except Exception as error:  # noqa: BLE001  # the labels are optional: the voice alone splits the song
+            print(f"singers: lyrics site: {type(error).__name__}: {error}", file=sys.stderr)
+            return None
+        if text:
+            return text
+    return None
 
 
 def mark_singers(work: str, vocals_wav: str, aligned: list[dict], meta: dict, token: str | None) -> bool:
-    """Sets each aligned line's `singer` and keeps the split in singers.json; on any failure every line is singer 0
-    and it returns False."""
+    """Sets each aligned line's `singer` and keeps the split in singers.json: the lyrics site's labels where it has
+    them, the voice elsewhere; on any failure every line is singer 0 and it returns False."""
+    from dzhura_helper_bot.karaoke.singer_labels import by_labels, parse_sections
+
+    extra: dict = {}
     try:
         k = singer_count(meta, token)
-        found = assign(aligned, line_embedder(vocals_wav), k) if k > 1 else [0] * len(aligned)
+        if k > 1:
+            voice, sure = assign_with_margins(aligned, line_embedder(vocals_wav), k)
+            text = site_sections(meta)
+            sections = parse_sections(text) if text else []
+            if any(s.names for s in sections):
+                split = by_labels(aligned, sections, voice, sure)
+                found = split.final
+                extra = {"labels": split.labels, "voice": split.voice}
+            else:
+                found = voice
+        else:
+            found = [0] * len(aligned)
     except Exception as error:  # noqa: BLE001  # the colours are optional: the video is made in one colour
         print(f"singers: {type(error).__name__}: {error}", file=sys.stderr)
         found = [0] * len(aligned)
         made = False
     else:
         with open(os.path.join(work, "singers.json"), "w", encoding="utf-8") as f:
-            json.dump({"count": k, "lines": found}, f)
+            json.dump({"count": k, "lines": found, **extra}, f)
         made = True
     for ln, singer in zip(aligned, found, strict=True):
         ln["singer"] = singer

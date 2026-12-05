@@ -154,3 +154,20 @@ def test_find_lyrics_none_without_the_song(monkeypatch: pytest.MonkeyPatch) -> N
 def test_find_lyrics_none_when_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     site_serves(monkeypatch, {"POSITIFF Небо нахилю": CurlHTTPError("403")})
     assert find_lyrics(["POSITIFF"], "Небо нахилю") is None
+
+
+def test_find_lyrics_takes_the_next_hit_when_a_page_has_no_lyrics(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ШОВКОВИЦЯ: Genius lists the Christmas version first, a page whose lyrics are not released yet
+    asked = site_serves(
+        monkeypatch,
+        {
+            "POSITIFF Небо нахилю": search_page(
+                site_hit("Небо нахилю (Christmas)", "POSITIFF", "https://genius.com/empty"),
+                site_hit("Небо нахилю", "POSITIFF"),
+            ),
+            "https://genius.com/empty": "<div>no lyrics</div>",
+            SONG_URL: GENIUS_PAGE,
+        },
+    )
+    assert (find_lyrics(["POSITIFF"], "Небо нахилю") or "").startswith("[Приспів]")
+    assert asked == ["POSITIFF Небо нахилю", "https://genius.com/empty", SONG_URL]

@@ -52,7 +52,7 @@ AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is l
 class Problem:
     check: str  # silent-word, misplaced-word, overlap, squeezed, lrc-drift, short-line, countdown, marker, hang,
     # early, no-text, length, click, sound-sync, voice-in-line, untexted-voice, lyrics-label, word-time, fill, after-voice,
-    # hum-on-words, hum-time, repeat-time, unsung, held-note
+    # hum-on-words, hum-time, repeat-time, unsung, held-note, singer
     at: float
     text: str
 
@@ -457,6 +457,7 @@ def verify(work: str, video: str) -> list[Problem]:
 
 def main() -> None:
     from dzhura_helper_bot.karaoke.ass_checks import ass_notes  # here: ass_checks and vote import this module
+    from dzhura_helper_bot.karaoke.singer_labels import work_notes as singer_notes
     from dzhura_helper_bot.karaoke.vote import work_notes
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -468,6 +469,7 @@ def main() -> None:
     notes = [
         *ass_notes(Path(args.song, "karaoke.ass").read_text(encoding="utf-8")),
         *work_notes(args.song),
+        *singer_notes(args.song),
     ]  # reported only: the exit code ignores them
     if notes:
         print("Subtitle notes (not problems):", *notes, sep="\n", file=sys.stderr)

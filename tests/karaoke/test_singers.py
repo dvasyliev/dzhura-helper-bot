@@ -207,6 +207,21 @@ def test_k_one_skips_embed() -> None:
     assert assign(lines, never, 1) == [0, 0]
 
 
+@pytest.fixture(autouse=True)
+def no_site(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(singers, "site_sections", lambda _: None)
+
+
+def test_mark_singers_takes_the_sites_labels_over_the_voice(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(singers, "singer_count", lambda *_: 2)
+    monkeypatch.setattr(singers, "line_embedder", lambda _: rows([1, 0], [0, 1]))
+    monkeypatch.setattr(singers, "site_sections", lambda _: "[Куплет: Б]\nраз два\n[Куплет: А]\nтри чотири")
+    lines = [line("раз два", 0, 3), line("три чотири", 4, 7)]
+    mark_singers(str(tmp_path), "v.wav", lines, meta("А & Б", "S"), None)
+    saved = json.loads((tmp_path / "singers.json").read_text())
+    assert [ln["singer"] for ln in lines] == [0, 1] and saved["labels"] == [0, 1] and saved["voice"] == [0, 1]
+
+
 def test_mark_singers_writes_json(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(singers, "singer_count", lambda *_: 2)
     monkeypatch.setattr(singers, "line_embedder", lambda _: rows([1, 0], [0, 1]))

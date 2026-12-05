@@ -265,7 +265,7 @@ def place_words(
 ) -> list[dict]:
     """The lines with each word's time and singer: aligned.json and singers.json from the run before when their inputs
     are the same, so a change to the look alone does not align the words or tell the singers apart again."""
-    from dzhura_helper_bot.karaoke import singers
+    from dzhura_helper_bot.karaoke import singer_labels, singers
 
     aligned_file = os.path.join(work, "aligned.json")
     align_key = step_key(lines, language, stamp(vocals_wav), code(align_module))
@@ -282,7 +282,7 @@ def place_words(
 
     singers_file = os.path.join(work, "singers.json")
     who = [meta["artist"], meta["track"], meta["title"], bool(token)]
-    singers_key = step_key(aligned, who, stamp(vocals_wav), code(singers))
+    singers_key = step_key(aligned, who, stamp(vocals_wav), code(singers), code(singer_labels))
     if remembered(work, "singers", singers_key) and os.path.exists(singers_file):
         with open(singers_file, encoding="utf-8") as f:
             found = json.load(f)["lines"]
