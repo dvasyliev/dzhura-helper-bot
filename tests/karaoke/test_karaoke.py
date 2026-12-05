@@ -732,6 +732,11 @@ def test_delay_moves_the_backing_with_the_words() -> None:
     assert line["backing"] == [w("(Раз)", 3.0, 3.5)]
 
 
+def test_delay_moves_the_syllables_with_the_word() -> None:
+    (line,) = delay([{"text": "Тема", "words": [{**w("Тема", 0.5, 1.0), "syllables": [0.5, 0.75]}]}], 2.0)
+    assert line["words"][0]["syllables"] == [2.5, 2.75]
+
+
 def test_count_in_clicks() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         clicks = os.path.join(tmp, "clicks.wav")  # a click every 0.5 s (120 BPM), the first at 0.2 s
@@ -1020,6 +1025,9 @@ class Stubbed:
             karaoke_module, "timing_round", lambda _work, aligned, problems, _write: (aligned, problems)
         )
         monkeypatch.setattr(karaoke_module, "adlib_round", lambda _w, aligned, *_: aligned)
+        monkeypatch.setattr(
+            karaoke_module, "syllable_round", lambda _work, aligned, problems, _write: (aligned, problems)
+        )
         monkeypatch.setattr(karaoke_module, "check_fill", lambda _video, _ass: [])
         monkeypatch.setattr(karaoke_module, "storyboard", self.storyboard)
         monkeypatch.setattr(karaoke_module, "emit", self.events.append)

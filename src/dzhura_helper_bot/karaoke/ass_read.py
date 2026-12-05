@@ -17,15 +17,20 @@ def events(ass: str) -> list[tuple[float, float, str, str]]:
 
 
 def lyrics(ass: str) -> list[tuple[float, float, list[tuple[str, float, float]]]]:
-    """Each lyric line's show and hide time and its words' fill times, read from the \\k waits and \\kf fills."""
+    """Each lyric line's show and hide time and its words' fill times, read from the \\k waits and \\kf fills; a
+    fill right after one with no space after it is the next syllable of the same word."""
     out = []
     for show, hide, style, text in events(ass):
         if style != "Lyric":
             continue
-        t, words = show, []
-        for tag, centis, word in re.findall(r"\{\\(kf|k)(\d+)\}([^{]*)", text):
-            if tag == "kf":
-                words.append((word.strip(), t, t + int(centis) / 100))
+        t, words, joined = show, [], False
+        for tag, centis, piece in re.findall(r"\{\\(kf|k)(\d+)\}([^{]*)", text):
+            if tag == "kf" and joined:
+                word, start, _ = words.pop()
+                words.append((word + piece.strip(), start, t + int(centis) / 100))
+            elif tag == "kf":
+                words.append((piece.strip(), t, t + int(centis) / 100))
+            joined = tag == "kf" and not piece.endswith(" ")
             t += int(centis) / 100
         if words:
             out.append((show, hide, words))

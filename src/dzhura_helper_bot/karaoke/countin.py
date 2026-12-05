@@ -23,10 +23,18 @@ def count_in(music_wav: str) -> tuple[float, list[float]]:
 
 
 def delay(lines: list[dict], by: float) -> list[dict]:
-    """The lines moved `by` seconds later, the words and the hidden backing alike."""
+    """The lines moved `by` seconds later, the words (their syllables too) and the hidden backing alike."""
 
     def moved(words: list[dict]) -> list[dict]:
-        return [{**w, "start": w["start"] + by, "end": w["end"] + by} for w in words]
+        return [
+            {
+                **w,
+                "start": w["start"] + by,
+                "end": w["end"] + by,
+                **({"syllables": [t + by for t in w["syllables"]]} if "syllables" in w else {}),
+            }
+            for w in words
+        ]
 
     return [
         {**ln, "words": moved(ln["words"]), **({"backing": moved(ln["backing"])} if "backing" in ln else {})}

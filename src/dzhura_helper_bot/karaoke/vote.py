@@ -16,8 +16,7 @@ import numpy as np
 
 from dzhura_helper_bot.karaoke.agree import WORD_TIME, nearest, plain
 from dzhura_helper_bot.karaoke.backing import split_backing
-from dzhura_helper_bot.karaoke.lrc_times import CACHE, word_times
-from dzhura_helper_bot.karaoke.lyrics import parse_lrc
+from dzhura_helper_bot.karaoke.lrc_times import cached_synced, word_times
 from dzhura_helper_bot.karaoke.sounding import voice_of
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks
 from dzhura_helper_bot.karaoke.verify import Problem, vocals
@@ -76,6 +75,20 @@ def off_median(all_votes: list[Vote]) -> list[Vote]:
     ]
 
 
+def line_votes(
+    shown: list[dict],
+    second: list[dict],
+    heard: list[dict],
+    onsets: np.ndarray | None = None,
+    lrc: dict[tuple[int, int], float] | None = None,
+) -> list[Vote]:
+    """The votes of the words of the shown lines; `lrc` is lrc_times.word_times of these lines."""
+    keys = [(i, j) for i, line in enumerate(shown) for j in range(len(line["words"]))]
+    words = [shown[i]["words"][j] for i, j in keys]
+    by_index = {n: lrc[key] for n, key in enumerate(keys) if lrc and key in lrc}
+    return votes(words, second, heard, onsets, by_index)
+
+
 def vote_notes(
     shown: list[dict],
     second: list[dict],
@@ -86,9 +99,6 @@ def vote_notes(
 ) -> list[Problem]:
     """A note for each shown word of `shown` (song time) the other marks put over WORD_TIME away, in video time; `lrc`
     is lrc_times.word_times of these lines."""
-    keys = [(i, j) for i, line in enumerate(shown) for j in range(len(line["words"]))]
-    words = [shown[i]["words"][j] for i, j in keys]
-    by_index = {n: lrc[key] for n, key in enumerate(keys) if lrc and key in lrc}
     return [
         Problem(
             "vote",
@@ -96,7 +106,7 @@ def vote_notes(
             f"«{v.word['text']}» is {v.word['start'] - v.start:+.1f} s at the start and {v.word['end'] - v.end:+.1f} s "
             f"at the end off the median of {v.marks} marks",
         )
-        for v in off_median(votes(words, second, heard, onsets, by_index))
+        for v in off_median(line_votes(shown, second, heard, onsets, lrc))
     ]
 
 
@@ -108,6 +118,4 @@ def work_notes(work: str) -> list[Problem]:
     shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
     pause = json.loads(Path(work, "countin.json").read_text(encoding="utf-8"))["pause"]
     onsets = voice_of(vocals(work)).onsets
-    cache = Path(work, CACHE)
-    synced = parse_lrc(json.loads(cache.read_text(encoding="utf-8"))["synced"]) if cache.exists() else []
-    return vote_notes(shown, second_marks(work), heard, pause, onsets, word_times(shown, synced, onsets))
+    return vote_notes(shown, second_marks(work), heard, pause, onsets, word_times(shown, cached_synced(work), onsets))

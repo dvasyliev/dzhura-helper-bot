@@ -54,6 +54,15 @@ def lrc_offset(anchored: list[tuple[float, float]], onsets: np.ndarray) -> float
     return float(median(gaps))
 
 
+def cached_synced(work: str) -> list[Line]:
+    """LRCLIB's synced lines kept in the song's folder (add_times); none when it was not asked or had none."""
+    path = os.path.join(work, CACHE)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return parse_lrc(json.load(f)["synced"])
+
+
 def word_times(shown: list[dict], synced: list[Line], onsets: np.ndarray) -> dict[tuple[int, int], float]:
     """(line, word) of the shown lines → the LRCLIB start of the synced line beginning on that word, its offset removed;
     none when too few words match."""

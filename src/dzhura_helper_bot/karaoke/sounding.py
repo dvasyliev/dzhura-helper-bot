@@ -2,13 +2,13 @@
 frames, 10 ms each). Three report-only checks: a word lit for a flash while its sound lasts longer (`flash`), voice
 inside a line with no word lit (`unlit-voice`), a word lit well after its voice began (`late-start`)."""
 
-import re
 from dataclasses import dataclass
 
 import librosa
 import numpy as np
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
+from dzhura_helper_bot.karaoke.word_syllables import SYLLABLE
 
 MEASURES = {"flash", "unlit-voice", "late-start"}  # counted in verify.txt and check-all, too many for the owner's list
 FRAME = 0.01  # seconds per frame
@@ -18,7 +18,6 @@ UNLIT = 0.3  # voice this long inside a line with no word lit is reported
 LATE = 0.25  # a word starting this long after its voice began is late
 REACH = 0.6  # how far before a word its voice may begin
 SETTLE = 0.05  # an onset this close after a word's start is that word's own first sound
-_SYLLABLE = re.compile(r"[аеєиіїоуюяёыэ]|[aeiouy]+")  # a Cyrillic vowel each, a run of Latin vowels
 
 
 @dataclass
@@ -31,9 +30,15 @@ class Voice:
         return min(max(round(t / self.frame), 0), len(self.voiced))
 
 
+def voiced_share(voice: Voice, start: float, end: float) -> float:
+    """The share of voiced frames in [start, end] (seconds); 0 for an empty span."""
+    frames = voice.voiced[voice.index(start) : voice.index(end)]
+    return float(frames.mean()) if len(frames) else 0.0
+
+
 def vowels(text: str) -> int:
     """How many syllables a word has, by its vowels."""
-    return len(_SYLLABLE.findall(text.lower()))
+    return len(SYLLABLE.findall(text.lower()))
 
 
 def voice_of(samples: np.ndarray) -> Voice:
@@ -139,10 +144,9 @@ def _sounds(voice: Voice, at: float) -> bool:
     return bool(voice.voiced[voice.index(at) : voice.index(at + SETTLE * 2)].any())
 
 
-def voice_problems(lines: list[dict], samples: np.ndarray) -> list[tuple[str, float, str]]:
-    """The three checks on the shown lines (no backing) against a vocal stem decoded at SAMPLE_RATE, as
-    (check, song time, text)."""
-    voice = voice_of(samples)
+def voice_problems(lines: list[dict], voice: Voice) -> list[tuple[str, float, str]]:
+    """The three checks on the shown lines (no backing) against the voice of the vocal stem, as (check, song time,
+    text)."""
     return [
         *(("flash", at, text) for at, text in flashes(lines, voice)),
         *(("unlit-voice", at, text) for at, text in unlit(lines, voice)),

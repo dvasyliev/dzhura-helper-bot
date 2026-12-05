@@ -70,6 +70,7 @@ from dzhura_helper_bot.karaoke.reuse import code, remember, remembered, stamp, s
 from dzhura_helper_bot.karaoke.sounding import MEASURES  # noqa: E402
 from dzhura_helper_bot.karaoke.storyboard import storyboard  # noqa: E402
 from dzhura_helper_bot.karaoke.subtitles import build_ass  # noqa: E402
+from dzhura_helper_bot.karaoke.syllables import syllable_round  # noqa: E402
 from dzhura_helper_bot.karaoke.timing import heard_marks, second_marks  # noqa: E402
 from dzhura_helper_bot.karaoke.held import fit_held_hums, held_notes, pitch  # noqa: E402
 from dzhura_helper_bot.karaoke.hums import end_adlib_hums, place_voice_hums  # noqa: E402
@@ -430,6 +431,7 @@ def run(job: Job) -> None:
     with_adlibs = adlib_round(work, aligned, pause, heard["words"], write_song)
     if with_adlibs is not aligned:
         aligned, problems = with_adlibs, check_song(work)
+    aligned, problems = syllable_round(work, aligned, problems, write_song)
     problems = sorted(
         [*problems, *check_timing(work)], key=lambda p: p.at
     )  # the second model is cached, loaded only in doubt

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 from PIL import ImageFont
 
+from dzhura_helper_bot.karaoke.word_syllables import pieces
+
 FONT_FILE = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 SUNG = "&H00E0901E&"  # #1E90E0 in ASS BGR
 # The fill of each singer's lines in a duet: the first keeps the blue; orange #FF8C1A, magenta #E040A0, yellow #F5C518;
@@ -215,10 +217,24 @@ def _lyric(lay: _Layout, ln: dict, slot: int, size: int, show: float) -> str:
         if start > cursor:
             parts.append(f"{{\\k{start - cursor}}}")
             cursor = start
-        dur = max(1, end - cursor)
-        parts.append(f"{{\\kf{dur}}}{word['text']}" + (" " if j < len(ln["words"]) - 1 else ""))
-        cursor += dur
+        fills = _syllable_fills(word, cursor) or [(word["text"], max(1, end - cursor))]
+        parts += [f"{{\\kf{dur}}}{piece}" for piece, dur in fills]
+        parts[-1] += " " if j < len(ln["words"]) - 1 else ""
+        cursor += sum(dur for _, dur in fills)
     return "".join(parts)
+
+
+def _syllable_fills(word: dict, cursor: int) -> list[tuple[str, int]]:
+    """Each syllable of a word with its fill in centiseconds, from its start to the next one's (the last one to the
+    word's end); none when the word has no syllable times or they do not fit it (moved since they were set)."""
+    times = word.get("syllables")
+    texts = pieces(word["text"])
+    if not times or len(times) != len(texts) or times[0] != word["start"]:
+        return []
+    if any(b <= a for a, b in zip(times, times[1:])) or times[-1] >= word["end"]:
+        return []
+    edges = [cursor, *(round(t * 100) for t in times[1:]), round(word["end"] * 100)]
+    return [(text, max(1, b - a)) for text, a, b in zip(texts, edges[:-1], edges[1:], strict=True)]
 
 
 def _marker(lay: _Layout, ln: dict, slot: int, fit: tuple[int, float], lead: float) -> Event:

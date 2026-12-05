@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from dzhura_helper_bot.karaoke.align import SAMPLE_RATE
+from dzhura_helper_bot.karaoke.sounding import FRAME, Voice
 from dzhura_helper_bot.karaoke.subtitles import build_ass, ts
 from dzhura_helper_bot.karaoke import verify as verify_module
 from dzhura_helper_bot.karaoke.verify import (
@@ -383,6 +384,18 @@ def test_word_time_counts_the_count_in_pause() -> None:
 def test_word_time_reports_nothing_the_other_marks_do_not_both_settle(second: list[dict], heard: list[dict]) -> None:
     ass = ASS + lyric(4.0, 7.0, ("у-у-у", 5.0, 6.0))
     assert check_word_times(ass, second, heard, 0.0) == []
+
+
+def test_word_time_passes_an_end_held_over_the_voice() -> None:
+    # Гранули: «Танули,» starts on its note and is held on it; the other marks start it a little before the note and
+    # end it 0.8 s early, where the voice still sounds
+    ass = ASS + lyric(9.0, 12.0, ("Танули,", 10.0, 11.6))
+    marks = [{"text": "Танули,", "start": 9.9, "end": 10.8}]
+    voiced = np.zeros(round(13.0 / FRAME), dtype=bool)
+
+    assert [p.check for p in check_word_times(ass, marks, marks, 0.0, Voice(voiced, np.array([])))] == ["word-time"]
+    voiced[round(10.0 / FRAME) : round(11.6 / FRAME)] = True
+    assert check_word_times(ass, marks, marks, 0.0, Voice(voiced, np.array([]))) == []
 
 
 def test_word_time_passes_a_stretched_word_the_other_marks_hear_only_part_of() -> None:

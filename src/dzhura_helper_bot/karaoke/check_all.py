@@ -1,4 +1,4 @@
-"""Replays the timing and ad-lib rounds on every cached karaoke song in a scratch copy and lists what the checks find.
+"""Replays the timing, ad-lib and syllable rounds on every cached karaoke song in a scratch copy and lists what the checks find.
 
 `--save <file>` keeps the result; `--compare <file>` prints only the songs whose problems changed against a saved run.
 Song folders are never written: no download, separation, render or upload."""
@@ -16,6 +16,7 @@ from dzhura_helper_bot.karaoke.frame import wide_size
 from dzhura_helper_bot.karaoke.karaoke import adlib_round, timing_round
 from dzhura_helper_bot.karaoke.backing import split_backing
 from dzhura_helper_bot.karaoke.subtitles import build_ass
+from dzhura_helper_bot.karaoke.syllables import syllable_round
 from dzhura_helper_bot.karaoke.verify import Problem, check_song, check_timing, heard_marks
 
 NEEDED = ("aligned.json", "listen.json", "countin.json")
@@ -102,7 +103,7 @@ def _writer(song: str, scratch: str) -> Callable[[list[dict]], None]:
 
 
 def replay_song(song: str, scratch: str) -> list[Problem]:
-    """The problems of a song after the timing and ad-lib rounds, replayed in `scratch` on the cached inputs."""
+    """The problems of a song after the timing, ad-lib and syllable rounds, replayed in `scratch` on the cached inputs."""
     scratch_copy(song, scratch)
     write = _writer(song, scratch)
     pause = json.loads(Path(song, "countin.json").read_text(encoding="utf-8"))["pause"]
@@ -111,7 +112,8 @@ def replay_song(song: str, scratch: str) -> list[Problem]:
     moved, _ = timing_round(scratch, lines, check_song(scratch), write)
     for line in moved:
         line.setdefault("singer", 0)
-    adlib_round(scratch, moved, pause, heard_marks(song) or [], write)
+    with_adlibs = adlib_round(scratch, moved, pause, heard_marks(song) or [], write)
+    syllable_round(scratch, with_adlibs, check_song(scratch), write)
     return [*check_song(scratch), *check_timing(scratch)]
 
 

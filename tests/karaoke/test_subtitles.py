@@ -147,3 +147,23 @@ def test_a_shrunk_line_fits_though_the_font_widens_unevenly() -> None:
     [(size, shown)] = _lyrics([_words_line(text, 10.0)])
     assert shown == text
     assert text_width(text, size) <= 1280 - 80
+
+
+def _lyric_text(word: dict) -> str:
+    return next(
+        r.split(",", 9)[9]
+        for r in build_ass([{"text": word["text"], "words": [word]}], 1280, 720, "t").splitlines()
+        if ",Lyric," in r
+    )
+
+
+def test_a_word_with_syllables_fills_each_syllable_from_its_start() -> None:
+    text = _lyric_text({"text": "змішав", "start": 10.0, "end": 12.0, "syllables": [10.0, 10.4]})
+
+    assert text.endswith(r"{\kf40}змі{\kf160}шав")
+
+
+def test_syllables_that_do_not_fit_the_word_fill_it_whole() -> None:
+    text = _lyric_text({"text": "змішав", "start": 10.0, "end": 12.0, "syllables": [10.2, 10.4]})
+
+    assert text.endswith(r"{\kf200}змішав")

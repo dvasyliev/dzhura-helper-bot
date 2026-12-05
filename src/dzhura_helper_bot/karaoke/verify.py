@@ -32,7 +32,7 @@ from dzhura_helper_bot.karaoke.ass_read import events, lyrics
 from dzhura_helper_bot.karaoke.backing import backing_spans, split_backing
 from dzhura_helper_bot.karaoke.countin import delay
 from dzhura_helper_bot.karaoke.fetch import is_vocals_video
-from dzhura_helper_bot.karaoke.sounding import voice_problems
+from dzhura_helper_bot.karaoke.sounding import Voice, voice_of, voice_problems, voiced_share
 from dzhura_helper_bot.karaoke.repeats import ends_with_marker, is_label
 from dzhura_helper_bot.karaoke.subtitles import DIGITS, HIDE_AFTER, MARKER_GAP, SHOW_AHEAD, SIDES, text_width
 from dzhura_helper_bot.karaoke.timing import fill_times, heard_marks, heard_words, second_marks
@@ -47,6 +47,7 @@ SLACK = 0.3  # a line may show or hide this much past SHOW_AHEAD and HIDE_AFTER 
 NO_TEXT = 2.0  # seconds of singing with no line on screen
 VOICE_IN_LINE = -50.0  # dBFS: the karaoke mix minus the music is quieter than this under a line, or a voice is left
 AFTER_VOICE = 1.0  # a line may start this long after the voice ends; later is laid past the singing
+HELD = 0.5  # share of voiced frames past the other marks' end that makes a late end a held note
 
 
 @dataclass
@@ -281,10 +282,13 @@ def check_entities(ass: str) -> list[Problem]:
     ]
 
 
-def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: float) -> list[Problem]:
+def check_word_times(
+    ass: str, second: list[dict], heard: list[dict], pause: float, voice: Voice | None = None
+) -> list[Problem]:
     """A shown word that starts or ends more than WORD_TIME off both other marks (the second aligner's and Whisper's,
-    in song time), on the same side. A word Whisper hears inside ours is a stretched one, heard only in part. Where the two others disagree with each other (a long «у-у-у», an echo) nothing
-    is settled, so nothing is reported."""
+    in song time), on the same side. A word Whisper hears inside ours is a stretched one, heard only in part, and an
+    end held on over the voice (`voice`, the vocal stem) past both others' is a held note they cut short. Where the two
+    others disagree with each other (a long «у-у-у», an echo) nothing is settled, so nothing is reported."""
     problems = []
     for _, _, words in lyrics(ass):
         for text, start, end in words:
@@ -301,6 +305,13 @@ def check_word_times(ass: str, second: list[dict], heard: list[dict], pause: flo
             for edge, ours in (("start", start - pause), ("end", end - pause)):
                 db, dh = ours - b[edge], ours - h[edge]
                 if abs(db) > WORD_TIME and abs(dh) > WORD_TIME and db * dh > 0:
+                    if (
+                        edge == "end"
+                        and db > 0
+                        and voice
+                        and voiced_share(voice, max(b["end"], h["end"]), ours) >= HELD
+                    ):
+                        continue  # a held note the others cut short
                     lo, hi = sorted((abs(db), abs(dh)))
                     side = "late" if db > 0 else "early"
                     problems.append(
@@ -435,7 +446,8 @@ def check_timing(work: str) -> list[Problem]:
     shown = split_backing(json.loads(Path(work, "aligned.json").read_text(encoding="utf-8")))
     pause = _count_in(work)["pause"]
     samples = vocals(work)
-    sung = [Problem(check, at + pause, text) for check, at, text in voice_problems(shown, samples)]
+    voice = voice_of(samples)
+    sung = [Problem(check, at + pause, text) for check, at, text in voice_problems(shown, voice)]
     heard = heard_marks(work)
     if heard is None:
         return sung
@@ -447,7 +459,7 @@ def check_timing(work: str) -> list[Problem]:
     ass = Path(work, "karaoke.ass").read_text(encoding="utf-8")
     second = second_marks(work)
     repeats = [Problem("repeat-time", at + pause, text) for at, text in repeats_off(shown, second, heard)]
-    return [*hums, *repeats, *check_word_times(ass, second, heard, pause)]
+    return [*hums, *repeats, *check_word_times(ass, second, heard, pause, voice)]
 
 
 def verify(work: str, video: str) -> list[Problem]:

@@ -27,6 +27,7 @@ from dzhura_helper_bot.karaoke.singer_labels import by_labels, parse_sections
 from dzhura_helper_bot.karaoke.singers import TOGETHER, assign, assign_with_margins
 from dzhura_helper_bot.karaoke.snapshot import load
 from dzhura_helper_bot.karaoke.sounding import flashes, late_starts, unlit
+from dzhura_helper_bot.karaoke.syllables import fit_words, vote_priors
 from dzhura_helper_bot.karaoke.unsung import cut_unsung
 
 SONGS = Path(__file__).parent / "fixtures" / "songs"
@@ -395,12 +396,23 @@ def test_shovkovytsia_ends_a_backing_hum_with_its_voice() -> None:
 
 
 def sung(name: str, monkeypatch: pytest.MonkeyPatch) -> tuple[list[dict], dict]:
-    """The snapshot's lines as the timing places them, in seconds of the stretch, and the snapshot (with its voice)."""
+    """The snapshot's lines as the timing and then the syllable round place them, in seconds of the stretch, and the
+    snapshot (with its voice)."""
     data, lines = placed(name, monkeypatch)
-    return moved(split_backing(lines), -data["from"]), data
+    shown = moved(split_backing(lines), -data["from"])
+    heard, second = (
+        [{**w, "start": w["start"] - data["from"], "end": w["end"] - data["from"]} for w in data[k]]
+        for k in ("heard", "second")
+    )
+    priors = vote_priors(shown, second, heard, data["voice"].onsets, {})
+    return fit_words(shown, data["voice"], data["pitch"], priors), data
 
 
-@pytest.mark.xfail(strict=True, reason="known, not fixed: words are not timed by the sung syllables yet")
+@pytest.mark.xfail(
+    reason="three marks of four (both CTC aligners, LRCLIB, the onset) put «А» at 4.3; only Whisper hears it at 3.88. "
+    "A dearer skip of the voice before a line fixes it but moves lines off LRCLIB in other songs",
+    strict=True,
+)
 def test_tekhno_lights_a_line_starting_a_where_its_voice_begins(monkeypatch: pytest.MonkeyPatch) -> None:
     # ТЕХНО 0:04 and 0:10: «А» starting a line is sung from 3.85 and 10.37, but lit 0.4-0.5 s later; both CTC
     # aligners agree on the late time
@@ -411,7 +423,11 @@ def test_tekhno_lights_a_line_starting_a_where_its_voice_begins(monkeypatch: pyt
     assert late == []
 
 
-@pytest.mark.xfail(strict=True, reason="known, not fixed: words are not timed by the sung syllables yet")
+@pytest.mark.xfail(
+    reason="three marks of four (both CTC aligners, LRCLIB, the onset) put «А» at 4.3; only Whisper hears it at 3.88. "
+    "A dearer skip of the voice before a line fixes it but moves lines off LRCLIB in other songs",
+    strict=True,
+)
 def test_tekhno_lights_no_word_of_the_first_verse_for_a_flash(monkeypatch: pytest.MonkeyPatch) -> None:
     # ТЕХНО 0:04-0:08: «А ми з хлопцями не знали що це» is lit word by word for 0.1 s each (the shortest a word is lit)
     # while the voice holds each one longer
@@ -422,7 +438,6 @@ def test_tekhno_lights_no_word_of_the_first_verse_for_a_flash(monkeypatch: pytes
     assert flashes(first_verse, data["voice"]) == []
 
 
-@pytest.mark.xfail(strict=True, reason="known, not fixed: words are not timed by the sung syllables yet")
 def test_tekhno_lights_zmishav_over_its_held_end(monkeypatch: pytest.MonkeyPatch) -> None:
     # ТЕХНО 0:28-0:31: «змішав» is held 28.78-30.69 with nothing lit; the word itself is lit at 30.70 for a flash
     lines, data = sung("026_tekhno_held_end", monkeypatch)
