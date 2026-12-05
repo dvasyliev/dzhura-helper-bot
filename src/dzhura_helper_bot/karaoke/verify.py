@@ -456,7 +456,8 @@ def verify(work: str, video: str) -> list[Problem]:
 
 
 def main() -> None:
-    from dzhura_helper_bot.karaoke.ass_checks import ass_notes  # here: ass_checks imports this module
+    from dzhura_helper_bot.karaoke.ass_checks import ass_notes  # here: ass_checks and vote import this module
+    from dzhura_helper_bot.karaoke.vote import work_notes
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("song", help="the song's folder")
@@ -464,9 +465,10 @@ def main() -> None:
     args = parser.parse_args()
     problems = verify(args.song, args.video)
     print("\n".join(map(str, problems)) or "OK", file=sys.stderr)
-    notes = ass_notes(
-        Path(args.song, "karaoke.ass").read_text(encoding="utf-8")
-    )  # reported only: the exit code ignores them
+    notes = [
+        *ass_notes(Path(args.song, "karaoke.ass").read_text(encoding="utf-8")),
+        *work_notes(args.song),
+    ]  # reported only: the exit code ignores them
     if notes:
         print("Subtitle notes (not problems):", *notes, sep="\n", file=sys.stderr)
     sys.exit(1 if problems else 0)

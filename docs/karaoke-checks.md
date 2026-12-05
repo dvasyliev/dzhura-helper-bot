@@ -42,6 +42,7 @@ Where a check runs: **words** (the aligned words and the subtitle file, before t
 | A line on screen under 1.2 s (Karaoke Mugen) | `short-show` | words | none yet, reported only (as `fill-order`) | Bloodhound Gang - The Bad Touch 1:04, Måneskin - Beggin' 3:32 (a hide before the show) |
 | A line shows in a slot before the line it replaces has filled | `slot-overlap` | words | none yet, reported only (as `fill-order`) | Bloodhound Gang - The Bad Touch 0:56 |
 | A word over 1.0 s long jumps (`\k`) instead of filling (`\kf`) | `flash` | words | none yet, reported only (as `fill-order`) | none yet |
+| A shown word over 0.5 s off the median of three or more marks (ours, the second aligner's, Whisper's) | `vote` | words | none yet, reported only: [vote.py](../src/dzhura_helper_bot/karaoke/vote.py) `work_notes`, printed by the `verify` command under the notes, changes no decision; with three marks it flags the same words as `word-time` | none yet |
 | A line much shorter than in the LRC | `short-line` | words | none; listed under the video | — |
 | The countdown shows the wrong number of digits | `countdown` | words | none; listed under the video | — |
 | A line after a long pause has no marker | `marker` | words | none; listed under the video | — |
