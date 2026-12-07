@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.29.0 (2026-12-07)
+
+### Features
+
+- score check-all against an etalon of words checked by ear (88c4258)
+- ask Gemini where a disputed word starts, with a probe on known mistakes (ec45378)
+- time words by the sung notes and fill them syllable by syllable (bad28f4)
+- read who sings a line from Genius's bold and italic marks (afed37f)
+- match LRCLIB by words and add onset and LRCLIB marks to the vote (de8f834)
+- measure words against the vocal stem (58c23b4)
+
+### Fixes
+
+- end «Комети» where it is sung and start «А» on its onset (bdbdb0f)
+- lay each heard hum in order, even past a held word before it (b884614)
+
+### Other
+
+- shorten the feature texts to about 40 words each (c4d8816)
+- sdd-implementer and sdd-reviewer on Sonnet, rules for sessions, sheets and Bash calls (69d2aa2)
+- snapshot ТЕХНО's late «А» and unlit «змішав» (9408c24)
+
 ## 0.28.0 (2026-12-05)
 
 ### Features
