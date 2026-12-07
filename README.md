@@ -37,27 +37,27 @@ A personal Telegram bot that runs on your own Mac. It sums up YouTube videos and
 
 ### 📝 YouTube video → Summary → Voice-over
 
-Send a link to a YouTube video and get one summary file in Ukrainian: a brief, a contents list and a detailed part, with times that link to that moment of the video. An English video also has an «EN» button for the English version. Then have it voiced: a woman's or a man's voice reads the brief first and the detailed part after, as two audio messages.
+Send a YouTube link and get a summary in Ukrainian: a brief, contents and details, with times that open that moment of the video. Then have it read aloud in a woman's or a man's voice.
 
 ### 🎙 Recording → Summary → Voice-over
 
-Send a voice message, an audio or a video (up to 20 MB, or any size with the [local Bot API server](SETUP.md#files-over-20-mb-the-local-bot-api-server)). Whisper writes down what is said on the Mac, Claude gives it a title and a description, and the same summaries and voice-over as for a YouTube video are a button away.
+Send a voice message, audio or video (over 20 MB with the [local Bot API server](SETUP.md#files-over-20-mb-the-local-bot-api-server)). Whisper writes it down on the Mac, and you get the same summary and voice-over as for a YouTube video.
 
 ### 📚 Book → Translation → Audiobook
 
-Send an EPUB or PDF book. Translate it into Ukrainian from English or russian, then voice the translation as an audiobook, an mp3 per chapter with ID3 tags (title, author, book, track number, cover). A Ukrainian or English book can be voiced right away: the bot asks only the voice and voices the whole book (`/regen 5` re-voices single chapters; voiced sentences are cached, so only the changed ones are voiced again), and a text PDF can be turned into an EPUB. Contents, notes, index and sources are not voiced unless you press "Voice notes and index too" on the card, and web addresses are cut from the text. Numbers, dates and signs are spelled out by Claude in the right case (Claude Code is optional here: without it, or at its usage limit, rules spell them). A voiced chapter with a silence of 2.5 s or more gets a warning with where it is, and after the last chapter the bot listens to 5 sampled lines (Whisper, locally; the status then reads «Checking the sound…», without Stop) and warns about any that the sound does not match. A job button shows ⏳ once pressed, and a second press starts nothing.
+Send an EPUB or PDF book. The bot translates it into Ukrainian from English or russian, or voices a Ukrainian or English book as an audiobook, an mp3 per chapter, then listens to it for mistakes.
 
 ### 🎤 YouTube song → Karaoke
 
-Send a link to a YouTube song and get a karaoke video with the words lighting up syllable by syllable, on the notes the singer sings: two videos, music only and with the singer's vocals. The music version is the plain music. A part of a line in round brackets, "Яблуко (Яблуко)", is backing: it is never shown. Keeping the song's voice where no line is sung, and the backing where it is really sung, is an option that is off by default (`BACKING_VOCALS` in `backing.py`). The lyrics come from pisni.in.ua, Genius, LRCLIB or mychords.net (LRCLIB's line times, when it has them, help place the lines of any of these texts when most of the lines match; the words are always the winner's): of the texts that match what the bot heard (repeats like "x2" written out), the one that covers the most of it, the site earlier in that list on a tie, and when another site is close but its text really differs, Claude picks; when none has them, the bot uses what it heard and shows you that text: send it back fixed and the video is made again. A duet gets a colour per singer, and green for the lines they sing together, counted from the clip's credits (a "Vocalist" line) or Genius; who sings which line comes from part headers ("Chorus: A & B") when there are some, first in your own `lyrics.txt` in the song's folder (add header lines like `[Куплет 2: DAMNITSKYI]`; they are never shown; a line in `<b>` or `<i>` is sung by the names the header puts in that mark, `[Приспів: A, <b>A & B</b>]`, as Genius colours them), then Genius, else from the voices; when the bot is not sure, or the voices it splits are not clearly different, the video is one colour. Before the render the bot checks the words and subtitles and fixes what it can (a crammed line is spread over the voice, and a word both other models put elsewhere is moved there, and singing with no lyrics line is shown from what Whisper heard there); after it, Claude looks at a storyboard of the video, and a video with wrong colours is made once more in one colour. What is still wrong is listed with its time under the video. Every mistake found once becomes a check: [docs/karaoke-checks.md](docs/karaoke-checks.md).
+Send a YouTube song link and get two karaoke videos, with and without vocals, the words lighting up as they are sung. The bot finds the lyrics itself, checks the video, and lists what is still wrong: [docs/karaoke-checks.md](docs/karaoke-checks.md).
 
 ### 💻 Mac app
 
-A window on your Mac with real Telegram inside, limited to the bot's chats: a sidebar lists the chat with the bot, the YouTube and audio summaries, the karaoke videos and each book's topic, and a click opens it. The first time, it asks for the bot's token and shows the code that makes you the bot's owner, so no `.env` is needed. You log in once with Telegram's QR code. Everything else of Telegram (other chats, profiles, reactions, forwarding) is hidden, and the library topics are read-only. A tray icon keeps the bot running with the window closed. The window shows no notifications: the Telegram app on your Mac or phone already does. The app starts and stops the bot itself. Run it with `npm run app:dev`, or build an installer with `npm run app:dist` ([SETUP.md](SETUP.md#the-mac-app)).
+Real Telegram in a Mac window, showing only the bot's chats. It runs the bot itself and needs no `.env`. Run it with `npm run app:dev`, or build an installer with `npm run app:dist` ([SETUP.md](SETUP.md#the-mac-app)).
 
 ### Where it runs
 
-Voicing and karaoke run locally on Apple Silicon; translation and summaries go through Claude. Results can also go to a Telegram group of your own, a topic per book: [docs/library-group.md](docs/library-group.md). How each feature works inside: [docs/how-it-works.md](docs/how-it-works.md).
+Voicing and karaoke run locally on Apple Silicon; translation and summaries go through Claude. Results can go to your own Telegram group: [docs/library-group.md](docs/library-group.md). How it works inside: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Quick start
 
