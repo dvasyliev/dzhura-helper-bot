@@ -41,27 +41,27 @@
     "@grammyjs/auto-retry": "^2.0.2",
     "grammy": "^1.48.0",
     "jszip": "^3.10.2",
-    "node-html-parser": "^9.0.7",
+    "node-html-parser": "^9.0.15",
     "p-retry": "^9.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
-    "@swc/core": "^1.16.22",
-    "@types/node": "^26.6.7",
+    "@swc/core": "^1.16.30",
+    "@types/node": "^26.6.11",
     "dependency-cruiser": "^18.9.0",
     "jscpd": "^5.4.3",
-    "knip": "^6.48.0",
-    "lint-staged": "^17.6.2",
-    "msw": "^2.15.0",
-    "oxlint": "^1.95.0",
-    "prettier": "^3.10.1",
+    "knip": "^6.53.0",
+    "lint-staged": "^17.7.0",
+    "msw": "^3.0.10",
+    "oxlint": "^1.97.0",
+    "prettier": "^3.10.2",
     "secretlint": "^14.1.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "workspaces": [
     "desktop"
